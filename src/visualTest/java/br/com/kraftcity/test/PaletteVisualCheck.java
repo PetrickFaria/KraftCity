@@ -3,9 +3,6 @@ package br.com.kraftcity.test;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.employment.client.LimitsButton;
 import com.mojang.blaze3d.platform.NativeImage;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,6 +16,7 @@ public final class PaletteVisualCheck {
     private record Scene(Screen screen, String name, int limits) {}
     private static Scene pending;
     private static String completed;
+    private static boolean capturing;
 
     private PaletteVisualCheck() {}
 
@@ -29,7 +27,7 @@ public final class PaletteVisualCheck {
 
     static boolean captureReady(Minecraft mc, String name, int limits) {
         if (name.equals(completed)) return true;
-        pending = new Scene(mc.gui.screen(), name, limits);
+        if (!capturing) pending = new Scene(mc.gui.screen(), name, limits);
         return false;
     }
 
@@ -41,12 +39,17 @@ public final class PaletteVisualCheck {
         var mc = Minecraft.getInstance();
         if (mc.gui.screen() != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
         var scale = mc.getWindow().getGuiScale();
-        try (var image = Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget())) {
+        capturing = true;
+        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> verifyFrame(scene, scale, image));
+    }
+
+    private static void verifyFrame(Scene scene, double scale, NativeImage image) {
+        try (image) {
             int ordinary = 0;
             boolean limitsFound = false;
             for (var listener : scene.screen().children()) {
-                if (!(listener instanceof KraftButton button) || !button.visible) continue;
-                int rgb = sample(image, scale, button.x+1, button.y+1);
+                if (!(listener instanceof KraftButton button) || !button.isVisible()) continue;
+                int rgb = sample(image, scale, button.getX()+1, button.getY()+1);
                 if (button instanceof LimitsButton) {
                     if (scene.limits() == 0) continue;
                     requireTint(rgb, scene.limits(), button, scene);
@@ -62,21 +65,19 @@ public final class PaletteVisualCheck {
             int brown = 0;
             for (int y = 0; y < image.getHeight(); y += 5)
                 for (int x = 0; x < image.getWidth(); x += 5)
-                    if (rgb(image.getPixelRGBA(x,y)) == 0x59442E) brown++;
+                    if (rgb(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, x,y)) == 0x59442E) brown++;
             if (brown < 10) throw new IllegalStateException("Residential brown panel missing: " + scene.name());
 
-            var directory = Path.of("../build/screenshots");
-            Files.createDirectories(directory);
-            image.writeToFile(directory.resolve("visual-palette-" + scene.name() + ".png"));
+            VisualFrameProbe.save(image, "visual-palette-" + scene.name() + ".png");
             completed = scene.name();
             System.out.println("RESIDENTIAL_PALETTE_RENDERED " + scene.name());
-        } catch (IOException failure) {
-            throw new IllegalStateException("Palette capture failed: " + scene.name(), failure);
+        } finally {
+            capturing = false;
         }
     }
 
     private static int sample(NativeImage image, double scale, int x, int y) {
-        return rgb(image.getPixelRGBA((int)((x+.5)*scale),(int)((y+.5)*scale)));
+        return rgb(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, (int)((x+.5)*scale),(int)((y+.5)*scale)));
     }
 
     private static int rgb(int abgr) {

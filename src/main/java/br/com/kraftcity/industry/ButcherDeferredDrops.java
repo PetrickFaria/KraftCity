@@ -21,7 +21,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 /** Returns physical items held back by the former butcher quotas in existing saves. */
 final class ButcherDeferredDrops extends SavedData {
     private static final String LEGACY_DATA = "kraftcity_butcher_meat_quota";
-    private static final SavedDataType<ButcherDeferredDrops> TYPE = KraftSavedData.registryType(
+    public static final SavedDataType<ButcherDeferredDrops> TYPE = KraftSavedData.registryType(
             LEGACY_DATA, ButcherDeferredDrops::new, ButcherDeferredDrops::load, ButcherDeferredDrops::save);
     private final Map<UUID, ArrayDeque<ItemStack>> waiting = new HashMap<>();
 

@@ -109,7 +109,7 @@ public final class FarmerStormGameTests {
         level.setBlock(bed.east(),bedState,2);
         level.setBlock(bed,bedState.setValue(BedBlock.PART,BedPart.HEAD),2);
         var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        farmer.moveTo(Vec3.atBottomCenterOf(home.east().above()));
+        farmer.snapTo(Vec3.atBottomCenterOf(home.east().above()));
         level.addFreshEntity(farmer);
         check("ok".equals(ResidenceData.get(level).link(level,home,farmer)),"Link storm residence");
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());

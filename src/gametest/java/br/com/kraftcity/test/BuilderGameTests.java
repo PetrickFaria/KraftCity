@@ -468,7 +468,7 @@ public final class BuilderGameTests {
             if(!reloaded[0]&&jobsStarted.size()==5){
                 reloaded[0]=true;
                 var restored=BuilderData.load(data.save(new CompoundTag()));
-                f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+                f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
             }
         });
         h.succeedWhen(()->{
@@ -490,7 +490,7 @@ public final class BuilderGameTests {
                 &&data.stock.getItem(BuilderData.OUTPUT).getCount()==1&&data.stock.getItem(BuilderData.PLAN).isEmpty(),"Recycled receipt missing");
             var restored=BuilderData.load(data.save(new CompoundTag()));
             restored.stock.removeItem(BuilderData.OUTPUT,1);
-            f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+            f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
             BuilderWork.tick(f.l);
             check(restored.stock.getItem(BuilderData.OUTPUT).isEmpty(),"Reopening regenerated a used paper");
             System.out.println("BUILDER_NINE_TREES_REAL_PLACED="+placed+" XP="+experience+" ENERGY="+data.charge);
@@ -570,7 +570,7 @@ public final class BuilderGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void native_create_format_roundtrip_states_rotation_and_mirror(GameTestHelper h){var f=fixture(h);var state=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST);var b=new Blueprint(UUID.randomUUID(),"Escada",new BlockPos(2,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,state),new Blueprint.Cell(new BlockPos(1,0,0),Blocks.STONE.defaultBlockState())),"native");var r=Blueprint.read(b.save(),"Native Create","x");check(r.cells.size()==2&&r.cells.get(0).state()==state,"Native state roundtrip");check(Blueprint.transform(new BlockPos(1,0,0),b.size,1,0).equals(new BlockPos(0,0,1)),"Position rotation");check(Blueprint.transform(state,1,0).getValue(StairBlock.FACING)==Direction.SOUTH,"Facing rotation");check(Blueprint.transform(state,0,1).getValue(StairBlock.FACING)==Direction.WEST,"Facing mirror");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void malformed_unknown_palette_and_outside_cells_rejected(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var t=b.save();t.getListOrEmpty("palette").getCompoundOrEmpty(0).putString("Name","missing:forged_block");boolean bad=false;try{Blueprint.read(t,"x","x");}catch(IllegalArgumentException e){bad=true;}check(bad,"Unknown block accepted");t=b.save();t.getListOrEmpty("blocks").getCompoundOrEmpty(0).putInt("state",999);bad=false;try{Blueprint.read(t,"x","x");}catch(IllegalArgumentException e){bad=true;}check(bad,"Invalid index accepted");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void blueprint_air_and_private_inventory_nbt_are_not_copied(GameTestHelper h){var f=fixture(h);var b=new Blueprint(UUID.randomUUID(),"Baú",new BlockPos(2,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.CHEST.defaultBlockState()),new Blueprint.Cell(new BlockPos(1,0,0),Blocks.AIR.defaultBlockState())),"nbt");var t=b.save();var secret=new CompoundTag();var items=new ListTag();var item=br.com.kraftcity.persistence.ItemStackNbt.write(new ItemStack(Items.DIAMOND,64));items.add(item);secret.put("Items",items);t.getListOrEmpty("blocks").getCompoundOrEmpty(0).put("nbt",secret);var sanitized=Blueprint.read(t,"Safe","safe");check(sanitized.cells.size()==1&&!sanitized.save().toString().contains("diamond"),"Private inventory/air leaked");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void safe_file_import_rejects_path_escape(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-blueprint-test");var inside=dir.resolve("safe.nbt");NbtIo.writeCompressed(b.save(),inside.toFile());check(BlueprintLibrary.readFile(dir,inside).cells.size()==1,"Native file import");var outside=Files.createTempFile("kc-outside",".nbt");NbtIo.writeCompressed(b.save(),outside.toFile());boolean denied=false;try{BlueprintLibrary.readFile(dir,outside);}catch(Exception e){denied=true;}Files.deleteIfExists(inside);Files.deleteIfExists(dir);Files.deleteIfExists(outside);check(denied,"Directory escape allowed");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void safe_file_import_rejects_path_escape(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-blueprint-test");var inside=dir.resolve("safe.nbt");NbtIo.writeCompressed(b.save(),inside);check(BlueprintLibrary.readFile(dir,inside).cells.size()==1,"Native file import");var outside=Files.createTempFile("kc-outside",".nbt");NbtIo.writeCompressed(b.save(),outside);boolean denied=false;try{BlueprintLibrary.readFile(dir,outside);}catch(Exception e){denied=true;}Files.deleteIfExists(inside);Files.deleteIfExists(dir);Files.deleteIfExists(outside);check(denied,"Directory escape allowed");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void real_placement_material_charge_and_xp_once(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,2);f.d.charge=10;action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.STONE)&&f.d.stock.getItem(0).getCount()==1&&f.d.charge==9&&j.placed==1&&j.done.cardinality()==1,"Placement transaction");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==1,"Placement XP");action(f,b,j,0);check(f.d.charge==9&&j.placed==1,"Duplicate placement debit");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void correct_existing_block_costs_nothing_and_gives_no_xp(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);f.l.setBlock(f.origin,Blocks.STONE.defaultBlockState(),3);f.d.charge=5;action(f,b,j,0);check(j.done.get(0)&&j.placed==0&&f.d.charge==5&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==0,"Existing block charged/rewarded");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void preserve_conflict_never_destroys_or_charges(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setBlock(f.origin,Blocks.GOLD_BLOCK.defaultBlockState(),3);action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.GOLD_BLOCK)&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Preserve destroyed/charged");h.succeed();}
@@ -827,9 +827,7 @@ public final class BuilderGameTests {
         var job=job(f,schema,false);
         var supplier=bindBuilderTestSupplier(f,f.s.pos.east(5).north(2),f.s.pos.east(6).north(2));
         supplier.setItem(0,new ItemStack(Items.GLASS));
-        var closed=supplier.saveWithFullMetadata();
-        closed.putString("Lock","BuilderSecret");
-        supplier.load(closed);
+        ForgeFixtures.requireContainerKey(supplier, "BuilderSecret");
         startSupportFixture(f);
         boolean[] notified={false};
         h.onEachTick(()->{
@@ -837,9 +835,7 @@ public final class BuilderGameTests {
                 throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Existing supplier item was reported missing"), 0);
             if(notified[0]||!job.status.equals("Acesso ao material bloqueado."))return;
             check(supplier.countItem(Items.GLASS)==1&&job.placed==0,"Locked supplier was accessed");
-            var open=supplier.saveWithFullMetadata();
-            open.remove("Lock");
-            supplier.load(open);
+            ForgeFixtures.removeContainerKey(supplier);
             notified[0]=true;
         });
         h.succeedWhen(()->{
@@ -895,7 +891,7 @@ public final class BuilderGameTests {
             first[0]=true;
             check(f.d.stock.getItem(BuilderData.OUTPUT).is(Items.DIAMOND),"Completion overwrote the occupied output");
             var restored=BuilderData.load(f.d.save(new CompoundTag()));
-            f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+            f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
             restored.stock.removeItemNoUpdate(BuilderData.OUTPUT);
             h.runAfterDelay(5,()->{
                 check(restored.stock.getItem(BuilderData.OUTPUT).is(BuilderModule.BLANK.get())
@@ -904,7 +900,7 @@ public final class BuilderGameTests {
                     &&restored.library.containsKey(b.id),"The reloaded receipt did not return one blank or modified the other blueprint");
                 restored.stock.removeItemNoUpdate(BuilderData.OUTPUT);
                 var again=BuilderData.load(restored.save(new CompoundTag()));
-                f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,again);
+                f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,again);
                 h.runAfterDelay(30,()->{
                     check(again.stock.getItem(BuilderData.OUTPUT).isEmpty(),"The same project returned a second blank after reload");
                     System.out.println("BUILDER_PAPER_RETURN_BUSY_OUTPUT_RELOADED_ONCE_PASSED");
@@ -966,7 +962,7 @@ public final class BuilderGameTests {
         for(int i=0;i<18;i++)check(ItemStack.matches(restored.stock.getItem(i),f.d.stock.getItem(i)),
             "Migration moved or altered old slot "+i);
         for(int i=18;i<27;i++)check(restored.stock.getItem(i).isEmpty(),"The third row should be empty in a normal old save");
-        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
         var menu=new BuilderMenu(41,f.p.getInventory(),f.s,null);
         menu.page=BuilderMenu.PROJECTS;
         for(int i=18;i<27;i++){
@@ -1000,7 +996,7 @@ public final class BuilderGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void overlapping_jobs_and_sensitive_blocks_are_rejected(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);job(f,b,false);var p=paper(f,b);check(!f.d.start(p.id,false).equals("Obra iniciada."),"Overlapping construction");var unsafe=new Blueprint(UUID.randomUUID(),"Comando",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.COMMAND_BLOCK.defaultBlockState())),"unsafe");f.d.library.put(unsafe.id,unsafe);check(!f.d.start(paper(f,unsafe).id,true).equals("Obra iniciada."),"Command block built");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void waterlogged_material_requires_real_water_before_work_progress(GameTestHelper h){var f=fixture(h);var state=Blocks.OAK_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED,true);var b=new Blueprint(UUID.randomUUID(),"Alagado",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,state)),"");f.d.library.put(b.id,b);var j=job(f,b,false);fill(f,Items.OAK_SLAB,1);f.d.charge=5;action(f,b,j,0);check(j.placed==0&&j.tasks.values().stream().noneMatch(task->task.elapsed>0)&&f.d.charge==5,"Free water/time");fill(f,Items.WATER_BUCKET,1);action(f,b,j,0);check(j.placed==1&&f.l.getBlockState(f.origin).getValue(BlockStateProperties.WATERLOGGED)&&BuilderWork.has(f.d.stock,Items.BUCKET),"Waterlogged transaction");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void full_stock_reuses_consumed_water_bucket_slot_without_loss(GameTestHelper h){var f=fixture(h);var state=Blocks.OAK_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED,true);var b=new Blueprint(UUID.randomUUID(),"Balde",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,state)),"");f.d.library.put(b.id,b);var j=job(f,b,false);f.d.stock.setItem(0,new ItemStack(Items.OAK_SLAB,2));f.d.stock.setItem(1,new ItemStack(Items.WATER_BUCKET));for(int i=2;i<BuilderData.STORAGE;i++)f.d.stock.setItem(i,new ItemStack(Items.DIRT,64));f.d.charge=5;action(f,b,j,0);check(j.placed==1&&f.d.stock.getItem(0).getCount()==1&&f.d.stock.getItem(1).is(Items.BUCKET),"Consumed water must free its own slot");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void preserve_does_not_destroy_replaceable_plants(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setBlock(f.origin,Blocks.GRASS.defaultBlockState(),3);action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.GRASS)&&j.placed==0&&f.d.charge==5,"Preserve removed plant");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void preserve_does_not_destroy_replaceable_plants(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setBlock(f.origin,Blocks.SHORT_GRASS.defaultBlockState(),3);action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.SHORT_GRASS)&&j.placed==0&&f.d.charge==5,"Preserve removed plant");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void canonical_native_digest_deduplicates_reordered_cells(GameTestHelper h){var f=fixture(h);var b=blueprint(f,3);var cells=new ArrayList<>(b.cells);Collections.reverse(cells);var other=new Blueprint(UUID.randomUUID(),"Outro nome",b.size,cells,"untrusted");check(b.digest.equals(other.digest),"Content hash depends on order/name/id");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void cancelled_job_resumes_same_identity_without_reusing_paper(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);fill(f,Items.STONE,2);f.d.charge=5;action(f,b,j,0);j.cancelled=true;j.workers.clear();j.tasks.clear();check(f.d.resume(j).equals("Obra retomada.")&&!j.cancelled&&j.done.get(0)&&j.placed==1&&f.d.jobs.size()==1,"Resume reset completed work");check(!f.d.start(j.paper,false).equals("Obra iniciada."),"Cancelled identity replay");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void cancelled_job_cannot_resume_over_another_active_project(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);j.cancelled=true;var second=paper(f,b);check(f.d.start(second.id,false).equals("Obra iniciada."),"New project after cancel");check(!f.d.resume(j).equals("Obra retomada.")&&j.cancelled,"Resume overlapping project");h.succeed();}
@@ -1045,8 +1041,8 @@ public final class BuilderGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void housing_removed_during_place_callback_rolls_back_transaction(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var veto=new PlaceVeto(f,true);
         var forgePlace = net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.addListener(veto::onPlace);try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.removeListener(forgePlace);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&f.s.worker==null&&j.placed==0,"Callback housing race lost items");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void unloaded_project_does_not_load_chunk_or_consume_material(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);p.origin=new BlockPos(1000000,70,1000000);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);j.workers.put(f.v.getUUID(),0);fill(f,Items.STONE,1);f.d.charge=5;int x=p.origin.getX()>>4,z=p.origin.getZ()>>4;check(f.l.getChunkSource().getChunkNow(x,z)==null,"Unloaded fixture");BuilderWork.tick(f.l);check(f.l.getChunkSource().getChunkNow(x,z)==null&&j.placed==0&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1,"Project force-loaded chunk");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void locked_supply_barrel_is_not_opened_or_emptied(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);var at=f.s.pos.south(3);f.l.setBlock(at,Blocks.BARREL.defaultBlockState(),3);var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);barrel.setItem(0,new ItemStack(Items.STONE,5));var tag=barrel.saveWithFullMetadata();tag.putString("Lock","BuilderSecret");barrel.load(tag);f.d.charge=5;action(f,b,j,0);check(barrel.getItem(0).getCount()==5&&f.d.stock.getItem(0).isEmpty()&&j.placed==0,"Opened locked supply");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void file_import_rejects_symlink_without_reading_target(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-link-test");var target=Files.createTempFile("kc-private",".nbt");NbtIo.writeCompressed(b.save(),target.toFile());var link=dir.resolve("link.nbt");Files.createSymbolicLink(link,target);boolean denied=false;try{BlueprintLibrary.readFile(dir,link);}catch(Exception e){denied=true;}Files.delete(link);Files.delete(target);Files.delete(dir);check(denied,"Read symbolic-link target");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void locked_supply_barrel_is_not_opened_or_emptied(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);var at=f.s.pos.south(3);f.l.setBlock(at,Blocks.BARREL.defaultBlockState(),3);var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);barrel.setItem(0,new ItemStack(Items.STONE,5));ForgeFixtures.requireContainerKey(barrel, "BuilderSecret");f.d.charge=5;action(f,b,j,0);check(barrel.getItem(0).getCount()==5&&f.d.stock.getItem(0).isEmpty()&&j.placed==0,"Opened locked supply");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void file_import_rejects_symlink_without_reading_target(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-link-test");var target=Files.createTempFile("kc-private",".nbt");NbtIo.writeCompressed(b.save(),target);var link=dir.resolve("link.nbt");Files.createSymbolicLink(link,target);boolean denied=false;try{BlueprintLibrary.readFile(dir,link);}catch(Exception e){denied=true;}Files.delete(link);Files.delete(target);Files.delete(dir);check(denied,"Read symbolic-link target");h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/builder_clock") public static void cancelled_idle_time_never_becomes_construction_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;BuilderWork.tick(f.l);int initialAge=f.v.tickCount;j.cancelled=true;j.workers.clear();h.runAtTickTime(40,()->{check(f.v.tickCount>initialAge,"Idle fixture entity did not tick");j.cancelled=false;j.workers.put(f.v.getUUID(),0);f.v.setNoAi(false);BuilderWork.tick(f.l);check(j.tasks.size()==1&&j.tasks.get(0).elapsed==0&&j.placed==0&&f.d.charge==5,"Idle time credited to a resumed task");f.v.setNoAi(true);j.cancelled=true;j.workers.clear();h.succeed();});}
 
@@ -1063,7 +1059,7 @@ public final class BuilderGameTests {
                 for(var pos:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(edge-1,edge-1,edge-1)))
                     cells.add(new Blueprint.Cell(pos.immutable(),Blocks.STONE.defaultBlockState()));
                 var schema=new Blueprint(UUID.randomUUID(),"Casa",new BlockPos(edge,edge,edge),cells,"");
-                NbtIo.writeCompressed(schema.save(),a.toFile());
+                NbtIo.writeCompressed(schema.save(),a);
                 var loaded=BlueprintLibrary.readFile(dir,a);
                 check(loaded.size.equals(schema.size)&&loaded.cells.size()==edge*edge*edge,"Native size/count "+edge);
             }
@@ -1076,7 +1072,7 @@ public final class BuilderGameTests {
             var privateData=new CompoundTag();privateData.putString("Command","private");
             tag.getListOrEmpty("blocks").getCompoundOrEmpty(2).put("nbt",privateData);
             var entities=new ListTag();entities.add(privateData);tag.put("entities",entities);
-            NbtIo.writeCompressed(tag,a.toFile());NbtIo.writeCompressed(tag,b.toFile());
+            NbtIo.writeCompressed(tag,a);NbtIo.writeCompressed(tag,b);
             var loaded=BlueprintLibrary.readFile(dir,a);
             check(loaded.id.equals(BlueprintLibrary.readFile(dir,b).id)&&loaded.name.equals("Casa A"),"Content identity changed on rename");
             check(loaded.unresolved(new BlockPos(1,0,0))&&loaded.problems.get(0).contains("create:missing_gearbox"),"Missing mod was not reported");
@@ -1212,10 +1208,10 @@ public final class BuilderGameTests {
         var scan=new BuilderPlanning.Scan(b,new BuilderPlanning.Placement(f.origin,0,0));
         scan.advance(f.l,f.p,99);
         var row=scan.report(f.l,f.p,f.d,f.s).getListOrEmpty("rows").getCompoundOrEmpty(0);
-        check(row.getInt("total")==5&&row.getInt("satisfied")==1&&row.getInt("remaining")==4
-            &&row.getInt("stock")==1&&row.getInt("linked")==2&&row.getInt("missing")==1,"Incorrect material ledger or linked stock");
+        check(row.getIntOr("total", 0)==5&&row.getIntOr("satisfied", 0)==1&&row.getIntOr("remaining", 0)==4
+            &&row.getIntOr("stock", 0)==1&&row.getIntOr("linked", 0)==2&&row.getIntOr("missing", 0)==1,"Incorrect material ledger or linked stock");
         barrel.getItem(0).grow(4);
-        check(scan.report(f.l,f.p,f.d,f.s).getListOrEmpty("rows").getCompoundOrEmpty(0).getInt("missing")==0,"Sufficient stock reported as missing");
+        check(scan.report(f.l,f.p,f.d,f.s).getListOrEmpty("rows").getCompoundOrEmpty(0).getIntOr("missing", 0)==0,"Sufficient stock reported as missing");
         check(barrel.getItem(0).getCount()==6&&f.d.stock.getItem(0).getCount()==1&&f.d.jobs.isEmpty(),"Preview reserved or consumed stock");
         var p=paper(f,b);
         p.sourceStation=f.s.id;
@@ -1347,7 +1343,7 @@ public final class BuilderGameTests {
         check(history.progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==1,"First placement did not grant experience");
         var restored=BuilderData.load(f.d.save(new CompoundTag()));
         var rebuilt=restored.jobs.get(j.id);
-        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
         f.l.setBlock(f.origin,Blocks.AIR.defaultBlockState(),3);
         rebuilt.done.clear(0);
         action(new F(f.l,restored,f.s,f.v,f.p,f.home,f.origin),b,rebuilt,0);
@@ -1498,7 +1494,7 @@ public final class BuilderGameTests {
         var path=dir.resolve("casa.nbt");
         Blueprint b;
         try{
-            NbtIo.writeCompressed(schematic.save(),path.toFile());
+            NbtIo.writeCompressed(schematic.save(),path);
             b=BlueprintLibrary.readFile(dir,path);
         }finally{
             Files.deleteIfExists(path);
@@ -2069,7 +2065,7 @@ public final class BuilderGameTests {
         var job=f.d.jobs.get(paper.job);
         job.paused=true;
         var restored=BuilderData.load(f.d.save(new CompoundTag()));
-        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
         var detour=navigation.createPath(east,0);
         check(detour!=null&&detour.canReach()&&!pathEnters(detour,bounds)&&east.equals(detour.getTarget()),
             "resident failed to detour to the same destination after reopening");
@@ -2420,9 +2416,9 @@ public final class BuilderGameTests {
         save.getListOrEmpty("papers").getCompoundOrEmpty(0).remove("front");
         var saved=save.getListOrEmpty("jobs").getCompoundOrEmpty(0);
         saved.remove("sequentialWork");
-        saved.getList("workers",Tag.TAG_COMPOUND).getCompound(0).putLong("stand",rear.asLong());
+        saved.getListOrEmpty("workers").getCompoundOrEmpty(0).putLong("stand",rear.asLong());
         var restored=BuilderData.load(save);
-        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.TYPE,restored);
         var migrated=restored.jobs.get(old.id);
         check(migrated.standingPosition(f.v.getUUID())==null&&migrated.tasks.get(1).elapsed==11,"Legacy stand/timer validation");
         var front=f.origin.south(4);

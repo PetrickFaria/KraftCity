@@ -198,10 +198,9 @@ public final class ResidentDefenseGameTests {
 
     private static void primeForEscape(Creeper creeper) {
         creeper.setNoAi(true);
-        var nbt = new net.minecraft.nbt.CompoundTag();
-        creeper.addAdditionalSaveData(nbt);
+        var nbt = br.com.kraftcity.test.ForgeFixtures.saveEntity(creeper);
         nbt.putShort("Fuse", (short) 300);
-        creeper.readAdditionalSaveData(nbt);
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(creeper, nbt);
         creeper.ignite();
     }
 

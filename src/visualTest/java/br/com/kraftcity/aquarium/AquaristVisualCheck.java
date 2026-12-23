@@ -54,7 +54,7 @@ public final class AquaristVisualCheck {
         if (workerEntityId == -1 || swimmingVerified) return;
         var client = Minecraft.getInstance();
         if (client.level == null || !(client.level.getEntity(workerEntityId) instanceof Villager aquarist)
-                || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isChunkCompiled(POST)) return;
+                || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isSectionCompiledAndVisible(POST, 0L)) return;
         boolean swimming=WorkerPose.aquaristSwimming(aquarist);
         boolean upright=Math.abs(WorkerPose.aquaristTilt(aquarist,1))<1;
         double height=aquarist.getY()-POST.getY();
@@ -110,23 +110,40 @@ public final class AquaristVisualCheck {
     }
 
     private static void screenshot(Minecraft client,String name) {
-        Screenshot.grab(new File("../build"),name,client.gameRenderer.mainRenderTarget(), 1, message->{});
+        Screenshot.grab(new File("../build"), name, client.gameRenderer.mainRenderTarget(), 1, message -> {});
     }
+
+    private static boolean setupScheduled;
 
     public static boolean tick(Minecraft client) {
         if (stage>=14) return true;
-        if (ticks==0 && client.screen!=null) return false;
+        if (ticks==0 && client.gui.screen()!=null) return false;
         var server=client.getSingleplayerServer();
         var viewer=client.player.getUUID();
-        if (++ticks==1) server.execute(()->setup(server,viewer));
-        if (ticks>400) throw new IllegalStateException(swimmingVerified?"Aquarist menu timed out at step "+stage
-                :"Aquarist did not render the required swimming pose at step "+motionStage);
+        var nearPost = new Vec3(POST.getX()+6.5, POST.getY()+4, POST.getZ()+2.5);
+        if (++ticks == 1) {
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(viewer);
+                check(player.teleportTo(server.overworld(), nearPost.x, nearPost.y, nearPost.z, java.util.Set.of(),
+                    111, 12, true), "Could not move the client to the aquarium fixture");
+            });
+        }
+        if (!setupScheduled && client.player.distanceToSqr(nearPost) < 4) {
+            setupScheduled = true;
+            server.execute(() -> setup(server, viewer));
+        }
+        if (ticks>400) {
+            var queue = client.gui.screen() instanceof WorkScreen screen
+                ? screen.getMenu().aquaristQueue(AquaticSpecies.AXOLOTL) : -1;
+            throw new IllegalStateException(swimmingVerified ? "Aquarist menu timed out at step " + stage + ", queue=" + queue
+                : "Aquarist did not render the required swimming pose at step " + motionStage);
+        }
         if (!swimmingVerified) return false;
         if (stage>=9&&stage<=12) {
             tickPayment(client);
             return false;
         }
-        if (!(client.screen instanceof WorkScreen screen) || !screen.getMenu().aquaristLayout
+        if (!(client.gui.screen() instanceof WorkScreen screen) || !screen.getMenu().aquaristLayout
                 || screen.getMenu().snapshot==null) return false;
 
         var menu=screen.getMenu();
@@ -144,14 +161,14 @@ public final class AquaristVisualCheck {
         } else if (stage==1 && axolotl!=null && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==0) {
             if (++readyFrames < 4) return false;
             check(axolotl.getMessage().getString().equals("Axolote"),"Initial button label");
-            if (!capture(client,axolotl,false,"visual-aquarist-breeding-idle.png")) return false;
+            if (!capture(client,screen,axolotl,false,"visual-aquarist-breeding-idle.png")) return false;
             for (int click=0;click<5;click++) click(screen,axolotl,0);
             stage=2;
             readyFrames=0;
         } else if (stage==2 && axolotl!=null && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==5) {
             if (++readyFrames < 4) return false;
             check(axolotl.getMessage().getString().equals("Axolote (5)"),"Selected button did not show five");
-            if (!capture(client,axolotl,true,"visual-aquarist-breeding-queued.png")) return false;
+            if (!capture(client,screen,axolotl,true,"visual-aquarist-breeding-queued.png")) return false;
             click(screen,axolotl,1);
             stage=3;
         } else if (stage==3 && axolotl!=null && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==4) {
@@ -162,13 +179,13 @@ public final class AquaristVisualCheck {
             click(screen,axolotl,0);
             stage=5;
         } else if (stage==5 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
-            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
+            client.gameMode.handleContainerInput(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
             stage=6;
         } else if (stage==6 && menu.getSlot(0).getItem().isEmpty() && menu.getCarried().is(Items.AXOLOTL_BUCKET)
                 && axolotl==null) {
             server.execute(()->collected=server.overworld().getEntity(firstAnimal)==null);
             if (!collected) return false;
-            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
+            client.gameMode.handleContainerInput(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
             stage=7;
         } else if (stage==7 && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.getCarried().isEmpty()
                 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
@@ -210,18 +227,18 @@ public final class AquaristVisualCheck {
     }
 
     private static void tickPayment(Minecraft client) {
-        if(!(client.screen instanceof LevelPaymentScreen screen))return;
+        if(!(client.gui.screen() instanceof LevelPaymentScreen screen))return;
         var menu=screen.getMenu();
         var confirm=button(screen,"Confirmar");
         if(stage==9&&menu.experience()==0&&menu.getSlot(1).getItem().getCount()==9){
             check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 0%")
                     &&client.font.width(screen.progressLabel())<=156
                     &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
-            client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ContainerInput.QUICK_MOVE,client.player);
+            client.gameMode.handleContainerInput(menu.containerId,1,0,ContainerInput.QUICK_MOVE,client.player);
             stage=10;
         }else if(stage==10&&menu.deposited()==9){
             check(!confirm.active,"Nine emeralds enabled payment");
-            client.gameMode.handleInventoryMouseClick(menu.containerId,2,0,ContainerInput.QUICK_MOVE,client.player);
+            client.gameMode.handleContainerInput(menu.containerId,2,0,ContainerInput.QUICK_MOVE,client.player);
             stage=11;
         }else if(stage==11&&menu.deposited()==10&&confirm.active){
             click(screen,confirm,0);
@@ -246,16 +263,17 @@ public final class AquaristVisualCheck {
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(POST.east().above()).add(0,.03,0));
-        level.addFreshEntity(worker);
+        check(level.addFreshEntity(worker), "Aquarist visual fixture could not spawn the worker");
         check(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Aquarist visual fixture housing");
         var player=server.getPlayerList().getPlayer(viewer);
         level.setBlockAndUpdate(POST.offset(4,2,3),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST.offset(11,3,4),Blocks.STONE.defaultBlockState());
-        player.teleportTo(level,POST.getX()+6.5,POST.getY()+4,POST.getZ()+2.5, java.util.Set.of(),111,12, true);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
-        check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist visual fixture hire");
+        var hired = Employment.hire(player, station, worker.getUUID(), Profession.AQUARIST);
+        check(hired.equals("ok"), "Aquarist visual fixture hire: " + hired
+            + ", player=" + player.position() + ", worker loaded=" + (level.getEntity(worker.getUUID()) == worker));
         player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5, java.util.Set.of(),114,8, true);
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
@@ -290,22 +308,28 @@ public final class AquaristVisualCheck {
 
     private static void click(Screen screen,Button button,int mouse) {
         double x=button.getX()+button.getWidth()/2.0,y=button.getY()+button.getHeight()/2.0;
-        check(screen.mouseClicked(x,y,mouse),"Real client click was not handled");
-        screen.mouseReleased(x,y,mouse);
+        if (screen instanceof br.com.kraftcity.client.gui.KraftContainerScreen<?> panel) {
+            x = panel.screenX(x);
+            y = panel.screenY(y);
+        }
+        check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(x, y, mouse), false),"Real client click was not handled");
+        screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(x, y, mouse));
     }
 
-    private static boolean capture(Minecraft client,Button button,boolean queued,String name) {
-        try(var frame=Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget())) {
+    private static final br.com.kraftcity.test.VisualFrameProbe FRAME = new br.com.kraftcity.test.VisualFrameProbe();
+
+    private static boolean capture(Minecraft client, WorkScreen screen, Button button, boolean queued, String name) {
+        return FRAME.check(client, frame -> {
             double scaleX=frame.getWidth()/(double)client.getWindow().getGuiScaledWidth();
             double scaleY=frame.getHeight()/(double)client.getWindow().getGuiScaledHeight();
-            int sample=frame.getPixelRGBA((int)((button.getX()+5.5)*scaleX),(int)((button.getY()+8.5)*scaleY));
+            int sample=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(frame, (int)(screen.screenX(button.getX()+5.5)*scaleX), (int)(screen.screenY(button.getY()+8.5)*scaleY));
             int red=sample&255,green=(sample>>8)&255,blue=(sample>>16)&255;
             boolean valid=queued ? green>red+12&&green>blue+12
                     : Math.abs(red-green)<10&&Math.abs(blue-green)<10&&green>35;
             if(!valid)return false;
-        }
-        Screenshot.grab(new File("../build"),name,client.gameRenderer.mainRenderTarget(), 1, message->{});
-        return true;
+            br.com.kraftcity.test.VisualFrameProbe.save(frame, name);
+            return true;
+        });
     }
 
     private static void check(boolean condition,String failure) {

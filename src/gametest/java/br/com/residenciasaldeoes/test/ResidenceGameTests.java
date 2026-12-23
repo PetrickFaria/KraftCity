@@ -265,7 +265,7 @@ public final class ResidenceGameTests {
         job.putLong("chest",h.absolutePos(cp).asLong());
         job.putInt("stage",1);
         var cargo=new net.minecraft.nbt.ListTag();
-        for(var stack:start.takeAvailableFragments(7))cargo.add(stack.save(new net.minecraft.nbt.CompoundTag()));
+        for(var stack:start.takeAvailableFragments(7))cargo.add(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         job.put("cargo",cargo);
         courier.getPersistentData().put(JOB,job);
         var selected=new BlockPos(10,2,6);
@@ -277,7 +277,7 @@ public final class ResidenceGameTests {
                 &&!home.pendingCollections.isEmpty(),"Legacy cargo was lost or an unbound chest was selected");
             ResidenceChestBinding.bind(start,destination);
             var restored=new ResidentialAnchorBlockEntity(h.absolutePos(hp),start.getBlockState());
-            restored.load(start.saveWithFullMetadata());
+            br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(restored, start.saveWithFullMetadata(start.getLevel().registryAccess()));
             check(ResidenceChestBinding.target(level,restored).pos().equals(h.absolutePos(selected)),"Link failed NBT reload");
         }).thenWaitUntil(()->{
             check(destination.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())==11&&old.isEmpty()
@@ -455,10 +455,12 @@ public final class ResidenceGameTests {
         check(anchor.getContainerSize()==10,"Anchor must expose ten slots");
         var legacy=net.minecraft.core.NonNullList.withSize(5,ItemStack.EMPTY);
         for(int i=0;i<5;i++)legacy.set(i,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),i+10));
-        net.minecraft.nbt.CompoundTag old=new net.minecraft.nbt.CompoundTag();
-        net.minecraft.world.ContainerHelper.saveAllItems(old,legacy);
+        var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+            net.minecraft.util.ProblemReporter.DISCARDING, h.getLevel().registryAccess());
+        net.minecraft.world.ContainerHelper.saveAllItems(output, legacy);
+        var old = output.buildResult();
         anchor.setOutputItem(9,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),33));
-        anchor.load(old);
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(anchor, old);
         for(int i=0;i<5;i++)check(anchor.getItem(i).getCount()==i+10,"Legacy slot moved/lost/duplicated: "+i);
         for(int i=5;i<10;i++)check(anchor.getItem(i).isEmpty(),"New legacy slot not empty: "+i);
         check(!anchor.setOutputItem(9,new ItemStack(Items.DIRT,5)),"Output accepted invalid item");
@@ -471,10 +473,10 @@ public final class ResidenceGameTests {
         anchor.recordDailyProduction(ResidenceData.get(h.getLevel()).nextProductionDawnEventId(),700);
         for(int i=0;i<10;i++)check(anchor.getItem(i).getCount()==64,"Capacity did not include slot "+i);
         check(anchor.getPendingFragments()==60,"Overflow lost");
-        check(anchor.getUpdateTag().getList("Items",10).size()==10,"Client update omitted output items");
-        var saved=anchor.saveWithFullMetadata();
+        check(anchor.getUpdateTag(anchor.getLevel().registryAccess()).getListOrEmpty("Items").size()==10,"Client update omitted output items");
+        var saved=anchor.saveWithFullMetadata(anchor.getLevel().registryAccess());
         ResidentialAnchorBlockEntity reloaded=new ResidentialAnchorBlockEntity(h.absolutePos(pos),anchor.getBlockState());
-        reloaded.load(saved);
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(reloaded, saved);
         h.getLevel().removeBlockEntity(h.absolutePos(pos));h.getLevel().setBlockEntity(reloaded);
         for(int i=0;i<10;i++)check(reloaded.getItem(i).getCount()==64,"Reload lost slot "+i);
         check(reloaded.getPendingFragments()==60,"Reload lost overflow");
@@ -524,8 +526,8 @@ public final class ResidenceGameTests {
         check(player.getInventory().getItem(9).getCount()==17,"Invalid shift-click deleted player's items");
         check(chest.getItem(0).isEmpty(),"Invalid item entered an empty chest slot");
         chest.setItem(0,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
-        net.minecraft.nbt.CompoundTag saved=chest.saveWithFullMetadata();
-        chest.load(saved);check(chest.getItem(26).getCount()==64,"NBT persistence failed");
+        net.minecraft.nbt.CompoundTag saved=chest.saveWithFullMetadata(chest.getLevel().registryAccess());
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(chest, saved);check(chest.getItem(26).getCount()==64,"NBT persistence failed");
         h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
@@ -541,8 +543,7 @@ public final class ResidenceGameTests {
                 check(state.getCollisionShape(h.getLevel(),h.absolutePos(p)).bounds().equals(reference.getCollisionShape(h.getLevel(),h.absolutePos(p)).bounds()),"Door collision changed");
                 BlockPos absolute=h.absolutePos(p);
                 var player=br.com.kraftcity.test.ForgeFixtures.actor(h.getLevel());
-                state.getBlock().use(state,h.getLevel(),absolute,player,net.minecraft.world.InteractionHand.MAIN_HAND,
-                        new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(absolute),Direction.UP,absolute,false));
+                br.com.kraftcity.test.ForgeFixtures.useBlock(state, h.getLevel(), absolute, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(absolute),Direction.UP,absolute,false));
                 check(h.getLevel().getBlockState(absolute).getValue(DoorBlock.OPEN)==!open,"Manual door toggle failed");
                 check(h.getLevel().getBlockState(absolute.above()).getValue(DoorBlock.OPEN)==!open,"Upper half did not toggle");
             }
@@ -1156,14 +1157,14 @@ public final class ResidenceGameTests {
         ResidenceData data=ResidenceData.get(h.getLevel());check(data.link(h.getLevel(),h.absolutePos(hp),resident).equals("ok"),"Link failed");
         long period=data.nextProductionDawnEventId();anchor.recordDailyProduction(period,50);
         var cargo=anchor.takeAvailableFragments(15);check(cargo.size()==1&&cargo.get(0).getCount()==15,"First trip was not capped at 15");
-        net.minecraft.nbt.ListTag carried=new net.minecraft.nbt.ListTag();for(ItemStack stack:cargo)carried.add(stack.save(new net.minecraft.nbt.CompoundTag()));
+        net.minecraft.nbt.ListTag carried=new net.minecraft.nbt.ListTag();for(ItemStack stack:cargo)carried.add(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         net.minecraft.nbt.CompoundTag job=new net.minecraft.nbt.CompoundTag();job.putLong("anchor",h.absolutePos(hp).asLong());job.putLong("chest",h.absolutePos(cp).asLong());job.put("cargo",carried);job.putInt("stage",1);job.putLong("started",h.getLevel().getGameTime());resident.getPersistentData().put(JOB,job);
         resident.getPersistentData().putBoolean("residenciasaldeoes_fragment_drop_processed",true);
         for(int slot=0;slot<27;slot++)chest.setItem(slot,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
         ItemStack refused=new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),15);check(chest.insertFragments(refused)==0&&refused.getCount()==15,"Full chest consumed in-transit cargo");
         long total=anchor.getPendingFragments();for(int slot=0;slot<anchor.getContainerSize();slot++)total+=anchor.getItem(slot).getCount();total+=refused.getCount();
         check(total==50,"Full chest lost or duplicated fragments");
-        resident.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,1000F);
+        resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000F);
         long recovered=anchor.getPendingFragments();for(int slot=0;slot<anchor.getContainerSize();slot++)recovered+=anchor.getItem(slot).getCount();
         check(recovered==50,"Resident death failed to recover cargo");
         for(int slot=0;slot<27;slot++)chest.removeItem(slot,64);
@@ -1258,7 +1259,7 @@ public final class ResidenceGameTests {
         check(level.getPoiManager().getType(bed).filter(type->type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME)).isPresent(),
                 "Negative-Y test bed did not register its vanilla HOME POI");
         Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);check(resident!=null,"Could not create negative-Y resident");
-        resident.moveTo(home.getX()+2.5,-60,home.getZ()-.5,0F,0F);resident.setAge(0);level.addFreshEntity(resident);
+        resident.snapTo(home.getX()+2.5,-60,home.getZ()-.5,0F,0F);resident.setAge(0);level.addFreshEntity(resident);
         var data=ResidenceData.get(level);check(data.link(level,home,resident).equals("ok"),"Could not register negative-Y resident");
         BlockPos staleHome=new BlockPos(bed.getX(),-63,bed.getZ());
         check(level.hasChunkAt(staleHome)&&level.getPoiManager().getType(staleHome).isEmpty(),"Negative-Y stale HOME fixture is not a loaded non-POI position");
@@ -1300,7 +1301,7 @@ public final class ResidenceGameTests {
         check(data.link(level,h.absolutePos(home),third).equals("ok"),"Third resident link failed");
         var firstHome=data.owner(first.getUUID());
         check(firstHome!=null&&data.owner(second.getUUID())!=null,"Resident registration vanished before sleep checks");
-        level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),"time set night");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(level.getServer().createCommandSourceStack(),"time set night");
         h.succeedWhen(()->{
             check(first.isSleeping()&&second.isSleeping()&&third.isSleeping(),"Three residents did not reach and use residential beds; time="+level.getOverworldClockTime()+" first="+first.blockPosition()+" claim="+data.bedClaim(first.getUUID())+" second="+second.blockPosition()+" claim="+data.bedClaim(second.getUUID())+" third="+third.blockPosition()+" claim="+data.bedClaim(third.getUUID()));
             check(data.bedClaim(first.getUUID())!=null&&data.bedClaim(second.getUUID())!=null&&data.bedClaim(third.getUUID())!=null,"Sleeping residents have no persisted bed claims");
@@ -1328,28 +1329,28 @@ public final class ResidenceGameTests {
         var data=ResidenceData.get(level);check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Resident link failed");
         data.renameResident(resident.getUUID(),"Marta");
         String message=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
-                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.FALL)).getString();
+                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall())).getString();
         check(message.equals("Marta morreu devido a uma queda."),"Unexpected fall notice: "+message);
         var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);var skeleton=net.minecraft.world.entity.EntityTypes.SKELETON.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(zombie!=null&&skeleton!=null,"Could not create death cause fixtures");
         String zombieMessage=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
-                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.mobAttack(zombie))).getString();
+                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",zombie.damageSources().mobAttack(zombie))).getString();
         String skeletonMessage=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
-                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.mobAttack(skeleton))).getString();
+                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",skeleton.damageSources().mobAttack(skeleton))).getString();
         check(zombieMessage.equals("Marta foi morto por um zumbi."),"Unexpected zombie notice: "+zombieMessage);
         check(skeletonMessage.equals("Marta foi morto por um esqueleto."),"Unexpected skeleton notice: "+skeletonMessage);
         String fireMessage=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
-                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.ON_FIRE)).getString();
+                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().onFire())).getString();
         String drownMessage=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
-                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.DROWN)).getString();
+                new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().drown())).getString();
         check(fireMessage.equals("Marta morreu queimado.")&&drownMessage.equals("Marta morreu afogado."),"Fire/drowning cause classification failed");
         VillagerResidenceEvents events=new VillagerResidenceEvents();
-        var death=new net.minecraftforge.event.entity.living.LivingDeathEvent(resident,net.minecraft.world.damagesource.DamageSource.FALL);
+        var death=new net.minecraftforge.event.entity.living.LivingDeathEvent(resident,net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall());
         events.onDeath(death);events.onDeath(death);
         check(data.owner(resident.getUUID())==null,"Dead resident remained registered");
         check(resident.getPersistentData().getBooleanOr("residenciasaldeoes_death_notice_sent", false),"Death notice was not guarded against duplicates");
         Villager ordinary=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,2,8));ordinary.setAge(0);
-        events.onDeath(new net.minecraftforge.event.entity.living.LivingDeathEvent(ordinary,net.minecraft.world.damagesource.DamageSource.GENERIC));
+        events.onDeath(new net.minecraftforge.event.entity.living.LivingDeathEvent(ordinary,net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic()));
         check(!ordinary.getPersistentData().contains("residenciasaldeoes_death_notice_sent"),"Ordinary villager received resident notification state");
         h.succeed();
     }
@@ -1458,7 +1459,7 @@ public final class ResidenceGameTests {
         for(int i=0;i<10000;i++){
             adult.getPersistentData().remove("residenciasaldeoes_fragment_drop_processed");
             java.util.Collection<net.minecraft.world.entity.item.ItemEntity> drops=new java.util.ArrayList<>();
-            var event=new net.minecraftforge.event.entity.living.LivingDropsEvent(adult,net.minecraft.world.damagesource.DamageSource.GENERIC,drops,5,false);
+            var event=new net.minecraftforge.event.entity.living.LivingDropsEvent(adult, net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(), drops, false);
             events.onVillagerDrops(event);events.onVillagerDrops(event);
             check(drops.size()==1,"Duplicate drop");int count=drops.iterator().next().getItem().getCount();
             check(count==1||count==2,"Invalid count");if(count==2)twos++;
@@ -1466,10 +1467,10 @@ public final class ResidenceGameTests {
         System.out.println("DROP_SAMPLE size=10000 two_fragments="+twos+" one_fragments="+(10000-twos));
         check(twos>850&&twos<1150,"Distribution outside tolerance: "+twos);
         java.util.Collection<net.minecraft.world.entity.item.ItemEntity> drops=new java.util.ArrayList<>();
-        events.onVillagerDrops(new net.minecraftforge.event.entity.living.LivingDropsEvent(baby,net.minecraft.world.damagesource.DamageSource.GENERIC,drops,0,false));
+        events.onVillagerDrops(new net.minecraftforge.event.entity.living.LivingDropsEvent(baby, net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(), drops, false));
         check(drops.isEmpty(),"Baby received fragments");
         adult.getPersistentData().remove("residenciasaldeoes_fragment_drop_processed");
-        adult.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,1000F);
+        adult.hurtServer((net.minecraft.server.level.ServerLevel) adult.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000F);
         var actualDrops=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(adult.blockPosition())).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
         check(actualDrops.size()==1,"Actual environmental death did not produce one exclusive fragment stack");
@@ -1483,19 +1484,19 @@ public final class ResidenceGameTests {
             BlockPos pos=new BlockPos(resident?8:2,2,2+cause*4);
             Villager target=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,pos);target.setAge(0);
             if(resident)check(ResidenceData.get(h.getLevel()).link(h.getLevel(),h.absolutePos(new BlockPos(12,2,8)),target).equals("ok"),"Resident death fixture failed to link");
-            var source=cause==0?net.minecraft.world.damagesource.DamageSource.GENERIC:
-                    cause==1?net.minecraft.world.damagesource.DamageSource.playerAttack(fake):net.minecraft.world.damagesource.DamageSource.mobAttack(creature);
+            var source=cause==0?net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic():
+                    cause==1?fake.damageSources().playerAttack(fake):creature.damageSources().mobAttack(creature);
             var area=net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(pos))).inflate(2);
             var previous=new java.util.HashSet<java.util.UUID>();
             h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area)
                 .forEach(item->previous.add(item.getUUID()));
-            check(target.hurt(source,1000F),"Configured death source did not damage the villager");
+            check(target.hurtServer((net.minecraft.server.level.ServerLevel) target.level(), source,1000F),"Configured death source did not damage the villager");
             var spawned=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area,
                 item->!previous.contains(item.getUUID())&&item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
             check(spawned.size()==1&&spawned.get(0).getItem().getCount()>=1&&spawned.get(0).getItem().getCount()<=2,
                     "Invalid actual death drops: resident="+resident+" cause="+cause);
         }
-        baby.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,1000F);
+        baby.hurtServer((net.minecraft.server.level.ServerLevel) baby.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000F);
         var babyDrops=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(baby.blockPosition())).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
         check(babyDrops.isEmpty(),"Actual baby death dropped fragments");

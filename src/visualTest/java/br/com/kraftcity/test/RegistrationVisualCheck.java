@@ -170,7 +170,7 @@ final class RegistrationVisualCheck {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 3);
         for(int index=0;index<6;index++){
             var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            villager.setAge(0);villager.setNoAi(true);villager.setInvulnerable(true);
+            villager.setAge(0);villager.setNoAi(true);villager.setPermanentlyInvulnerable(true);
             villager.setPos(Vec3.atBottomCenterOf(HOME.offset(1+index%3,1,-1+index/3)));
             level.addFreshEntity(villager);
             VILLAGERS.add(villager.getUUID());
@@ -180,14 +180,15 @@ final class RegistrationVisualCheck {
         level.addFreshEntity(other);
         pig=other.getUUID();
         player.teleportTo(level,HOME.getX()+1.5,HOME.getY()+1,HOME.getZ()+1.5, java.util.Set.of(),180,10, true);
-        player.getInventory().setItem(player.getInventory().selected,net.minecraft.world.item.ItemStack.EMPTY);
+        player.getInventory().setItem(player.getInventory().getSelectedSlot(),net.minecraft.world.item.ItemStack.EMPTY);
         open(player);
     }
 
     private static void open(ServerPlayer player){
         var level=player.level();
         var block=level.getBlockState(HOME);
-        block.use(level,player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
+        ForgeFixtures.useBlock(block, level, HOME, player, InteractionHand.MAIN_HAND,
+            new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(HOME), Direction.UP, HOME, false));
     }
 
     private static void server(Minecraft mc,Consumer<ServerPlayer> action){

@@ -508,7 +508,7 @@ public final class ResidentWorkplaceGameTests {
                 "Necessary physical route home was rejected");
             walker.getNavigation().stop();
             walker.getPersistentData().remove("residenciasaldeoes_home_return_active");
-            walker.setSecondsOnFire(3);
+            walker.igniteForSeconds(3);
             var escape = walker.getNavigation().createPath(post.east(4).above(),0);
             check(escape != null && escape.canReach(), "A fire escape was rejected");
             walker.clearFire();

@@ -16,7 +16,7 @@ import net.minecraftforge.registries.RegisterEvent;
 
 @Mod.EventBusSubscriber(modid = "residenciasaldeoes")
 public final class ResidentialTestEnvironment implements TestEnvironmentDefinition<Unit> {
-    private static final MapCodec<ResidentialTestEnvironment> CODEC = MapCodec.unit(new ResidentialTestEnvironment());
+    private static final MapCodec<ResidentialTestEnvironment> CODEC = MapCodec.unit(ResidentialTestEnvironment::new);
 
     private ResidentialTestEnvironment() {}
 

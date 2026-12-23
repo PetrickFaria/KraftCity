@@ -127,7 +127,7 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(head,state.setValue(BedBlock.PART,BedPart.HEAD));
         var sleeper=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
         sleeper.setNoAi(true);
-        check(sleeper.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,8),"Test injury was rejected");
+        check(sleeper.hurtServer((net.minecraft.server.level.ServerLevel) sleeper.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),8),"Test injury was rejected");
         check(sleeper.getHealth()==12,"Damage changed unexpectedly");
         check(ResidenceData.get(level).link(level,home,sleeper).equals("ok"),"Resident link failed");
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);

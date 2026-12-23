@@ -347,8 +347,8 @@ public final class CommerceGameTests {
                     Item ingredient = profession == Profession.GRILL_COOK ? Items.BEEF : Items.WHEAT;
                     check(count(f, ingredient) == (profession == Profession.BAKER ? 3 : 1), "Daily cap consumed inputs");
                     var saved = new CompoundTag();
-                    f.v.saveWithoutId(saved);
-                    f.v.load(saved);
+                    saved.merge(br.com.kraftcity.test.ForgeFixtures.saveEntity(f.v));
+                    br.com.kraftcity.test.ForgeFixtures.loadEntity(f.v, saved);
                     work(f, 1200);
                     check(count(f, output) == 0, "Reload renewed the production allowance");
                     nextCommercialDay(f);
@@ -664,7 +664,7 @@ public final class CommerceGameTests {
         }
         sequence.thenExecute(()->{
             var copy=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            copy.load(f.v.saveWithoutId(new CompoundTag()));
+            br.com.kraftcity.test.ForgeFixtures.loadEntity(copy, br.com.kraftcity.test.ForgeFixtures.saveEntity(f.v));
             check(SpecialtyWork.grillMeatToday(f.l,copy)==35,"The saved count changed on load");
             br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
             BakerShift.observe(f.l);
@@ -763,13 +763,13 @@ public final class CommerceGameTests {
         }).thenWaitUntil(()->{
             check(count(butcher,Items.BEEF)>0,"adult loot did not reach the butcher's stock");
             check(chest.countItem(Items.BEEF)==0,"adult loot was discarded during the shift");
-        }).thenExecute(()->grill.l.setDayTime(12000))
+        }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l, 12000))
             .thenWaitUntil(()->{
                 FarmerLogistics.beforeHome(grill.l,butcher.v);
                 check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard: worker="+butcher.v.position()
                     +" path="+butcher.v.getNavigation().getTargetPos()+" station="+butcher.s.industry+" stock="+count(butcher,Items.BEEF));
             }).thenExecute(()->{
-                grill.l.setDayTime(1000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l, 1000);
                 grill.v.setPos(Vec3.atBottomCenterOf(chestPos.south()));
             })
             .thenWaitUntil(()->{
@@ -809,7 +809,7 @@ public final class CommerceGameTests {
         var cow=net.minecraft.world.entity.EntityTypes.COW.create(merchant.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         cow.setPos(Vec3.atBottomCenterOf(breeder.p.east().south().above()));
         cow.setNoAi(true);
-        cow.getPersistentData().putUUID("KCIndustryStation",breeder.s.id);
+        cow.getPersistentData().store("KCIndustryStation",net.minecraft.core.UUIDUtil.CODEC, breeder.s.id);
         check(merchant.l.addFreshEntity(cow),"cow missing");
         breeder.v.setPos(Vec3.atBottomCenterOf(breeder.p.south().above()));
         breeder.v.setNoAi(false);
@@ -817,9 +817,9 @@ public final class CommerceGameTests {
         for(int cycle=1;cycle<=2;cycle++){
             final int completed=cycle;
             if(cycle==2)sequence.thenExecute(()->{
-                merchant.l.setDayTime(13000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(merchant.l, 13000);
                 work(merchant,1);
-                merchant.l.setDayTime(1000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(merchant.l, 1000);
                 work(merchant,1);
             });
             sequence.thenWaitUntil(()->{
@@ -929,7 +929,7 @@ public final class CommerceGameTests {
         check(same.stream().allMatch(entry->entry.limit()==5)
             &&same.stream().filter(entry->entry.used()==1).count()==2,"day command or level reset actual totals");
         var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        restored.load(f.v.saveWithoutId(new CompoundTag()));
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, br.com.kraftcity.test.ForgeFixtures.saveEntity(f.v));
         check(SpecialtyWork.visibleQuotas(f.l,f.s,restored).equals(same),"saved pastry counters changed on load");
         br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13000);
         br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
@@ -1002,7 +1002,7 @@ public final class CommerceGameTests {
                 cow.setPos(Vec3.atBottomCenterOf(breeder.p.south().above()));
                 cow.setNoAi(true);
                 cow.setPersistenceRequired();
-                cow.getPersistentData().putUUID("KCIndustryStation",breeder.s.id);
+                cow.getPersistentData().store("KCIndustryStation",net.minecraft.core.UUIDUtil.CODEC, breeder.s.id);
                 check(l.addFreshEntity(cow),"Cow missing");
                 breeder.v.setPos(Vec3.atBottomCenterOf(breeder.p.east().above()));
                 breeder.v.setNoAi(false);
@@ -1151,7 +1151,7 @@ public final class CommerceGameTests {
             CommercialWork.cancel(f.s);
         }
         var copy = net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        copy.load(f.v.saveWithoutId(new CompoundTag()));
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(copy, br.com.kraftcity.test.ForgeFixtures.saveEntity(f.v));
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"same day deserialization lost quota");
         br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"reset before professional day");
@@ -1235,8 +1235,8 @@ public final class CommerceGameTests {
             var supplierPos=pos.south(3);
             for(var cell:List.of(pos,pos.south(),supplierPos)){
                 var chunk=ChunkPos.containing(cell);
-                if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
-                f.l.getChunk(chunk.x,chunk.z);
+                if(f.l.setChunkForced(chunk.x(),chunk.z(),true))tickets.add(chunk);
+                f.l.getChunk(chunk.x(),chunk.z());
             }
             f.l.setBlock(pos.south().below(),Blocks.STONE.defaultBlockState(),3);
             f.l.setBlock(pos.south(),Blocks.AIR.defaultBlockState(),3);
@@ -1304,7 +1304,7 @@ public final class CommerceGameTests {
     private static void exerciseBakerRoundTrips(GameTestHelper h,IsolatedGameTestArea area) {
         var f=fixture(h,Profession.BAKER,40,area.offset);
         var sourceChunk=ChunkPos.containing(f.p.east(20));
-        boolean extraChunk=f.l.setChunkForced(sourceChunk.x,sourceChunk.z,true);
+        boolean extraChunk=f.l.setChunkForced(sourceChunk.x(),sourceChunk.z(),true);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(30,-1,4)))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var farmer=source(f,Profession.FARMER,f.p.east(20));
@@ -1354,7 +1354,7 @@ public final class CommerceGameTests {
                 check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");
                 check(walked[0]&&walked[1],"Both professional paths must use the vanilla walking multiplier");
                 f.v.setNoAi(true);
-                if(extraChunk)f.l.setChunkForced(sourceChunk.x,sourceChunk.z,false);
+                if(extraChunk)f.l.setChunkForced(sourceChunk.x(),sourceChunk.z(),false);
                 area.release();
             })
             .thenSucceed();
@@ -1387,7 +1387,7 @@ public final class CommerceGameTests {
         work(f,1);
         check(chest.countItem(Items.WHEAT)==1&&BakerWork.collected(f.l,f.v)==63,"the remaining daily collection allowance was five wheat");
         var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        restored.load(f.v.saveWithoutId(new CompoundTag()));
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, br.com.kraftcity.test.ForgeFixtures.saveEntity(f.v));
         check(BakerWork.collected(f.l,restored)==63,"same-day reload reset the withdrawal counter");
         br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
         BakerWork.collected(f.l,f.v);
@@ -1407,7 +1407,7 @@ public final class CommerceGameTests {
             var center=f.p.offset(step,-1,step);
             for (var cell:BlockPos.betweenClosed(center.offset(-2,0,-2),center.offset(2,0,2))) {
                 var chunk=ChunkPos.containing(cell);
-                if(tickets.add(chunk)) f.l.setChunkForced(chunk.x,chunk.z,true);
+                if(tickets.add(chunk)) f.l.setChunkForced(chunk.x(),chunk.z(),true);
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             }
         }
@@ -1440,7 +1440,7 @@ public final class CommerceGameTests {
         var tickets = new HashSet<ChunkPos>();
         for (int x = 0; x <= 112; x += 16) {
             var chunk = ChunkPos.containing(f.p.east(x));
-            if (f.l.setChunkForced(chunk.x, chunk.z, true)) tickets.add(chunk);
+            if (f.l.setChunkForced(chunk.x(), chunk.z(), true)) tickets.add(chunk);
         }
         var rejected = barrel(f, beyond);
         rejected.setItem(0, new ItemStack(Items.WHEAT, 15));
@@ -1601,13 +1601,13 @@ public final class CommerceGameTests {
         check(BakerWork.collected(f.l,f.v)==63&&chest.countItem(Items.WHEAT)==15,"first physical withdrawal");
         var server=f.l.getServer();
         var command=server.createCommandSourceStack().withSuppressedOutput();
-        server.getCommands().performPrefixedCommand(command,"time set day");
-        server.getCommands().performPrefixedCommand(command,"time set 25000");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set day");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set 25000");
         check(BakerWork.collected(f.l,f.v)==63,"day-to-day changes reset the quota");
-        server.getCommands().performPrefixedCommand(command,"time set night");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set night");
         work(f,1);
         check(BakerWork.collected(f.l,f.v)==63&&count(f,Items.WHEAT)==63,"night did not preserve stock and quota");
-        server.getCommands().performPrefixedCommand(command,"time set 1000");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set 1000");
         check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63,"numeric dawn did not reset cleanly");
         work(f,1);
         check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63&&chest.countItem(Items.WHEAT)==15,
@@ -1618,14 +1618,14 @@ public final class CommerceGameTests {
         work(f,1);
         check(BakerWork.collected(f.l,f.v)==3&&count(f,Items.WHEAT)==63&&chest.countItem(Items.WHEAT)==12,
                 "second shift did not collect exactly the deficit");
-        server.getCommands().performPrefixedCommand(command,"time set day");
+        br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set day");
         check(BakerWork.collected(f.l,f.v)==3,"repeated daytime command reset quota");
         var daylight=net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME;
         boolean original=f.l.getGameRules().get(daylight);
         try {
             f.l.getGameRules().set(daylight,false,server);
-            server.getCommands().performPrefixedCommand(command,"time set night");
-            server.getCommands().performPrefixedCommand(command,"time set day");
+            br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set night");
+            br.com.kraftcity.test.ForgeFixtures.runCommand(command,"time set day");
             check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63,"commands did not reset while daylight was frozen");
         } finally {
             f.l.getGameRules().set(daylight,original,server);

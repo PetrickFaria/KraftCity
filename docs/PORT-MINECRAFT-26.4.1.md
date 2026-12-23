@@ -77,3 +77,13 @@ Os hologramas usam a fila de renderização da 26.4.1 com opacidade de 50%, a pr
 O arquivo `Teste.rar` permanece intacto. SHA-256 do arquivo original `9278e3fc2e2f107ec13757b5fce2497aaa23ac6dce5d305efeec4199b8015458`. Os ensaios usam cópias graváveis. Para isolar a persistência do KraftCity, uma segunda cópia recebeu substituições vanilla nas declarações de geração. A compatibilidade integral depende do modpack original e a distribuição continua condicionada à validação.
 
 Fontes oficiais do ambiente [Arquivos do Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.4.1.html), [MDK do Forge](https://maven.minecraftforge.net/net/minecraftforge/forge/26.4.1-68.0.1/forge-26.4.1-68.0.1-mdk.zip), [Manifesto do Minecraft](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) e [exemplos do ForgeGradle](https://github.com/MinecraftForge/MDKExamples).
+
+## Continuação a partir de `30ca0026`
+
+As tarefas `compileGametestJava` e `compileVisualTestJava` passaram no Gradle com Forge 68.0.1 e Java 25. A migração manteve os 783 GameTests. Os 12 verificadores estáticos da CI passaram localmente.
+
+A primeira execução completa no Forge terminou com 585 aprovações e 198 falhas. Em 65 casos, a simulação avançava o prazo do teste antes de os chunks isolados carregarem suas entidades. O preparo passou a aguardar o carregamento pela API nativa antes do cenário. Na rodada seguinte, os 783 GameTests terminaram com 661 aprovações, 122 falhas e nenhuma espera por chunks esgotada. Os testes direcionados de entrada no aquário, retorno do Soldado à cama e fabricação dos cinco blocos principais passaram. Uma rodada direcionada posterior aprovou os testes de transferência de animais do Aquarista e emissão e empilhamento dos itens de recuperação dos postos.
+
+A suíte gráfica agora cria um mundo plano com o preset padrão do cliente. O terreno gerado pelo servidor de GameTests ficava acima do aquário e das demais cenas, que foram definidas em torno da camada de grama em Y=-61. No cliente Forge, passaram a animação aquática, os cliques da fila de reprodução, a retirada e a reinserção do animal e as partículas de regeneração. O cliente encerrou com erro antes da captura `visual-short-stumps-and-cake.png`. A reabertura do save da suíte gráfica segue pendente.
+
+O ensaio com uma nova cópia integral de `Teste` usou as versões oficiais do Sky Island e dos Baús Arcanos para Forge 68.0.1. O Forge bloqueou a abertura pelos registros ausentes `blueprint:modded` e `javd:void`. O RAR original conservou o SHA-256 `9278e3fc2e2f107ec13757b5fce2497aaa23ac6dce5d305efeec4199b8015458`. [Sky Island para Minecraft 26.4.1](https://github.com/PetrickFaria/Sky-Island/releases/tag/forge-26.4.1-v1.0.0)

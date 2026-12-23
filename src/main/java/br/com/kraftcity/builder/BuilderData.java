@@ -18,7 +18,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 /** One server-wide authority; station tokens never contain any of this storage. */
 public final class BuilderData extends SavedData {
     public static final String NAME="kraftcity_builder";
-    private static final SavedDataType<BuilderData> TYPE = KraftSavedData.registryType(
+    public static final SavedDataType<BuilderData> TYPE = KraftSavedData.registryType(
             NAME, BuilderData::new, BuilderData::load, BuilderData::save);
     public static final int STORAGE=27;
     public static final int MAX_CHARGE=1_000, CHARGE_PER_EMERALD=500;

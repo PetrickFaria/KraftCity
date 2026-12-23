@@ -3,6 +3,7 @@ package br.com.residenciasaldeoes.test;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.kraftcity.test.GuiRefinementCheck;
 import net.minecraft.client.Minecraft;
+import br.com.kraftcity.test.VisualTestInput;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
@@ -63,7 +64,10 @@ public final class VisualClientCheck {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event){
         if(!Boolean.getBoolean("residencias.visualCheck"))return;
         Minecraft mc=Minecraft.getInstance();
-        if(!requested&&mc.gui.screen() instanceof TitleScreen){requested=true;mc.createWorldOpenFlows().loadLevel(new TitleScreen(),"visual-check");}
+        if (!requested && mc.gui.screen() instanceof TitleScreen title) {
+            requested = true;
+            openFixture(mc, title);
+        }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
         if(Boolean.getBoolean("kraftcity.aquaristVisualOnly")&&Boolean.getBoolean("residencias.visualRestore")){
             if(br.com.kraftcity.aquarium.AquaristVisualCheck.restored())mc.stop();
@@ -111,9 +115,7 @@ public final class VisualClientCheck {
                     // The added limits scene finishes away from the original
                     // anchor. Reopen its GUI within the normal interaction range.
                     player.teleportTo(level,1.5,-58,10.5, java.util.Set.of(),180F,20F, true);
-                    ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(pos),level,pos,player,
-                        net.minecraft.world.InteractionHand.MAIN_HAND,
-                        new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
+                    br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
                     System.out.println("TEN_SLOTS_WORLD_RESTART_PASSED");
                     br.com.kraftcity.test.FoundationVisualCheck.verifyRestore(level);
                     br.com.kraftcity.test.EmploymentVisualCheck.verifyRestore(level);
@@ -145,7 +147,7 @@ public final class VisualClientCheck {
         if(!scene&&!br.com.residenciasaldeoes.ResidentRegenerationVisualCheck.tick(mc))return;
         if(!scene){
             scene=true;
-            mc.options.hideGui=false;
+            VisualTestInput.setHudHidden(mc, false);
             var server=mc.getSingleplayerServer();
             var uuid=mc.player.getUUID();
             server.execute(()->{
@@ -206,14 +208,13 @@ public final class VisualClientCheck {
                 var player=server.getPlayerList().getPlayer(uuid);
                 var destination=new BlockPos(4,-58,8);
                 br.com.residenciasaldeoes.block.ResidenceChestBinding.begin(player,anchor);
-                net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,destination,
-                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(destination),Direction.UP,destination,false));
+                br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, destination, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(destination),Direction.UP,destination,false));
                 var bound=br.com.residenciasaldeoes.block.ResidenceChestBinding.target(level,anchor);
                 if(bound==null||!bound.pos().equals(destination))throw new IllegalStateException("Client courier destination was not manually bound");
                 System.out.println("RESIDENCE_BOUND_CHEST_CLIENT_PASSED");
                 courierApproaches(level,true);
                 var courier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                courier.moveTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
+                courier.snapTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);data.link(level,home,courier);
                 long payment=data.nextProductionDawnEventId();anchor.recordDailyProduction(payment,17);
                 data.queueCollection(data.home(level,home),payment,level.getGameTime());
@@ -227,8 +228,7 @@ public final class VisualClientCheck {
                 server.execute(()->{
                     var level=server.overworld();BlockPos pos=new BlockPos(4,-58,8);var player=server.getPlayerList().getPlayer(uuid);
                     player.teleportTo(level,4.5,-58,11.5, java.util.Set.of(),180F,18F, true);
-                    ResidenciasDosAldeoes.EMERALD_CHEST.get().use(level.getBlockState(pos),level,pos,player,net.minecraft.world.InteractionHand.MAIN_HAND,
-                        new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
+                    br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
                 });
             }
             // The configured trip limit is 15, so a 17-fragment collection is
@@ -291,7 +291,7 @@ public final class VisualClientCheck {
         }
         if(ticks==340)Screenshot.grab(new File("../build"),"visual-doors.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
         if(ticks==345){
-            mc.options.hideGui=true;
+            VisualTestInput.setHudHidden(mc, true);
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->{
                 var level=server.overworld();BlockPos pos=new BlockPos(10,-58,8);
@@ -307,7 +307,7 @@ public final class VisualClientCheck {
         }
         if(ticks==450)Screenshot.grab(new File("../build"),"visual-chest-cavity.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
         if(ticks==460){
-            mc.options.hideGui=false;
+            VisualTestInput.setHudHidden(mc, false);
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->{
                 var level=server.overworld();var player=server.getPlayerList().getPlayer(uuid);
@@ -322,15 +322,13 @@ public final class VisualClientCheck {
                 for(int i=0;i<anchor.getContainerSize();i++)anchor.setOutputItem(i,new net.minecraft.world.item.ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),i+1));
                 anchor.setDimensions(11, 11);
                 var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-                villager.moveTo(2.5,-58,8.5,0F,0F);villager.setAge(0);level.addFreshEntity(villager);
+                villager.snapTo(2.5,-58,8.5,0F,0F);villager.setAge(0);level.addFreshEntity(villager);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);
                 data.link(level,pos,villager);
                 // These ten stacks belong to a future collection. The earlier scene
                 // already verifies physical delivery while this scene verifies persistence.
                 data.queueCollection(data.home(level,pos),data.nextProductionDawnEventId(),level.getGameTime()+24_000L);
-                ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(pos),level,pos,player,
-                    net.minecraft.world.InteractionHand.MAIN_HAND,
-                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
+                br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
             });
         }
         if(ticks==493){
@@ -352,12 +350,12 @@ public final class VisualClientCheck {
                 var level=server.overworld();var player=server.getPlayerList().getPlayer(uuid);
                 // High-contrast wall behind the resident makes partial alpha visible in the capture.
                 for(int x=0;x<=10;x++)for(int y=-58;y<=-53;y++){
-                    var block=((x+y)&1)==0?Blocks.RED_CONCRETE:Blocks.BLUE_CONCRETE;
+                    var block=((x+y)&1)==0?Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.RED):Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.BLUE);
                     level.setBlock(new BlockPos(x,y,3),block.defaultBlockState(),3);
                 }
                 var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 if(resident==null)throw new IllegalStateException("Could not create Steve opacity visual test resident");
-                resident.setNoAi(true);resident.setInvulnerable(true);resident.moveTo(5.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
+                resident.setNoAi(true);resident.setPermanentlyInvulnerable(true);resident.snapTo(5.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);BlockPos home=new BlockPos(1,-58,8);
                 if(!"ok".equals(data.link(level,home,resident)))throw new IllegalStateException("Could not register Steve opacity visual test resident");
                 data.setResidentOpacity(resident.getUUID(),50);
@@ -379,7 +377,7 @@ public final class VisualClientCheck {
                 for(int i=0;i<MULTI_OPACITY_PERCENTAGES.length;i++){
                     var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                     if(resident==null)throw new IllegalStateException("Could not create multi-resident Steve opacity fixture "+i);
-                    resident.setNoAi(true);resident.setInvulnerable(true);resident.moveTo(positions[i]+.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
+                    resident.setNoAi(true);resident.setPermanentlyInvulnerable(true);resident.snapTo(positions[i]+.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
                     if(!"ok".equals(data.link(level,home,resident)))throw new IllegalStateException("Could not register multi-resident opacity fixture "+i);
                     int opacity=MULTI_OPACITY_PERCENTAGES[i];data.setResidentOpacity(resident.getUUID(),opacity);
                     data.setResidentModel(resident.getUUID(),br.com.residenciasaldeoes.data.ResidentModelType.STEVE);ids[i]=resident.getId();
@@ -427,5 +425,22 @@ public final class VisualClientCheck {
         }
         if(ticks==590){if(!depositCaptured||!overlapVerified||!closedCaptured||!opacitySceneCaptured||!multiOpacityCaptured)throw new IllegalStateException("Courier/client opening or Steve opacity checks incomplete");}
         if(ticks>=590)br.com.kraftcity.test.FoundationVisualCheck.tick(mc,ticks);
+    }
+
+    private static void openFixture(Minecraft mc, TitleScreen title) {
+        var worlds = mc.createWorldOpenFlows();
+        if (Boolean.getBoolean("residencias.visualRestore")) {
+            worlds.openWorld("visual-check", () -> mc.gui.setScreen(title));
+            return;
+        }
+        var settings = new net.minecraft.world.level.LevelSettings("KraftCity Visual Test",
+            net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT,
+            true, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+        var options = new net.minecraft.world.level.levelgen.WorldOptions(0, false, false);
+        // Visual scenes use coordinates relative to the standard flat grass layer at Y=-61.
+        worlds.createFreshLevel("visual-check", settings, options, registries -> registries
+            .lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+            .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+            .value().createWorldDimensions(), title);
     }
 }

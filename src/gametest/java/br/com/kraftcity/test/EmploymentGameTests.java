@@ -55,8 +55,8 @@ public final class EmploymentGameTests {
     public static void candidate_filter_excludes_babies_nitwits_vanilla_workers_and_nonresidents(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var baby=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
-        var nitwit=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().setProfession(VillagerProfession.NITWIT));
-        var farmer=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().setProfession(VillagerProfession.FARMER));
+        var nitwit=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().withProfession(nitwit.registryAccess(), VillagerProfession.NITWIT));
+        var farmer=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().withProfession(farmer.registryAccess(), VillagerProfession.FARMER));
         var outsider=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));outsider.setAge(0);outsider.setNoAi(true);
         var homes=ResidenceData.get(f.level);for(Villager v:List.of(baby,nitwit,farmer))homes.link(f.level,f.home,v);
         var ids=Employment.candidates(f.level).stream().map(Villager::getUUID).toList();
@@ -114,7 +114,7 @@ public final class EmploymentGameTests {
             var block=(WorkBlockEntity)level.getBlockEntity(pos);
             var incomplete=new CompoundTag();
             if(i%2==1)incomplete.store("station", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
-            block.load(incomplete);
+            br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(block, incomplete);
             check(!station.id.equals(block.identity())&&Employment.valid(level,worker.getUUID())
                     &&station.id.equals(block.identity())&&block.station()==station,"Lost identity "+profession);
             stations.add(station);
@@ -141,7 +141,7 @@ public final class EmploymentGameTests {
     }
     private static String attempt(Fixture f,Profession profession){
         String result=Employment.hire(f.player,f.station,f.resident.getUUID(),profession);
-        System.out.println("EMPLOYMENT-HIRE result="+result+" entity="+(f.level.getEntity(f.resident.getUUID())!=null)+" eligible="+Employment.eligible(f.level,f.resident)+" at="+f.station.at(f.level,f.pos)+" distance="+f.player.distanceToSqr(f.pos.getX()+.5,f.pos.getY()+.5,f.pos.getZ()+.5)+" profession="+f.resident.getVillagerData().getProfession()+" age="+f.resident.getAge());
+        System.out.println("EMPLOYMENT-HIRE result="+result+" entity="+(f.level.getEntity(f.resident.getUUID())!=null)+" eligible="+Employment.eligible(f.level,f.resident)+" at="+f.station.at(f.level,f.pos)+" distance="+f.player.distanceToSqr(f.pos.getX()+.5,f.pos.getY()+.5,f.pos.getZ()+.5)+" profession="+f.resident.getVillagerData().profession()+" age="+f.resident.getAge());
         return result;
     }
 
@@ -168,7 +168,7 @@ public final class EmploymentGameTests {
         check(f.level.getBlockState(f.pos).is(WorkModule.PROFESSIONAL.get(Profession.FARMER).get()),"Block did not physically transform");
         check(f.station.getItem(31).getCount()==20&&f.station.worker.equals(f.resident.getUUID()),"Wrong cost or worker");
         check(homes.owner(f.resident.getUUID()).pos.equals(f.home)&&homes.bedClaim(f.resident.getUUID()).bed().equals(bed),"Hiring changed housing/bed");
-        check(f.resident.getVillagerData().getProfession()==VillagerProfession.NONE,"Assigned vanilla career");
+        check(f.resident.getVillagerData().profession().is(VillagerProfession.NONE),"Assigned vanilla career");
         check(Employment.indicator(f.level,f.resident.getUUID(),false),"Assigned real workbench is not green");
         check(!attempt(f,Profession.FARMER).equals("ok")&&f.station.getItem(31).getCount()==20,"Double click charged twice");h.succeed();
     }
@@ -221,7 +221,7 @@ public final class EmploymentGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void commercial_explicit_pause_cannot_charge(GameTestHelper h){
-        var original=net.minecraftforge.fml.config.ConfigTracker.INSTANCE.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
+        var original=net.minecraftforge.fml.config.ConfigTracker.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
         EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());
         try{
             EmploymentConfig.COMMERCIAL_ENABLED.set(false);EmploymentConfig.COMMERCIAL_COST.set(-1);
@@ -599,13 +599,14 @@ public final class EmploymentGameTests {
         check(!Employment.valid(f.level,id)&&f.station.worker==null,"Dimension mismatch left employment ghost");
         check(WorkforceData.get(f.level).progress(id,Profession.FARMER.id()).xp()==99,"Dimension change erased history");
         f.station.dimension=f.level.dimension();check(attempt(f,Profession.FARMER).equals("ok"),"Death fixture hire failed");
-        f.resident.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,Float.MAX_VALUE);
+        f.resident.hurtServer((net.minecraft.server.level.ServerLevel) f.resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),Float.MAX_VALUE);
         check(f.station.worker==null&&WorkforceData.get(f.level).progress(id,Profession.FARMER.id()).level()==2,"Death left job or erased history");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void generic_work_blocks_stack_to_64_and_recovery_tokens_stay_individual(GameTestHelper h){
         var level=h.getLevel();
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StackingTest"));
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         int index=0;
         for(var sector:Profession.Sector.values()){
             var stack=new ItemStack(WorkModule.generic(sector),64);
@@ -626,9 +627,16 @@ public final class EmploymentGameTests {
                 previous=placed.id;
             }
             check(stack.getCount()==50,"placing two generic blocks consumed the wrong count");
-            br.com.kraftcity.persistence.ItemMetadata.update(part, data -> data.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
-            part.setCount(1);
-            check(part.getMaxStackSize()==1&&!part.isStackable(),"recovery token became stackable");
+            var portable = EmploymentData.get(level).station(previous);
+            portable.setItem(0, new ItemStack(Items.STICK));
+            Employment.makePortable(level, portable);
+            var tokens = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(portable.pos)), entity ->
+                    br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(entity.getItem())
+                        .read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).filter(portable.id::equals).isPresent());
+            check(tokens.size() == 1, "The workstation did not issue exactly one recovery token");
+            var token = tokens.getFirst().getItem();
+            check(token.getMaxStackSize() == 1 && !token.isStackable(), "Recovery token became stackable");
         }
         h.succeed();
     }
@@ -644,23 +652,23 @@ public final class EmploymentGameTests {
         item.setDamageValue(7);
         br.com.kraftcity.persistence.ItemMetadata.update(item, data -> data.putString("fixture", "preserved"));
         f.player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item);
-        var dispatcher=f.level.getServer().getCommands().getDispatcher();
         var source=f.player.createCommandSourceStack();
-        try{dispatcher.execute("kraftcity coleta adicionar",source.withPermission(0));}
-        catch(com.mojang.brigadier.exceptions.CommandSyntaxException expected){}
+        var guest = ForgeFixtures.withPermission(source, net.minecraft.server.permissions.PermissionLevel.ALL);
+        var operator = ForgeFixtures.withPermission(source, net.minecraft.server.permissions.PermissionLevel.GAMEMASTERS);
+        check(ForgeFixtures.runCommand(guest, "kraftcity coleta adicionar") == 0, "Guest command succeeded");
         check(!WorkerPickup.allows(f.resident,item),"An unauthorized source changed the list");
-        check(dispatcher.execute("kraftcity coleta adicionar",source.withPermission(2))==1,"Operator could not add item");
+        check(ForgeFixtures.runCommand(operator, "kraftcity coleta adicionar")==1,"Operator could not add item");
         check(WorkerPickup.allows(f.resident,new ItemStack(Items.SHEARS))&&f.player.getMainHandItem()==item
-            &&item.getDamageValue()==7&&"preserved".equals(br.com.kraftcity.persistence.ItemMetadata.copy(item).getString("fixture")),"Registry ID or held stack changed");
-        var serialized=f.resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            &&item.getDamageValue()==7&&"preserved".equals(br.com.kraftcity.persistence.ItemMetadata.copy(item).getStringOr("fixture", "")),"Registry ID or held stack changed");
+        var serialized=br.com.kraftcity.test.ForgeFixtures.saveEntity(f.resident);
         var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        restored.load(serialized);
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, serialized);
         check(WorkerPickup.allows(restored,item),"Permission was lost when loading the entity");
-        check(dispatcher.execute("kraftcity coleta listar",source.withPermission(2))==1,"Cannot list entries");
-        check(dispatcher.execute("kraftcity coleta remover",source.withPermission(2))==1
+        check(ForgeFixtures.runCommand(operator, "kraftcity coleta listar")==1,"Cannot list entries");
+        check(ForgeFixtures.runCommand(operator, "kraftcity coleta remover")==1
             &&!WorkerPickup.allows(f.resident,item),"Removal did not update the worker");
-        dispatcher.execute("kraftcity coleta adicionar",source.withPermission(2));
-        check(dispatcher.execute("kraftcity coleta limpar confirmar",source.withPermission(2))==1
+        ForgeFixtures.runCommand(operator, "kraftcity coleta adicionar");
+        check(ForgeFixtures.runCommand(operator, "kraftcity coleta limpar confirmar")==1
             &&!WorkerPickup.allows(f.resident,item),"Confirmed clear did not remove item");
         h.succeed();
     }

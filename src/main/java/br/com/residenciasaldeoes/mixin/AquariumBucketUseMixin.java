@@ -8,6 +8,7 @@ import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,9 +20,9 @@ public abstract class AquariumBucketUseMixin {
             + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;Lnet/minecraft/world/item/ItemStack;)Z",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void kraftcity$checkAquariumBucket(LivingEntity player, Level world, BlockPos position, BlockHitResult hit,
-                                              ItemStack stack, CallbackInfoReturnable<Boolean> callback) {
-        if (AquariumBuckets.isBound(stack)
-                || world instanceof ServerLevel level && !AquariumBuckets.canEmpty(level, stack)) {
+                                              @Nullable ItemStack stack, CallbackInfoReturnable<Boolean> callback) {
+        if (stack != null && (AquariumBuckets.isBound(stack)
+                || world instanceof ServerLevel level && !AquariumBuckets.canEmpty(level, stack))) {
             callback.setReturnValue(false);
         }
     }

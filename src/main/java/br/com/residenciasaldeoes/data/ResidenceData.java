@@ -20,7 +20,7 @@ import java.util.*;
 /** Persisted links for all residential anchors in one world. */
 public class ResidenceData extends SavedData {
     public static final String NAME = "residenciasaldeoes_residences";
-    private static final SavedDataType<ResidenceData> TYPE = KraftSavedData.type(
+    public static final SavedDataType<ResidenceData> TYPE = KraftSavedData.type(
             NAME, ResidenceData::new, ResidenceData::load, ResidenceData::save);
     public static final int MAX_RESIDENT_FRAGMENT_STORAGE = 20;
     public static final int MIN_SIZE = 3;

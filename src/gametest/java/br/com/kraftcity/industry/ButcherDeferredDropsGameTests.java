@@ -30,7 +30,7 @@ public final class ButcherDeferredDropsGameTests {
         var meat=new ItemStack(Items.MUTTON,8);
         br.com.kraftcity.persistence.ItemMetadata.update(meat, data -> data.putString("origin", "original loot"));
         var waiting=new ListTag();
-        waiting.add(meat.save(new CompoundTag()));
+        waiting.add(br.com.kraftcity.persistence.ItemStackNbt.write(meat));
         var entry=new CompoundTag();
         entry.store("worker", net.minecraft.core.UUIDUtil.CODEC,worker.getUUID());
         entry.putInt("collected",5);
@@ -40,7 +40,7 @@ public final class ButcherDeferredDropsGameTests {
         var old=new CompoundTag();
         old.put("workers",workers);
         var restored=ButcherDeferredDrops.load(old);
-        level.getDataStorage().set("kraftcity_butcher_meat_quota",restored);
+        level.getDataStorage().set(ButcherDeferredDrops.TYPE,restored);
         if(!ButcherDeferredDrops.release(level,station,worker)||ButcherDeferredDrops.release(level,station,worker))
             throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Old deferred stack did not return exactly once"), 0);
         var drops=level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(3),

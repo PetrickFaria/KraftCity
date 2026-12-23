@@ -74,7 +74,7 @@ public final class WorkerConversionGameTests {
         var prior=f.level.getDifficulty();
         try{
             f.level.getServer().setDifficulty(Difficulty.HARD,true);
-            f.worker.hurt(DamageSource.mobAttack(zombie),1000);
+            f.worker.hurtServer((net.minecraft.server.level.ServerLevel) f.worker.level(), zombie.damageSources().mobAttack(zombie),1000);
         }finally{
             f.level.getServer().setDifficulty(prior,true);
             zombie.discard();
@@ -89,9 +89,9 @@ public final class WorkerConversionGameTests {
         f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));
         zombie.mobInteract(f.player,InteractionHand.MAIN_HAND);
         check(zombie.isConverting()&&f.player.getMainHandItem().getCount()==1,"Cure accepted exactly one golden apple");
-        var tag=zombie.saveWithoutId(new CompoundTag());
+        var tag=br.com.kraftcity.test.ForgeFixtures.saveEntity(zombie);
         tag.putInt("ConversionTime",1);
-        zombie.readAdditionalSaveData(tag);
+        ForgeFixtures.loadEntity(zombie, tag);
         zombie.tick();
     }
 
@@ -103,7 +103,7 @@ public final class WorkerConversionGameTests {
             var id=f.worker.getUUID();
             br.com.kraftcity.industry.ApiaryBeeAppearance apiaryBee=null;
             if(profession==Profession.BEEKEEPER){
-                f.level.setDayTime(1000);f.level.setRainLevel(0);f.level.setThunderLevel(0);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(f.level, 1000);f.level.setRainLevel(0);f.level.setThunderLevel(0);
                 var start=Vec3.atBottomCenterOf(f.station.pos.above());
                 f.worker.setPos(start);
                 var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -132,10 +132,10 @@ public final class WorkerConversionGameTests {
             duplicate.setUUID(id);
             duplicate.setPos(f.worker.position());
             check(!f.level.addFreshEntity(duplicate),"Duplicate resident identity was accepted");
-            var zombieSave=zombie.saveWithoutId(new CompoundTag());
+            var zombieSave=br.com.kraftcity.test.ForgeFixtures.saveEntity(zombie);
             zombie.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             var loaded=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            loaded.load(zombieSave);
+            br.com.kraftcity.test.ForgeFixtures.loadEntity(loaded, zombieSave);
             check(f.level.addFreshEntity(loaded),"Zombie chunk reload");
             cure(f,loaded);
             check(f.level.getEntity(id) instanceof Villager&&f.station.worker.equals(id),"Cure restores original worker for "+profession);
@@ -179,7 +179,7 @@ public final class WorkerConversionGameTests {
         var workforce=WorkforceData.get(f.level);
         workforce.setProgress(f.worker.getUUID(),Profession.FARMER.id(),3,59);
         check(IndustrialRules.selectSize(f.level,f.station,9),"Previous farmer uses 9×9");
-        f.worker.hurt(DamageSource.GENERIC,1000);
+        f.worker.hurtServer((net.minecraft.server.level.ServerLevel) f.worker.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000);
         var replacement=resident(f.level,f.home);
         check("ok".equals(Employment.hire(f.player,f.station,replacement.getUUID(),Profession.FARMER)),"Hire after death");
         check(IndustrialRules.size(f.level,f.station)==5,"Replacement area starts at 5×5");

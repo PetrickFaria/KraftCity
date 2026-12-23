@@ -40,7 +40,7 @@ public final class GateRestartVisualCheck {
         if(!gate.is(Blocks.OAK_FENCE_GATE))throw new IllegalStateException("Saved fence gate missing");
         if(!prepared){
             var occupants=level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
-                AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(GATE)).inflate(.5),v->v.getTags().contains(BLOCKER));
+                AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(GATE)).inflate(.5),v->v.entityTags().contains(BLOCKER));
             if(occupants.isEmpty())return false;
             if(!gate.getValue(FenceGateBlock.OPEN))throw new IllegalStateException("Gate closed on its saved occupant");
             occupants.forEach(v->v.setPos(Vec3.atBottomCenterOf(GATE.south(2))));

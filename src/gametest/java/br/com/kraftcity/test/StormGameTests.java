@@ -123,8 +123,8 @@ public final class StormGameTests {
             worker.setPos(Vec3.atBottomCenterOf(start));
             worker.setPersistenceRequired();
             worker.setAge(0);
-            worker.setVillagerData(worker.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
-            worker.setInvulnerable(true);
+            worker.setVillagerData(worker.getVillagerData().withProfession(worker.registryAccess(), net.minecraft.world.entity.npc.villager.VillagerProfession.NONE));
+            worker.setPermanentlyInvulnerable(true);
             check(level.addFreshEntity(worker)&&level.getEntity(worker.getUUID())==worker,"Resident is outside its loaded test corridor: "+start);
             check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link resident "+slot+" at "+home);
             if(job!=null){

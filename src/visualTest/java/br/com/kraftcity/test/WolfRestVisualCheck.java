@@ -13,7 +13,7 @@ import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Vector4f;
+import org.joml.Vector4f;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -53,7 +53,7 @@ final class WolfRestVisualCheck {
         var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
             wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING&&wolf.isTame()
                 &&((WolfSleeping)wolf).kraftcity$isResting()
-                &&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition())
+                &&br.com.kraftcity.test.ForgeFixtures.ownerId(wolf)==null&&REST.contains(wolf.blockPosition())
                 &&facesFront(wolf.yBodyRot)&&facesFront(wolf.yBodyRotO));
         if(wolves.stream().map(Wolf::blockPosition).distinct().count()!=4)return false;
         if(!IndustryVisualCheck.captureReady(CAPTURE))return false;
@@ -78,7 +78,7 @@ final class WolfRestVisualCheck {
             throw new IllegalStateException("Could not inspect the rendered wolf pose",error);
         }
         var up=new Vector4f(0,1,0,0);
-        up.transform(poses.last().pose());
+        poses.last().pose().transform(up);
         if(Math.abs(up.y()-1)>.001)throw new IllegalStateException("A professional wolf was rotated as if it slept in a bed");
         System.out.println("WOLF_GROUND_REST_ROTATION_PASSED");
     }
@@ -86,19 +86,19 @@ final class WolfRestVisualCheck {
     private static void verifySleepingModel(Minecraft mc,Wolf wolf){
         var renderer=(WolfRenderer)mc.getEntityRenderDispatcher().getRenderer(wolf);
         var model=renderer.getModel();
-        if(!renderer.getTextureLocation(wolf).getPath().startsWith("sleeping_wolf/"))
+        if(!renderer.getTextureLocation(wolfState(renderer, wolf)).getPath().startsWith("sleeping_wolf/"))
             throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
         var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         regular.setTame(true, true);
         try{
             regular.setInSittingPose(true);
-            var resting=modelPose(model,wolf);
-            var sitting=modelPose(model,regular);
+            var resting=modelPose(model,wolfState(renderer, wolf));
+            var sitting=modelPose(model,wolfState(renderer, regular));
             if(!java.util.Arrays.equals(resting,sitting)
-                    ||renderer.getTextureLocation(regular).getPath().startsWith("sleeping_wolf/"))
+                    ||renderer.getTextureLocation(wolfState(renderer, regular)).getPath().startsWith("sleeping_wolf/"))
                 throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose or daytime eyes are closed");
             regular.setInSittingPose(false);
-            if(java.util.Arrays.equals(resting,modelPose(model,regular)))
+            if(java.util.Arrays.equals(resting,modelPose(model,wolfState(renderer, regular))))
                 throw new IllegalStateException("The sitting pose leaked into a standing wolf");
         }catch(ReflectiveOperationException error){
             throw new IllegalStateException("Could not inspect the vanilla wolf model",error);
@@ -106,9 +106,15 @@ final class WolfRestVisualCheck {
         System.out.println("WOLF_VANILLA_SIT_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
     }
 
-    private static float[] modelPose(net.minecraft.client.model.animal.wolf.WolfModel<Wolf> model,Wolf wolf) throws ReflectiveOperationException {
-        model.prepareMobModel(wolf,0,0,0);
-        model.setupAnim(wolf,0,0,0,0,0);
+    private static net.minecraft.client.renderer.entity.state.WolfRenderState wolfState(WolfRenderer renderer, Wolf wolf) {
+        var state = renderer.createRenderState();
+        renderer.extractRenderState(wolf, state, 0);
+        return state;
+    }
+
+    private static float[] modelPose(net.minecraft.client.model.animal.wolf.WolfModel model,
+            net.minecraft.client.renderer.entity.state.WolfRenderState state) throws ReflectiveOperationException {
+        model.setupAnim(state);
         var names=java.util.List.of("head","body","upperBody","tail","rightHindLeg","leftHindLeg","rightFrontLeg","leftFrontLeg");
         var pose=new float[names.size()*6];
         int index=0;
@@ -129,7 +135,7 @@ final class WolfRestVisualCheck {
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             for(int y=1;y<=3;y++)level.removeBlock(cell.above(y),false);
         }
-        for(var spot:REST)level.setBlockAndUpdate(spot.below(),Blocks.LIGHT_BLUE_CONCRETE.defaultBlockState());
+        for(var spot:REST)level.setBlockAndUpdate(spot.below(),Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE).defaultBlockState());
         for(var light:BlockPos.betweenClosed(POST.west(7).above(),POST.east(7).above())){
             if(light.getX()%3==0)level.setBlockAndUpdate(light,Blocks.TORCH.defaultBlockState());
         }
@@ -157,7 +163,7 @@ final class WolfRestVisualCheck {
             wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));
             wolf.setTame(true, true);
             wolf.setPersistenceRequired();
-            wolf.getPersistentData().putUUID("KraftCityCaretaker",trainer.getUUID());
+            wolf.getPersistentData().store("KraftCityCaretaker",net.minecraft.core.UUIDUtil.CODEC, trainer.getUUID());
             level.addFreshEntity(wolf);
         }
         player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5, java.util.Set.of(),0,32, true);

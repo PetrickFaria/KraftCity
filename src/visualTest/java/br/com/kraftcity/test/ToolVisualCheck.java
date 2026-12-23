@@ -7,32 +7,49 @@ import br.com.kraftcity.employment.Profession;
 import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
 import br.com.residenciasaldeoes.data.ResidentModelType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.phys.Vec3;
 import br.com.kraftcity.industry.IndustrialTools;
 import br.com.kraftcity.employment.client.WorkerPose;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Vector3f;
 import java.io.File;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.model.npc.VillagerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.UvMapping;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.world.item.ItemDisplayContext;
+import br.com.residenciasaldeoes.client.SteveVillagerModel;
+import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
+import br.com.residenciasaldeoes.mixin.ItemRenderStateAccessor;
+import br.com.residenciasaldeoes.mixin.ItemLayerTransformAccessor;
+import net.minecraftforge.client.event.RenderLivingEvent;
+import org.joml.Matrix3x2f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.resources.model.cuboid.ItemTransforms;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -57,14 +74,11 @@ public final class ToolVisualCheck extends Screen {
     public static void verify(Minecraft mc){
         Item[] emerald=emerald();
         for(int i=0;i<IRON.length;i++){
-            var iron=mc.getItemRenderer().getModel(new ItemStack(IRON[i]),mc.level,mc.player,0).getTransforms();
-            var green=mc.getItemRenderer().getModel(new ItemStack(emerald[i]),mc.level,mc.player,0).getTransforms();
-            for(var hand:new ItemTransforms.TransformType[]{ItemTransforms.TransformType.FIRST_PERSON_LEFT_HAND,
-                ItemTransforms.TransformType.FIRST_PERSON_RIGHT_HAND,ItemTransforms.TransformType.THIRD_PERSON_LEFT_HAND,
-                ItemTransforms.TransformType.THIRD_PERSON_RIGHT_HAND}){
-                var a=iron.getTransform(hand);
-                var b=green.getTransform(hand);
-                check(a.rotation.equals(b.rotation)&&a.translation.equals(b.translation)&&a.scale.equals(b.scale),"Iron vs emerald transform: "+hand);
+            for (var hand : List.of(ItemDisplayContext.FIRST_PERSON_LEFT_HAND, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
+                    ItemDisplayContext.THIRD_PERSON_LEFT_HAND, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {
+                var iron = transform(resolve(mc, mc.player, new ItemStack(IRON[i]), hand));
+                var green = transform(resolve(mc, mc.player, new ItemStack(emerald[i]), hand));
+                check(iron.equals(green), "Iron vs emerald transform: " + hand);
             }
         }
         for(String tool:new String[]{"sword","axe","hoe"})compare(mc,"iron_"+tool,"emerald_"+tool,true);
@@ -73,9 +87,7 @@ public final class ToolVisualCheck extends Screen {
             compare(mc,"shears",IndustrialTools.NAMES[entry.getKey()]+"_shears",true);
         for(var entry:IndustrialTools.RODS.entrySet()){
             String material=IndustrialTools.NAMES[entry.getKey()];
-            var cast=Identifier.parse("cast");
             var rod=entry.getValue().get();
-            check(net.minecraft.client.renderer.item.ItemProperties.getProperty(rod,cast)!=null,"Missing cast predicate: "+material);
             compare(mc,"fishing_rod",material+"_fishing_rod",false);
             compare(mc,"fishing_rod_cast",material+"_fishing_rod_cast",false);
             verifyCastModel(mc,rod,material);
@@ -94,8 +106,9 @@ public final class ToolVisualCheck extends Screen {
         for(int i=0;i<screen.workers.length;i++){
             var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setNoAi(true);
-            worker.moveTo(mc.player.getX(),mc.player.getY()-25,mc.player.getZ(),0,0);
-            mc.level.putNonPlayerEntity(-900-i,worker);
+            worker.snapTo(mc.player.getX(),mc.player.getY()-25,mc.player.getZ(),0,0);
+            worker.setId(-900-i);
+            mc.level.addEntity(worker);
             screen.workers[i]=worker;
         }
         screen.verifyMountedGeometry();
@@ -114,12 +127,16 @@ public final class ToolVisualCheck extends Screen {
             WorkerPose.receive(worker.getId(),worker.getUUID(),profession,true,true,ItemStack.EMPTY);
             BuilderArmsLayer.poseArms(worker,right,left,0,0,0,false);
             float rightFirst=right.xRot,leftFirst=left.xRot;
-            steve.setupAnim(worker,0,0,0,0,0);
-            check(Math.abs(steve.rightArm.xRot-rightFirst)<.001F&&Math.abs(steve.leftArm.xRot-leftFirst)<.001F,
+            var state0 = renderState(worker);
+            state0.ageInTicks = 0;
+            steve.setupAnim(state0);
+            check(Math.abs(steve.playerModel().rightArm.xRot-rightFirst)<.001F&&Math.abs(steve.playerModel().leftArm.xRot-leftFirst)<.001F,
                 "First production pose differs between models: "+profession);
             BuilderArmsLayer.poseArms(worker,right,left,0,0,5,false);
-            steve.setupAnim(worker,0,0,5,0,0);
-            check(Math.abs(steve.rightArm.xRot-right.xRot)<.001F&&Math.abs(steve.leftArm.xRot-left.xRot)<.001F,
+            var state5 = renderState(worker);
+            state5.ageInTicks = 5;
+            steve.setupAnim(state5);
+            check(Math.abs(steve.playerModel().rightArm.xRot-right.xRot)<.001F&&Math.abs(steve.playerModel().leftArm.xRot-left.xRot)<.001F,
                 "Second production pose differs between models: "+profession);
             check(Math.abs(rightFirst-right.xRot)>.2F,"Production right arm stayed still: "+profession);
             check(profession==Profession.GRILL_COOK?leftFirst==0&&left.xRot==0:Math.abs(leftFirst-left.xRot)>.1F,
@@ -127,8 +144,10 @@ public final class ToolVisualCheck extends Screen {
         }
         WorkerPose.receive(worker.getId(),worker.getUUID(),Profession.GRILL_COOK,true,false,ItemStack.EMPTY);
         BuilderArmsLayer.poseArms(worker,right,left,0,0,5,false);
-        steve.setupAnim(worker,0,0,5,0,0);
-        check(right.xRot==0&&left.xRot==0&&steve.rightArm.xRot==0&&steve.leftArm.xRot==0,
+        var idle = renderState(worker);
+        idle.ageInTicks = 5;
+        steve.setupAnim(idle);
+        check(right.xRot==0&&left.xRot==0&&steve.playerModel().rightArm.xRot==0&&steve.playerModel().leftArm.xRot==0,
             "Commercial production pose lingered while idle");
         System.out.println("COMMERCIAL_VILLAGER_AND_STEVE_PRODUCTION_ARMS_PASSED");
     }
@@ -142,16 +161,16 @@ public final class ToolVisualCheck extends Screen {
             var stack=new ItemStack(item);
             worker.setItemSlot(EquipmentSlot.MAINHAND,stack);
             var held=new Geometry();
-            BuilderArmsLayer.renderTool(new PoseStack(),type->held,LightTexture.FULL_BRIGHT,worker,origin);
+            BuilderArmsLayer.renderTool(new PoseStack(), held, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin);
             WorkerPose.receive(worker.getId(),worker.getUUID(),true,true,stack);
             var inactive=new Geometry();
-            BuilderArmsLayer.renderBack(new PoseStack(),type->inactive,LightTexture.FULL_BRIGHT,worker,origin,3.5F);
+            BuilderArmsLayer.renderBack(new PoseStack(), inactive, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin,3.5F);
             check(inactive.vertices.isEmpty(),"Working tool rendered on the back");
             worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
             WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,stack);
             for(float rear:new float[]{2F,2.25F,3.5F}){
                 var stowed=new Geometry();
-                BuilderArmsLayer.renderBack(new PoseStack(),type->stowed,LightTexture.FULL_BRIGHT,worker,origin,rear);
+                BuilderArmsLayer.renderBack(new PoseStack(), stowed, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin,rear);
                 check(!held.vertices.isEmpty()&&held.vertices.size()==stowed.vertices.size(),"Tool vertex count differs: "+item);
                 for(int i=0;i<held.vertices.size();i++){
                     int next=i%4==3?i-3:i+1;
@@ -167,53 +186,45 @@ public final class ToolVisualCheck extends Screen {
 
     private void verifySteveToolLayer(){
         var worker=workers[1];
-        var minecraft=Minecraft.getInstance();
-        var vanilla=new net.minecraft.client.model.npc.VillagerModel<Villager>(
-            minecraft.getEntityModels().bakeLayer(net.minecraft.client.model.geom.ModelLayers.VILLAGER));
-        var steve=ResidentAppearanceModels.steveModel();
-        class Parent implements net.minecraft.client.renderer.entity.RenderLayerParent<Villager,
-                net.minecraft.client.model.EntityModel<Villager>> {
-            net.minecraft.client.model.EntityModel<Villager> model=vanilla;
-            @Override public net.minecraft.client.model.EntityModel<Villager> getModel(){return model;}
-            @Override public Identifier getTextureLocation(Villager entity){
-                return Identifier.parse("textures/entity/villager/villager.png");
-            }
-        }
-        var parent=new Parent();
-        var layer=new br.com.residenciasaldeoes.client.SteveWorkerToolLayer(parent);
-        var traditional=new BuilderArmsLayer(new net.minecraft.client.renderer.entity.RenderLayerParent<>() {
-            @Override public net.minecraft.client.model.npc.VillagerModel<Villager> getModel(){return vanilla;}
-            @Override public Identifier getTextureLocation(Villager entity){return parent.getTextureLocation(entity);}
+        var renderer = renderer(worker);
+        var vanilla = renderer.getModel();
+        var steve = ResidentAppearanceModels.steveModel();
+        var selected = new net.minecraft.client.model.EntityModel<?>[]{vanilla};
+        var layer = new br.com.residenciasaldeoes.client.SteveWorkerToolLayer(() -> {
+            @SuppressWarnings("unchecked")
+            var model = (net.minecraft.client.model.EntityModel<net.minecraft.client.renderer.entity.state.VillagerRenderState>) selected[0];
+            return model;
         });
+        var traditional = new BuilderArmsLayer(renderer);
         var beekeeper=br.com.kraftcity.employment.Profession.BEEKEEPER;
         WorkerPose.receive(worker.getId(),worker.getUUID(),beekeeper,true,ItemStack.EMPTY);
         var emptyHand=new Geometry();
-        traditional.render(new PoseStack(),type->emptyHand,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+        traditional.submit(new PoseStack(), emptyHand, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
         check(!emptyHand.vertices.isEmpty(),"Traditional beekeeper arms missing");
-        parent.model=steve;
+        selected[0] = steve;
         var emptySteveHand=new Geometry();
-        layer.render(new PoseStack(),type->emptySteveHand,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+        layer.submit(new PoseStack(), emptySteveHand, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
         check(emptySteveHand.vertices.isEmpty(),"Steve beekeeper drew equipment with an empty hand");
         for(Item item:new Item[]{Items.SHEARS,Items.GLASS_BOTTLE,Items.POPPY}){
             var stack=new ItemStack(item);
             worker.setItemSlot(EquipmentSlot.MAINHAND,stack);
             WorkerPose.receive(worker.getId(),worker.getUUID(),beekeeper,true,ItemStack.EMPTY);
             var wrongModel=new Geometry();
-            parent.model=vanilla;
-            layer.render(new PoseStack(),type->wrongModel,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+            selected[0] = vanilla;
+            layer.submit(new PoseStack(), wrongModel, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
             check(wrongModel.vertices.isEmpty(),"Steve layer drew on VillagerModel");
             var held=new Geometry();
-            parent.model=steve;
-            layer.render(new PoseStack(),type->held,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+            selected[0] = steve;
+            layer.submit(new PoseStack(), held, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
             check(!held.vertices.isEmpty(),"Steve held item missing: "+item);
             var traditionalHeld=new Geometry();
-            traditional.render(new PoseStack(),type->traditionalHeld,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+            traditional.submit(new PoseStack(), traditionalHeld, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
             check(traditionalHeld.vertices.size()>emptyHand.vertices.size(),"Traditional held item missing: "+item);
         }
         worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
         WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,new ItemStack(Items.SHEARS));
         var stowed=new Geometry();
-        layer.render(new PoseStack(),type->stowed,LightTexture.FULL_BRIGHT,worker,0,0,0,0,0,0);
+        layer.submit(new PoseStack(), stowed, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
         check(!stowed.vertices.isEmpty(),"Steve back-mounted shears missing");
         WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,ItemStack.EMPTY);
         System.out.println("STEVE_TOOL_LAYER_MODEL_SWAP_PASSED");
@@ -222,66 +233,118 @@ public final class ToolVisualCheck extends Screen {
     private void verifySharedRenderer(){
         var steve=workers[2];
         var traditional=workers[3];
-        var renderer=(net.minecraft.client.renderer.entity.VillagerRenderer)
-            Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(steve);
-        net.minecraft.client.renderer.entity.LivingEntityRenderer<?,?> shared=renderer;
-        var initial=shared.getModel();
-        var seen=new boolean[2];
-        var geometry=new Geometry();
-        java.util.function.Consumer<net.minecraftforge.client.event.RenderLivingEvent.Pre> listener=event->{
-            if(event.getEntity()==steve){
-                check(shared.getModel() instanceof br.com.residenciasaldeoes.client.SteveVillagerModel,
+        var renderer = renderer(steve);
+        var initial = renderer.getModel();
+        var seen = new boolean[2];
+        var camera = new CameraRenderState();
+        var geometry = new Geometry();
+        var bus = RenderLivingEvent.Pre.BUS;
+        var listener = bus.addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGHEST, event -> {
+            if (!(event.getState() instanceof ResidentVillagerRenderState resident)) return false;
+            if (resident.villager == steve) {
+                check(renderer.getModel().getClass().equals(SteveVillagerModel.class),
                     "Selected Steve resident received the traditional model");
-                renderer.render(traditional,0,0,new PoseStack(),type->geometry,LightTexture.FULL_BRIGHT);
-                check(seen[1]&&shared.getModel() instanceof br.com.residenciasaldeoes.client.SteveVillagerModel,
+                renderer.submit(renderState(traditional), new PoseStack(), geometry, camera);
+                check(seen[1] && renderer.getModel().getClass().equals(SteveVillagerModel.class),
                     "Nested traditional render did not restore the outer Steve model");
-                ResidentAppearanceModels.set(steve.getUUID(),ResidentModelType.VILLAGER);
-                seen[0]=true;
-                event.setCanceled(true);
-            }else if(event.getEntity()==traditional){
-                check(shared.getModel()==initial,"Traditional villager inherited a Steve model");
-                seen[1]=true;
-                event.setCanceled(true);
+                ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.VILLAGER);
+                seen[0] = true;
+                return true;
             }
-        };
-        var bus=net.minecraftforge.common.MinecraftForge.EVENT_BUS;
-        ResidentAppearanceModels.set(steve.getUUID(),ResidentModelType.STEVE);
-        bus.addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGHEST,false,
-            net.minecraftforge.client.event.RenderLivingEvent.Pre.class,listener);
-        try{
-            renderer.render(steve,0,0,new PoseStack(),type->geometry,LightTexture.FULL_BRIGHT);
-            check(seen[0]&&shared.getModel()==initial,"Canceled render retained a Steve model after profile changed");
-        }finally{
-            bus.unregister(listener);
+            if (resident.villager == traditional) {
+                check(renderer.getModel() == initial, "Traditional villager inherited a Steve model");
+                seen[1] = true;
+                return true;
+            }
+            return false;
+        });
+        ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.STEVE);
+        try {
+            renderer.submit(renderState(steve), new PoseStack(), geometry, camera);
+            check(seen[0] && renderer.getModel() == initial, "Canceled render retained a Steve model after profile changed");
+        } finally {
+            bus.removeListener(listener);
             ResidentAppearanceModels.clear(steve.getUUID());
         }
         System.out.println("VILLAGER_SHARED_RENDERER_STATE_PASSED");
     }
 
-    private static final class Geometry implements VertexConsumer {
-        private final List<Vec3> vertices=new ArrayList<>();
-        @Override public VertexConsumer vertex(double x,double y,double z){vertices.add(new Vec3(x,y,z));return this;}
-        @Override public VertexConsumer color(int r,int g,int b,int a){return this;}
-        @Override public VertexConsumer uv(float u,float v){return this;}
-        @Override public VertexConsumer overlayCoords(int u,int v){return this;}
-        @Override public VertexConsumer uv2(int u,int v){return this;}
-        @Override public VertexConsumer normal(float x,float y,float z){return this;}
-        @Override public void endVertex(){}
-        @Override public void defaultColor(int r,int g,int b,int a){}
-        @Override public void unsetDefaultColor(){}
+    private static VillagerRenderer renderer(Villager worker) {
+        return (VillagerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(worker);
+    }
+
+    private static ResidentVillagerRenderState renderState(Villager worker) {
+        var renderer = renderer(worker);
+        var state = (ResidentVillagerRenderState) renderer.createRenderState();
+        renderer.extractRenderState(worker, state, 1);
+        return state;
+    }
+
+    private static final class Geometry extends SubmitNodeStorage implements VertexConsumer {
+        private final List<Vec3> vertices = new ArrayList<>();
+
+        @Override public void submitItem(PoseStack poses, ItemDisplayContext display, int light, int overlay, int outline,
+                int[] tints, ItemQuads quads, ItemStackRenderState.FoilType foil) {
+            for (var quad : quads.all()) {
+                for (int index = 0; index < 4; index++) {
+                    var position = poses.last().pose().transformPosition(quad.position(index), new Vector3f());
+                    addVertex(position.x, position.y, position.z);
+                }
+            }
+        }
+
+        @Override public <S> void submitModel(Model<? super S> model, S state, PoseStack poses, RenderType type,
+                int light, int overlay, int tint, UvMapping uv, int outline) {
+            model.setupAnim(state);
+            model.renderToBuffer(poses, this, light, overlay, tint);
+        }
+
+        @Override public void submitCustomGeometry(PoseStack poses, RenderType type, SubmitNodeCollector.CustomGeometryRenderer geometry) {
+            geometry.render(poses.last(), this);
+        }
+
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
+            vertices.add(new Vec3(x, y, z));
+            return this;
+        }
+
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer setColor(int color) { return this; }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setUv3(float u, float v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
+        @Override public VertexConsumer setLineWidth(float width) { return this; }
+    }
+
+    private static ItemStackRenderState resolve(Minecraft mc, net.minecraft.world.entity.LivingEntity owner,
+            ItemStack stack, ItemDisplayContext context) {
+        var state = new ItemStackRenderState();
+        mc.getItemModelResolver().updateForLiving(state, stack, context, owner);
+        return state;
+    }
+
+    private static ItemTransform transform(ItemStackRenderState state) {
+        return ((ItemLayerTransformAccessor)(Object)((ItemRenderStateAccessor) state).kraftcity$firstLayer()).kraftcity$itemTransform();
+    }
+
+    static TextureAtlasSprite particle(Minecraft mc, net.minecraft.world.entity.LivingEntity owner, ItemStack stack) {
+        var state = resolve(mc, owner, stack, ItemDisplayContext.GUI);
+        return java.util.Objects.requireNonNull(state.pickParticleMaterial(net.minecraft.util.RandomSource.create(0))).sprite();
     }
 
     private static void verifyCastModel(Minecraft mc,Item rod,String material){
         var player=mc.player;
-        int slot=player.getInventory().selected;
+        int slot=player.getInventory().getSelectedSlot();
         var prior=player.getInventory().getItem(slot);
         var priorHook=player.fishing;
         var stack=new ItemStack(rod);
         try{
             player.getInventory().setItem(slot,stack);
             player.fishing=new net.minecraft.world.entity.projectile.FishingHook(player,mc.level,0,0);
-            var sprite=mc.getItemRenderer().getModel(stack,mc.level,player,0).getParticleIcon();
-            check(sprite.getName().equals(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+material+"_fishing_rod_cast")),
+            var sprite=particle(mc, player, stack);
+            check(sprite.contents().name().equals(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+material+"_fishing_rod_cast")),
                 "Cast did not select the loaded rod model: "+material);
         }finally{
             player.fishing=priorHook;
@@ -290,19 +353,19 @@ public final class ToolVisualCheck extends Screen {
     }
 
     private static void compare(Minecraft mc,String source,String variant,boolean preserveBrown){
-        var atlas=mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        TextureAtlasSprite a=atlas.apply(Identifier.fromNamespaceAndPath("minecraft","item/"+source));
-        TextureAtlasSprite b=atlas.apply(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+variant));
+        var atlas=mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS);
+        TextureAtlasSprite a=atlas.getSprite(Identifier.fromNamespaceAndPath("minecraft","item/"+source));
+        TextureAtlasSprite b=atlas.getSprite(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+variant));
         TextureAtlasSprite mask=source.startsWith("iron_")
-            ?atlas.apply(Identifier.fromNamespaceAndPath("minecraft","item/diamond_"+source.substring("iron_".length()))):a;
-        check(a.getWidth()==b.getWidth()&&a.getHeight()==b.getHeight(),"Sprite dimensions "+variant);
+            ?atlas.getSprite(Identifier.fromNamespaceAndPath("minecraft","item/diamond_"+source.substring("iron_".length()))):a;
+        check(a.contents().width()==b.contents().width()&&a.contents().height()==b.contents().height(),"Sprite dimensions "+variant);
         boolean changed=false;
-        for(int y=0;y<a.getHeight();y++)for(int x=0;x<a.getWidth();x++){
-            int original=a.getPixelRGBA(0,x,y),pixel=b.getPixelRGBA(0,x,y);
+        for(int y=0;y<a.contents().height();y++)for(int x=0;x<a.contents().width();x++){
+            int original=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(a.contents().getOriginalImage(), x, y),pixel=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(b.contents().getOriginalImage(), x, y);
             check((original>>>24)==(pixel>>>24),"Sprite silhouette "+variant+" at "+x+","+y);
             if((original>>>24)==0)continue;
             int red=original&255,green=(original>>>8)&255,blue=(original>>>16)&255;
-            int region=mask.getPixelRGBA(0,x,y);
+            int region=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(mask.contents().getOriginalImage(), x, y);
             int regionRed=region&255,regionGreen=(region>>>8)&255,regionBlue=(region>>>16)&255;
             if(preserveBrown&&regionRed>regionGreen&&regionGreen>regionBlue)
                 check(original==pixel,"Handle color "+variant+" at "+x+","+y);
@@ -317,30 +380,29 @@ public final class ToolVisualCheck extends Screen {
         if(!condition)throw new IllegalStateException(message);
     }
 
-    @Override public void render(PoseStack pose,int mouseX,int mouseY,float tick){
-        renderBackground(pose);
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
         if(phase>=9){
-            if(phase==11)renderMaterialBows(pose);
-            else if(phase==12)renderMaterialArmor(pose);
-            else renderCommercialPoses(pose);
+            if(phase==11)renderMaterialBows(graphics);
+            else if(phase==12)renderMaterialArmor(graphics);
+            else renderCommercialPoses(graphics);
             renderedPhase=phase;
             return;
         }
         if(phase!=0){
-            renderComparison(pose);
+            renderComparison(graphics);
             renderedPhase=phase;
             return;
         }
-        drawCenteredString(pose,font,title,width/2,height/2-60,0xFFFFFF);
+        graphics.centeredText(font,title,width/2,height/2-60,0xFFFFFFFF);
         Item[] emerald=emerald();
-        drawCenteredString(pose,font,Component.literal("Ferro"),width/2-54,height/2-42,0xFFFFFF);
-        drawCenteredString(pose,font,Component.literal("Esmeralda"),width/2+54,height/2-42,0xFFFFFF);
+        graphics.centeredText(font,Component.literal("Ferro"),width/2-54,height/2-42,0xFFFFFFFF);
+        graphics.centeredText(font,Component.literal("Esmeralda"),width/2+54,height/2-42,0xFFFFFFFF);
         for(int i=0;i<IRON.length;i++){
-            itemRenderer.renderGuiItem(new ItemStack(IRON[i]),width/2-62,height/2-27+i*23);
-            itemRenderer.renderGuiItem(new ItemStack(emerald[i]),width/2+46,height/2-27+i*23);
+            graphics.item(new ItemStack(IRON[i]),width/2-62,height/2-27+i*23);
+            graphics.item(new ItemStack(emerald[i]),width/2+46,height/2-27+i*23);
         }
-        drawRow(IndustrialTools.matrix().get(3),height/2+52);
-        drawRow(IndustrialTools.matrix().get(4),height/2+76);
+        drawRow(graphics, IndustrialTools.matrix().get(3),height/2+52);
+        drawRow(graphics, IndustrialTools.matrix().get(4),height/2+76);
         renderedPhase=phase;
     }
 
@@ -356,7 +418,7 @@ public final class ToolVisualCheck extends Screen {
         DrawingVillager(Minecraft mc){super(net.minecraft.world.entity.EntityTypes.VILLAGER,mc.level);}
         @Override public ItemStack getUseItem(){return ticks==0?ItemStack.EMPTY:bow;}
         @Override public boolean isUsingItem(){return ticks!=0;}
-        @Override public int getUseItemRemainingTicks(){return bow.getUseDuration()-ticks;}
+        @Override public int getUseItemRemainingTicks(){return bow.getUseDuration(this)-ticks;}
     }
 
     private static void verifyMaterialBowModels(Minecraft mc){
@@ -367,47 +429,41 @@ public final class ToolVisualCheck extends Screen {
             holder.bow=bow;
             for(int i=0;i<DRAW_TICKS.length;i++){
                 holder.ticks=DRAW_TICKS[i];
-                var model=mc.getItemRenderer().getModel(bow,mc.level,holder,0);
-                var sprite=model.getParticleIcon();
+                var sprite = particle(mc, holder, bow);
                 String frame=i==0?"":"_pulling_"+(i-1);
-                check(sprite.getName().equals(Identifier.fromNamespaceAndPath(id.getNamespace(),"item/"+id.getPath()+frame)),
-                    "Wrong sprite for "+id+" at pull tick "+holder.ticks+": "+sprite.getName());
-                check(sprite.getWidth()==16&&sprite.getHeight()==16,"Wrong bow texture dimensions");
+                check(sprite.contents().name().equals(Identifier.fromNamespaceAndPath(id.getNamespace(),"item/"+id.getPath()+frame)),
+                    "Wrong sprite for "+id+" at pull tick "+holder.ticks+": "+sprite.contents().name());
+                check(sprite.contents().width()==16&&sprite.contents().height()==16,"Wrong bow texture dimensions");
             }
             holder.ticks=0;
-            check(mc.getItemRenderer().getModel(bow,mc.level,holder,0).getParticleIcon().getName().getPath()
+            check(particle(mc, holder, bow).contents().name().getPath()
                 .equals("item/"+id.getPath()),"Released bow kept its draw state");
         }
         System.out.println("SEVEN_BOWS_CLIENT_DRAW_AND_RELEASE_PASSED");
     }
 
-    private void renderMaterialBows(PoseStack pose){
+    private void renderMaterialBows(GuiGraphicsExtractor graphics){
         var holder=new DrawingVillager(minecraft);
         var bows=MaterialEquipment.bows();
-        var buffers=minecraft.renderBuffers().bufferSource();
-        drawCenteredString(pose,font,Component.literal("Arcos por material"),width/2,height/2-108,0xFFFFFF);
+        graphics.centeredText(font,Component.literal("Arcos por material"),width/2,height/2-108,0xFFFFFFFF);
         for(int i=0;i<bows.size();i++){
             int x=width/2-174+i*57;
             var bow=new ItemStack(bows.get(i));
             holder.bow=bow;
-            drawCenteredString(pose,font,Component.literal(BOW_LABELS[i]),x,height/2-87,0xFFFFFF);
+            graphics.centeredText(font,Component.literal(BOW_LABELS[i]),x,height/2-87,0xFFFFFFFF);
             for(int stage=0;stage<DRAW_TICKS.length;stage++){
                 holder.ticks=DRAW_TICKS[stage];
-                pose.pushPose();
-                pose.translate(x,height/2-60+stage*43,100);
-                pose.scale(32,-32,32);
-                itemRenderer.renderStatic(holder,bow,ItemTransforms.TransformType.GUI,false,pose,buffers,minecraft.level,
-                    LightTexture.FULL_BRIGHT,0,0);
-                buffers.endBatch();
-                pose.popPose();
+                graphics.pose().pushMatrix().translate(x, height/2-60+stage*43).scale(2);
+                graphics.item(holder, bow, -8, -8, 0);
+                graphics.pose().popMatrix();
             }
         }
     }
 
-    private void renderMaterialArmor(PoseStack pose){
+    private void renderMaterialArmor(GuiGraphicsExtractor graphics){
         var sets=List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR,MaterialEquipment.EMERALD_ARMOR);
         var names=List.of("Madeira","Pedra","Esmeralda");
-        drawCenteredString(pose,font,Component.literal("Armaduras do Soldado"),width/2,height/2-100,0xFFFFFF);
+        graphics.centeredText(font,Component.literal("Armaduras do Soldado"),width/2,height/2-100,0xFFFFFFFF);
         for(int material=0;material<sets.size();material++){
             for(int model=0;model<2;model++){
                 int column=material*2+model;
@@ -419,42 +475,41 @@ public final class ToolVisualCheck extends Screen {
                 worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
                 worker.setItemSlot(EquipmentSlot.OFFHAND,ItemStack.EMPTY);
                 int x=width/2-200+column*80;
-                drawCenteredString(pose,font,Component.literal(names.get(material)),x,height/2-78,0xFFFFFF);
-                drawCenteredString(pose,font,Component.literal(model==0?"Villager":"Steve"),x,height/2-66,0xFFE0E0E0);
-                renderMountedWorker(worker,x,height/2+37,205F);
+                graphics.centeredText(font,Component.literal(names.get(material)),x,height/2-78,0xFFFFFFFF);
+                graphics.centeredText(font,Component.literal(model==0?"Villager":"Steve"),x,height/2-66,0xFFE0E0E0);
+                renderMountedWorker(graphics, worker,x,height/2+37,205F);
                 for(int slot=0;slot<ARMOR_SLOTS.size();slot++)
-                    itemRenderer.renderGuiItem(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
+                    graphics.item(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
             }
         }
     }
 
-    private void renderCommercialPoses(PoseStack pose){
+    private void renderCommercialPoses(GuiGraphicsExtractor graphics){
         for(int i=0;i<COMMERCIAL.length;i++){
             int x=width/2+(i-1)*145;
             var profession=COMMERCIAL[i];
-            drawCenteredString(pose,font,Component.literal(profession.label),x,height/2-95,0xFFFFFF);
+            graphics.centeredText(font,Component.literal(profession.label),x,height/2-95,0xFFFFFFFF);
             for(int j=0;j<2;j++){
                 var worker=workers[i*2+j];
                 ResidentAppearanceModels.set(worker.getUUID(),j==0?ResidentModelType.VILLAGER:ResidentModelType.STEVE);
                 worker.tickCount=phase==9?0:5;
-                worker.animationSpeed=worker.animationSpeedOld=0;
-                worker.attackAnim=worker.oAttackAnim=0;
+                worker.walkAnimation.stop();
                 worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
                 WorkerPose.receive(worker.getId(),worker.getUUID(),profession,true,true,ItemStack.EMPTY);
-                renderMountedWorker(worker,x+(j==0?-32:32),height/2+55,220F);
+                renderMountedWorker(graphics, worker,x+(j==0?-32:32),height/2+55,220F);
             }
         }
     }
 
-    private void drawRow(List<Item> items,int y){
+    private void drawRow(GuiGraphicsExtractor graphics, List<Item> items,int y){
         int x=width/2-77;
         for(var item:items){
-            itemRenderer.renderGuiItem(new ItemStack(item),x,y);
+            graphics.item(new ItemStack(item),x,y);
             x+=23;
         }
     }
 
-    private void renderComparison(PoseStack pose){
+    private void renderComparison(GuiGraphicsExtractor graphics){
         String label=switch(phase){
             case 1->"Primeira pessoa";
             case 2->"Terceira pessoa";
@@ -465,88 +520,73 @@ public final class ToolVisualCheck extends Screen {
             case 7->"Vista traseira durante a corrida";
             default->"Vista frontal";
         };
-        drawCenteredString(pose,font,Component.literal(label),width/2,height/2-105,0xFFFFFF);
+        graphics.centeredText(font,Component.literal(label),width/2,height/2-105,0xFFFFFFFF);
         var green=emerald();
         Item[] stowed={IndustrialTools.HOE.get(),IndustrialTools.AXE.get(),IndustrialTools.SWORD.get(),
             IndustrialTools.SHEARS.get(3).get(),IndustrialTools.RODS.get(3).get(),Items.IRON_PICKAXE};
-        var buffers=minecraft.renderBuffers().bufferSource();
         if(phase<3){
-            var view=phase==1?ItemTransforms.TransformType.FIRST_PERSON_RIGHT_HAND:ItemTransforms.TransformType.THIRD_PERSON_RIGHT_HAND;
+            var view=phase==1?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
             var stoneShears=new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get());
             var stoneRod=new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get());
-            renderTool(pose,stoneShears,view,width/2-35,height/2+77,buffers);
-            renderTool(pose,stoneRod,view,width/2+35,height/2+77,buffers);
+            renderTool(graphics, stoneShears, view, width/2-35,height/2+77);
+            renderTool(graphics, stoneRod, view, width/2+35,height/2+77);
         }
         for(int i=0;i<IRON.length;i++){
             int x=width/2-150+i*108,y=height/2;
             var ironStack=new ItemStack(IRON[i]);
             var emeraldStack=new ItemStack(green[i]);
             if(phase<3){
-                var view=phase==1?ItemTransforms.TransformType.FIRST_PERSON_RIGHT_HAND:ItemTransforms.TransformType.THIRD_PERSON_RIGHT_HAND;
-                renderTool(pose,ironStack,view,x,y,buffers);
-                renderTool(pose,emeraldStack,view,x+54,y,buffers);
+                var view=phase==1?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                renderTool(graphics, ironStack, view, x,y);
+                renderTool(graphics, emeraldStack, view, x+54,y);
             }else if(phase<=5){
-                renderWorker(workers[i*2],ironStack,x,y+42);
-                renderWorker(workers[i*2+1],emeraldStack,x+54,y+42);
+                renderWorker(graphics, workers[i*2],ironStack,x,y+42);
+                renderWorker(graphics, workers[i*2+1],emeraldStack,x+54,y+42);
             }else{
-                renderWorker(workers[i*2],new ItemStack(stowed[i*2]),x,y+42);
-                renderWorker(workers[i*2+1],new ItemStack(stowed[i*2+1]),x+54,y+42);
+                renderWorker(graphics, workers[i*2],new ItemStack(stowed[i*2]),x,y+42);
+                renderWorker(graphics, workers[i*2+1],new ItemStack(stowed[i*2+1]),x+54,y+42);
             }
         }
     }
 
-    private void renderTool(PoseStack pose,ItemStack stack,ItemTransforms.TransformType view,int x,int y,
-        net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers){
-        pose.pushPose();
-        pose.translate(x,y,100);
-        pose.scale(58,-58,58);
-        pose.mulPose(Vector3f.YP.rotationDegrees(30));
-        pose.mulPose(Vector3f.XP.rotationDegrees(-12));
-        itemRenderer.renderStatic(stack,view,LightTexture.FULL_BRIGHT,0,pose,buffers,0);
-        buffers.endBatch();
-        pose.popPose();
-    }
-
-    private void renderWorker(Villager worker,ItemStack item,int x,int y){
-        boolean held=phase<5;
-        ResidentAppearanceModels.set(worker.getUUID(),phase>=6&&worker.getId()%2!=0?ResidentModelType.STEVE:ResidentModelType.VILLAGER);
-        float stride=phase==6?.45F:phase==7?.95F:0;
-        worker.animationSpeed=worker.animationSpeedOld=stride;
-        worker.animationPosition=4F;
-        worker.setItemSlot(EquipmentSlot.MAINHAND,held?item:ItemStack.EMPTY);
-        WorkerPose.receive(worker.getId(),worker.getUUID(),true,held,held?ItemStack.EMPTY:item);
-        worker.attackAnim=phase==4?.5F:0;
-        worker.oAttackAnim=worker.attackAnim;
-        if(held)InventoryScreen.renderEntityInInventoryRaw(x,y,34,.9F,0F,worker);
-        else renderMountedWorker(worker,x,y,switch(phase){case 6->270F;case 8->180F;default->12F;});
-    }
-
-    private void renderMountedWorker(Villager worker,int x,int y,float facing){
-        worker.setYRot(facing);
-        worker.yBodyRot=worker.yBodyRotO=facing;
-        worker.yHeadRot=worker.yHeadRotO=facing;
-        var view=RenderSystem.getModelViewStack();
-        view.pushPose();
-        view.translate(x,y,1050);
-        view.scale(1,1,-1);
-        RenderSystem.applyModelViewMatrix();
-        var pose=new PoseStack();
-        pose.translate(0,0,1000);
-        pose.scale(34,34,34);
-        pose.mulPose(Vector3f.ZP.rotationDegrees(180));
-        var dispatcher=minecraft.getEntityRenderDispatcher();
-        var buffers=minecraft.renderBuffers().bufferSource();
-        Lighting.setupForEntityInInventory();
-        dispatcher.setRenderShadow(false);
-        try{
-            dispatcher.render(worker,0,0,0,0,1,pose,buffers,LightTexture.FULL_BRIGHT);
-            buffers.endBatch();
-        }finally{
-            dispatcher.setRenderShadow(true);
-            view.popPose();
-            RenderSystem.applyModelViewMatrix();
-            Lighting.setupFor3DItems();
+    private void renderTool(GuiGraphicsExtractor graphics, ItemStack stack, ItemDisplayContext view, int x, int y) {
+        var state = new TrackingItemStackRenderState();
+        minecraft.getItemModelResolver().updateForLiving(state, stack, view, minecraft.player);
+        var placement = new Matrix3x2f(graphics.pose()).translate(x, y).scale(3.5F);
+        try {
+            var field = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
+            field.setAccessible(true);
+            ((GuiRenderState) field.get(graphics)).addItem(new GuiItemRenderState(placement, state, -8, -8, null));
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not submit the resolved hand model", error);
         }
+    }
+
+    private void renderWorker(GuiGraphicsExtractor graphics, Villager worker, ItemStack item, int x, int y) {
+        boolean held = phase < 5;
+        ResidentAppearanceModels.set(worker.getUUID(), phase >= 6 && worker.getId() % 2 != 0
+            ? ResidentModelType.STEVE : ResidentModelType.VILLAGER);
+        float stride = phase == 6 ? .45F : phase == 7 ? .95F : 0;
+        worker.walkAnimation.stop();
+        worker.walkAnimation.update(stride, 1, 1);
+        worker.setItemSlot(EquipmentSlot.MAINHAND, held ? item : ItemStack.EMPTY);
+        WorkerPose.receive(worker.getId(), worker.getUUID(), true, held, held ? ItemStack.EMPTY : item);
+        if (phase == 4 && !worker.isSwinging()) {
+            worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
+            for (int tick = 0; tick < 3; tick++) worker.baseTick();
+        }
+        float facing = held ? 200 : switch (phase) { case 6 -> 270; case 8 -> 180; default -> 12; };
+        renderMountedWorker(graphics, worker, x, y, facing);
+    }
+
+    private void renderMountedWorker(GuiGraphicsExtractor graphics, Villager worker, int x, int y, float facing) {
+        worker.setYRot(facing);
+        worker.yBodyRot = worker.yBodyRotO = facing;
+        worker.yHeadRot = worker.yHeadRotO = facing;
+        var state = renderState(worker);
+        var rotation = new Quaternionf().rotateZ((float) Math.PI);
+        graphics.entity(state, 34, new Vector3f(0, state.boundingBoxHeight / 2, 0), rotation, null,
+            x-42, y-86, x+42, y+6);
     }
 
     public static void captureRenderedPhase(Minecraft mc){

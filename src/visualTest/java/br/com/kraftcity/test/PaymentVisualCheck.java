@@ -28,7 +28,7 @@ final class PaymentVisualCheck {
         for(;index<menu.slots.size();index++){
             var slot=menu.getSlot(index);
             if(slot.getContainerSlot()==inventorySlot&&slot.getItem().is(Items.EMERALD)){
-                mc.gameMode.handleInventoryMouseClick(menu.containerId,index,0,ContainerInput.QUICK_MOVE,mc.player);
+                mc.gameMode.handleContainerInput(menu.containerId,index,0,ContainerInput.QUICK_MOVE,mc.player);
                 return;
             }
         }

@@ -48,7 +48,7 @@ public final class ResidentialMealGameTests {
         for (var block : new Block[]{ResidenciasDosAldeoes.BREAD_PLATE.get(), ResidenciasDosAldeoes.ROAST_PLATE.get(), Blocks.CAKE}) {
             level.setBlockAndUpdate(food, block.defaultBlockState());
             if (block instanceof SharedPlateBlock) {
-                var whole = Block.getDrops(level.getBlockState(food), level, food, null);
+                var whole = Block.getDrops(level.getBlockState(food), level, food, null, null, net.minecraft.world.item.ItemStack.EMPTY);
                 check(whole.size() == 1 && whole.get(0).is(block.asItem()), "whole plate loot");
             }
             for (int bite = 0; bite < 7; bite++) {
@@ -57,7 +57,7 @@ public final class ResidentialMealGameTests {
                 check(ResidentialMeals.takePortion(level, food, state), "a real serving could not be consumed");
                 if (block instanceof SharedPlateBlock && bite < 6) {
                     check(level.getBlockState(food).getValue(SharedPlateBlock.BITES) == bite + 1, "incorrect visual bite state");
-                    check(Block.getDrops(level.getBlockState(food), level, food, null).isEmpty(),
+                    check(Block.getDrops(level.getBlockState(food), level, food, null, null, net.minecraft.world.item.ItemStack.EMPTY).isEmpty(),
                             "breaking a partly eaten plate would give a fresh one");
                 }
             }
@@ -99,8 +99,8 @@ public final class ResidentialMealGameTests {
         resident.tickCount = 200;
         ResidentHunger.tick(level, resident);
         check(resident.getHealth() == 1 && resident.isAlive(), "starving did not stop at half a heart");
-        resident.invulnerableTime = 0;
-        resident.hurt(DamageSource.FALL, 3);
+        resident.setInvulnerableTime(0);
+        resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall(), 3);
         check(!resident.isAlive(), "starvation protection blocked unrelated lethal damage");
         h.succeed();
     }
@@ -282,9 +282,7 @@ public final class ResidentialMealGameTests {
         IronPlateBlock.add(level,partial,Food.ROAST,2);
         var empty=supplier(level,home.east(8),Profession.BAKER);
         var locked=supplier(level,home.east(20),Profession.BAKER,new ItemStack(Items.BREAD,7));
-        var lockedState=locked.saveWithoutMetadata();
-        lockedState.putString("Lock","KraftCity GameTest key");
-        locked.load(lockedState);
+        br.com.kraftcity.test.ForgeFixtures.requireContainerKey(locked, "KraftCity GameTest key");
         var collector=supplier(level,home.east(12),Profession.COLLECTOR,new ItemStack(Items.CAKE),new ItemStack(Items.CAKE));
         var cake=new ItemStack[8];
         java.util.Arrays.setAll(cake,index->new ItemStack(Items.CAKE));
@@ -364,21 +362,21 @@ public final class ResidentialMealGameTests {
         var pos=h.absolutePos(new BlockPos(4,4,4));
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
-        var crafting=new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,2,2);
+        var crafting=new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
             var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
-            var slab=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_slab"));
+            var slab=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_slab"));
             String logSuffix=wood.equals("crimson")||wood.equals("warped")?"_stem":"_log";
-            var log=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+logSuffix));
-            var planks=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_planks"));
-            var recipes=level.getRecipeManager();
+            var log=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+logSuffix));
+            var planks=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_planks"));
+            var recipes=level.getServer().getRecipeManager();
             var recipeType=net.minecraft.world.item.crafting.RecipeType.CRAFTING;
             crafting.setItem(0,new ItemStack(log));
             crafting.setItem(1,ItemStack.EMPTY);
-            var normal=recipes.getRecipeFor(recipeType,crafting,level).orElseThrow().assemble(crafting);
+            var normal=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput());
             check(normal.is(planks)&&normal.getCount()==4,"stump conflicts with plank recipe "+wood);
             crafting.setItem(1,new ItemStack(log));
-            var decoration=recipes.getRecipeFor(recipeType,crafting,level).orElseThrow().assemble(crafting);
+            var decoration=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput());
             check(decoration.is(stump.asItem())&&decoration.getCount()==4,"stump crafting "+wood);
             level.setBlockAndUpdate(pos,stump.defaultBlockState());
             var state=level.getBlockState(pos);
@@ -387,7 +385,7 @@ public final class ResidentialMealGameTests {
                     &&postShape.bounds().getYsize()==.5,"invalid stump post geometry "+wood);
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(slab));
             var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
-            check(stump.use(state,level,pos,player,net.minecraft.world.InteractionHand.MAIN_HAND,top).consumesAction(),"slab attachment failed: "+wood);
+            check(br.com.kraftcity.test.ForgeFixtures.useBlock(state, level, pos, player, net.minecraft.world.InteractionHand.MAIN_HAND, top).consumesAction(),"slab attachment failed: "+wood);
             var table=level.getBlockState(pos);
             check(br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
                     &&table.getCollisionShape(level,pos).bounds().getYsize()==1&&level.isEmptyBlock(pos.above()),"overlapping table "+wood);
@@ -397,7 +395,7 @@ public final class ResidentialMealGameTests {
             var corner=new net.minecraft.world.phys.AABB(.02,.02,.02,.20,.48,.20).move(pos);
             check(table.getCollisionShape(level,pos).toAabbs().stream().noneMatch(box->box.move(pos).intersects(corner)),
                     "table fills the empty space beside the post");
-            var drops=Block.getDrops(table,level,pos,null);
+            var drops=Block.getDrops(table,level,pos,null, null, net.minecraft.world.item.ItemStack.EMPTY);
             check(drops.stream().filter(stack->stack.is(slab)).mapToInt(ItemStack::getCount).sum()==1
                     &&drops.stream().filter(stack->stack.is(stump.asItem())).mapToInt(ItemStack::getCount).sum()==1,"stump or slab lost");
         }
@@ -415,16 +413,16 @@ public final class ResidentialMealGameTests {
         var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
         var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
         player.setItemInHand(hand,new ItemStack(Items.SPRUCE_SLAB));
-        check(stump.use(level.getBlockState(pos),level,pos,player,hand,top).consumesAction(),
+        check(br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, hand, top).consumesAction(),
                 "A vanilla spruce slab could not attach to the oak stump");
         var table=level.getBlockState(pos);
-        var saved=net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.nbt.NbtUtils.writeBlockState(table));
+        var saved=net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, net.minecraft.nbt.NbtUtils.writeBlockState(table));
         check(table==saved&&level.isEmptyBlock(pos.above()),"The mixed tabletop did not persist in one block");
-        var drops=Block.getDrops(saved,level,pos,null);
+        var drops=Block.getDrops(saved,level,pos,null, null, net.minecraft.world.item.ItemStack.EMPTY);
         check(drops.stream().anyMatch(stack->stack.is(Items.SPRUCE_SLAB))
             &&drops.stream().noneMatch(stack->stack.is(Items.OAK_SLAB)),"Breaking the table would give the wrong slab");
         player.setShiftKeyDown(true);
-        check(player.getMainHandItem().isEmpty()&&stump.use(table,level,pos,player,hand,top).consumesAction(),
+        check(player.getMainHandItem().isEmpty()&&br.com.kraftcity.test.ForgeFixtures.useBlock(table, level, pos, player, hand, top).consumesAction(),
             "The mixed top could not be detached");
         check(level.getBlockState(pos)==stump.defaultBlockState()&&player.getInventory().countItem(Items.SPRUCE_SLAB)==1,
             "Detachment did not restore the stump and return exactly one spruce slab");
@@ -526,7 +524,7 @@ public final class ResidentialMealGameTests {
         var last=ChunkPos.containing(origin.offset(61,0,6));
         var corridor=new ArrayList<ChunkPos>();
         var forced=new ArrayList<ChunkPos>();
-        for(int x=first.x;x<=last.x;x++)for(int z=first.z;z<=last.z;z++){
+        for(int x=first.x();x<=last.x();x++)for(int z=first.z();z<=last.z();z++){
             var chunk=new ChunkPos(x,z);
             corridor.add(chunk);
             if(level.setChunkForced(x,z,true))forced.add(chunk);
@@ -771,7 +769,7 @@ public final class ResidentialMealGameTests {
                 var at=level.getBlockState(plate);
                 var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(plate),
                     net.minecraft.core.Direction.UP,plate,false);
-                check(at.use(level,player,net.minecraft.world.InteractionHand.MAIN_HAND,hit).consumesAction()
+                check(br.com.kraftcity.test.ForgeFixtures.useBlock(at, level, plate, player, net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction()
                     &&IronPlateBlock.food(level.getBlockState(plate))==Food.EMPTY,"player did not take the final portion");
             }).thenWaitUntil(()->{
                 check(reservedPlate(level,worker)==null&&!ResidentialMeals.eating(worker),"empty plate kept the worker waiting");
@@ -797,19 +795,19 @@ public final class ResidentialMealGameTests {
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "IronPlateTester"));
         var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
-        var grid = new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,3,3);
+        var grid = new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,3,3);
         for(int cell=6;cell<9;cell++) grid.setItem(cell,new ItemStack(Items.IRON_INGOT));
-        var result = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,level)
-                .orElseThrow().assemble(grid);
+        var result = level.getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid.asCraftInput(),level)
+                .orElseThrow().value().assemble(grid.asCraftInput());
         check(result.is(plate.asItem())&&result.getCount()==1,"iron ingot recipe");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
         var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
         player.setItemInHand(hand,new ItemStack(Items.BREAD,8));
-        for(int index=0;index<8;index++) plate.use(level.getBlockState(pos),level,pos,player,hand,hit);
+        for(int index=0;index<8;index++) br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, hand, hit);
         check(player.getItemInHand(hand).getCount()==1,"the eighth bread was incorrectly consumed");
         player.setItemInHand(hand,new ItemStack(Items.COOKED_CHICKEN));
-        plate.use(level.getBlockState(pos),level,pos,player,hand,hit);
+        br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, hand, hit);
         check(player.getItemInHand(hand).is(Items.COOKED_CHICKEN),"mixed food was consumed");
         for(int count=7;count>0;count--){
             check(level.getBlockState(pos).getValue(IronPlateBlock.PORTIONS)==count
@@ -818,9 +816,9 @@ public final class ResidentialMealGameTests {
         check(level.getBlockState(pos).is(plate)&&IronPlateBlock.take(level,pos)==Food.EMPTY,"empty plate disappeared");
         check(IronPlateBlock.add(level,pos,Food.CAKE,1)==1&&IronPlateBlock.take(level,pos)==Food.CAKE
                 &&IronPlateBlock.add(level,pos,Food.CAKE,1)==0,"cake pieces can be restored for free");
-        var drops=Block.getDrops(level.getBlockState(pos),level,pos,null);
+        var drops=Block.getDrops(level.getBlockState(pos),level,pos,null, null, net.minecraft.world.item.ItemStack.EMPTY);
         check(drops.size()==1&&drops.get(0).is(plate.asItem())
-                &&drops.get(0).getTagElement("BlockStateTag").getString("portions").equals("6"),"plate drop lost servings");
+                &&drops.get(0).get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("portions").equals("6"),"plate drop lost servings");
         level.destroyBlock(pos.below(),true);
         check(level.isEmptyBlock(pos),"plate survived without its support");
         h.succeed();
@@ -840,12 +838,12 @@ public final class ResidentialMealGameTests {
                 Items.COOKED_PORKCHOP, Items.COOKED_RABBIT);
         int[] expectedBites = {1, 2, 4, 5, 7};
         player.setItemInHand(hand, new ItemStack(Items.BEEF));
-        plate.use(level.getBlockState(pos), level, pos, player, hand, hit);
+        br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, hand, hit);
         check(player.getItemInHand(hand).is(Items.BEEF) && IronPlateBlock.bites(level.getBlockState(pos)) == 0,
                 "Raw meat supplied the plate");
         for (int index = 0; index < meats.size(); index++) {
             player.setItemInHand(hand, new ItemStack(meats.get(index)));
-            plate.use(level.getBlockState(pos), level, pos, player, hand, hit);
+            br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, hand, hit);
             check(player.getItemInHand(hand).isEmpty()
                     && IronPlateBlock.bites(level.getBlockState(pos)) == expectedBites[index], "Wrong partial servings");
         }
@@ -855,11 +853,11 @@ public final class ResidentialMealGameTests {
         check(IronPlateBlock.add(level, pos, Food.ROAST, 1) == 1 && drainRoast(h, pos) == 1,
                 "Partial roast did not yield one usable bite");
         var saved = net.minecraft.nbt.NbtUtils.writeBlockState(level.getBlockState(pos));
-        var drops = Block.getDrops(level.getBlockState(pos), level, pos, null);
-        check(drops.size() == 1 && drops.get(0).getTagElement("BlockStateTag").getString("roast_credit")
+        var drops = Block.getDrops(level.getBlockState(pos), level, pos, null, null, net.minecraft.world.item.ItemStack.EMPTY);
+        check(drops.size() == 1 && drops.get(0).get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("roast_credit")
                 .equals(saved.getCompoundOrEmpty("Properties").getStringOr("roast_credit", "")), "Breaking the plate discarded its credit");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
-        level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(saved));
+        level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, saved));
         check(IronPlateBlock.add(level, pos, Food.ROAST, 5) == 4 && drainRoast(h, pos) == 6,
                 "Saved credit did not yield the remaining six bites");
         check(IronPlateBlock.add(level, pos, Food.BREAD, 1) == 1, "Empty plate did not clear its roast credit");
@@ -876,7 +874,7 @@ public final class ResidentialMealGameTests {
             var legacy = net.minecraft.nbt.NbtUtils.writeBlockState(plate.defaultBlockState()
                     .setValue(IronPlateBlock.FOOD, Food.ROAST).setValue(IronPlateBlock.PORTIONS, oldMeats));
             legacy.getCompoundOrEmpty("Properties").remove("roast_credit");
-            level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(legacy));
+            level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, legacy));
             check(IronPlateBlock.bites(level.getBlockState(pos)) == 7
                     && IronPlateBlock.add(level, pos, Food.ROAST, 1) == 0, "Legacy plate accepted an overfill");
             check(drainRoast(h, pos) == oldMeats * 7 / 5, "Legacy meats lost value or produced extra bites");
@@ -981,7 +979,7 @@ public final class ResidentialMealGameTests {
         check(data.residentHunger(id)==11,"hiring or migrating lost a point early");
         check(Employment.dismiss(boss,station,Employment.epoch(station)),"could not dismiss hunger fixture");
         var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        restored.load(worker.saveWithoutId(new CompoundTag()));
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, br.com.kraftcity.test.ForgeFixtures.saveEntity(worker));
         check(restored.getUUID().equals(id)&&data.residentHunger(id)==11,"dismissal or reload changed saved hunger");
         for(int i=0;i<1499;i++)ResidentHunger.tick(level,restored);
         check(data.residentHunger(id)==11,"post-dismissal rate is too fast or legacy progress was applied twice");
@@ -1008,18 +1006,18 @@ public final class ResidentialMealGameTests {
         var effect=resident.getEffect(regeneration);
         check(effect!=null&&effect.getDuration()==300&&effect.getAmplifier()==0,"Expected exactly 300 ticks of Regeneration I");
         var saved=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        saved.load(resident.saveWithoutId(new CompoundTag()));
+        br.com.kraftcity.test.ForgeFixtures.loadEntity(saved, br.com.kraftcity.test.ForgeFixtures.saveEntity(resident));
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
         saved.baseTick();
         check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness tint changed after saving");
         saved.addEffect(vanillaRegeneration);
         saved.baseTick();
-        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==regeneration.getColor(),"Ordinary regeneration retained the fullness tint");
+        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==regeneration.value().getColor(),"Ordinary regeneration retained the fullness tint");
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"RegenerationTest"));
         player.setPos(resident.position());
         player.addEffect(new net.minecraft.world.effect.MobEffectInstance(regeneration,300));
         player.baseTick();
-        check(((FullnessRegeneration.ParticleColor)player).kraftcity$particleColor()==regeneration.getColor(),"Player regeneration changed color");
+        check(((FullnessRegeneration.ParticleColor)(net.minecraft.world.entity.LivingEntity)player).kraftcity$particleColor()==regeneration.value().getColor(),"Player regeneration changed color");
         h.startSequence().thenExecuteAfter(2,()->{
             check(((FullnessRegeneration.ParticleColor)resident).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness regeneration did not synchronize green");
         }).thenExecuteAfter(288,()->{
@@ -1305,7 +1303,7 @@ public final class ResidentialMealGameTests {
         legacy.getListOrEmpty("residents").addAll(extra.getListOrEmpty("residents"));
         legacy.remove("height");
         homes.remove(extra);
-        level.getServer().overworld().getDataStorage().set(ResidenceData.NAME,ResidenceData.load(saved));
+        level.getServer().overworld().getDataStorage().set(ResidenceData.TYPE,ResidenceData.load(saved));
         data=ResidenceData.get(level);
 
         for(int index=0;index<9;index++){
@@ -1392,7 +1390,7 @@ public final class ResidentialMealGameTests {
     private static Villager resident(GameTestHelper h, BlockPos home, int offset, BlockPos registration) {
         var resident = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(5 + offset, 3, 5));
         resident.setAge(0);
-        resident.setVillagerData(resident.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
+        resident.setVillagerData(resident.getVillagerData().withProfession(resident.registryAccess(), net.minecraft.world.entity.npc.villager.VillagerProfession.NONE));
         resident.setPos(Vec3.atBottomCenterOf(home.south().east(offset).above()));
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(), registration, resident).equals("ok"), "residential fixture link");
         return resident;
@@ -1513,7 +1511,7 @@ public final class ResidentialMealGameTests {
                 peakReservations[0]=Math.max(peakReservations[0],reservations);
                 if(level.getGameTime()>start+20){
                     var server=level.getServer();
-                    tickNanos.add(server.tickTimes[(server.getTickCount()-1)%server.tickTimes.length]);
+                    tickNanos.add(server.tickTimesNanos[(server.getTickCount()-1)%server.tickTimesNanos.length]);
                 }
                 totals[0]=(int)residents.stream().filter(villager->data.residentHunger(villager.getUUID())==16).count();
             });
@@ -1646,7 +1644,7 @@ public final class ResidentialMealGameTests {
             check(meal.supplier.isEmpty()&&job.getBooleanOr("returning", false)&&meal.courier.getY()>meal.lowerFloor.getY()+4
                     &&meal.courier.getY()<meal.home.getY(),"waiting to save while the courier is ascending with bread");
         }).thenExecute(()->{
-            meal.courier.saveWithoutId(saved);
+            saved.merge(br.com.kraftcity.test.ForgeFixtures.saveEntity(meal.courier));
             // Older saves can contain a trip started long before the route became usable.
             saved.getCompoundOrEmpty("ForgeData").getCompoundOrEmpty(delivery).putLong("started",level.getGameTime()-2395);
             meal.courier.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -1655,7 +1653,7 @@ public final class ResidentialMealGameTests {
             check(level.getEntity(id)==null,"original courier was not unloaded");
             loaded[0]=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             check(loaded[0]!=null,"could not restore courier");
-            loaded[0].load(saved);
+            br.com.kraftcity.test.ForgeFixtures.loadEntity(loaded[0], saved);
             check(level.addFreshEntity(loaded[0])&&loaded[0].getUUID().equals(id),"courier did not restore its identity");
             check(ResidenceData.get(level).owner(id).mealCourier.equals(id),"saved house lost the courier assignment");
             check(loaded[0].getPersistentData().getCompoundOrEmpty(delivery).getListOrEmpty("cargo").size()==1,"cargo did not persist");

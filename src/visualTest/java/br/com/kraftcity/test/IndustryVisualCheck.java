@@ -49,7 +49,7 @@ public final class IndustryVisualCheck {
     // Use an isolated strip so its leftover containers cannot receive demo output.
     private static BlockPos post(int i){return new BlockPos(100+i*18,-57,-120);}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
-    private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);a.setPos(s.pos.getX()+1.5,s.pos.getY()+(IndustrialRules.husbandry(s.profession)?1:0),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().putUUID("KCIndustryStation",s.id);l.addFreshEntity(a);return a;}
+    private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);a.setPos(s.pos.getX()+1.5,s.pos.getY()+(IndustrialRules.husbandry(s.profession)?1:0),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().store("KCIndustryStation",net.minecraft.core.UUIDUtil.CODEC, s.id);l.addFreshEntity(a);return a;}
     private static int count(EmploymentData.Station s,Item item){int n=0;for(int i=0;i<27;i++)if(s.getItem(i).is(item))n+=s.getItem(i).getCount();return n;}
     private static void setup(ServerPlayer p,int i){
         var l=p.level();
@@ -64,7 +64,7 @@ public final class IndustryVisualCheck {
         for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){l.setBlock(pos.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(pos.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(7)).forEach(Entity::discard);
         var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setNoAi(true);v.setInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setNoAi(true);v.setPermanentlyInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Industry visual home");ResidenceData.get(l).renameResident(v.getUUID(),profession.label+" Industrial");
         l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,10));check(Employment.hire(p,s,v.getUUID(),profession).equals("ok"),"Industry visual hire");ids.put(profession,s.id);
         var target=pos.east();
@@ -120,7 +120,7 @@ public final class IndustryVisualCheck {
                 check(bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(s.id),"Bee failed to bond");
                 var hivePos=target.above();
                 l.setBlock(hivePos,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
-                ((net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos)).addOccupant(bee,false);
+                ((net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos)).addOccupant(bee);
             }
             default->throw new IllegalStateException();
         }
@@ -152,7 +152,7 @@ public final class IndustryVisualCheck {
             l.setBlock(hivePos.relative(ready.getValue(BeehiveBlock.FACING)),Blocks.STONE.defaultBlockState(),3);
             l.setBlock(hivePos,ready,3);
             var hive=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos);
-            hive.addOccupant(net.minecraft.world.entity.EntityTypes.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND),false);
+            br.com.kraftcity.test.ForgeFixtures.storeBee(hive, net.minecraft.world.entity.EntityTypes.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND), false, 0);
             IndustrialWork.tick(l,s);
             check(count(s,Items.HONEY_BOTTLE)==1&&hive.getOccupantCount()==2
                     &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
@@ -293,6 +293,7 @@ public final class IndustryVisualCheck {
     private static final BlockPos COLLECTOR_BARREL = COLLECTOR_POST.west(4);
     private static UUID collectorStation;
     private static volatile boolean collectorDelivered;
+    private static final VisualFrameProbe COLLECTOR_FRAME = new VisualFrameProbe();
     private static int collectorFrames, collectorSelection;
 
     private static boolean collectorScene(Minecraft mc) {
@@ -307,7 +308,7 @@ public final class IndustryVisualCheck {
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(9, 9);
             var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setAge(0);
-            worker.setInvulnerable(true);
+            worker.setPermanentlyInvulnerable(true);
             worker.setNoAi(true);
             worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(COLLECTOR_POST.south()));
             level.addFreshEntity(worker);
@@ -321,8 +322,7 @@ public final class IndustryVisualCheck {
             collectorStation = station.id;
             level.setBlock(COLLECTOR_BARREL, Blocks.BARREL.defaultBlockState(), 3);
             br.com.kraftcity.logistics.DiscardBinding.begin(player, station);
-            net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, COLLECTOR_BARREL,
-                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(COLLECTOR_BARREL),
+            br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, COLLECTOR_BARREL, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(COLLECTOR_BARREL),
                             net.minecraft.core.Direction.UP, COLLECTOR_BARREL, false));
             check(br.com.kraftcity.logistics.DiscardBinding.linked(level, station), "Collector visual barrel binding");
             var drop = net.minecraft.world.phys.Vec3.atBottomCenterOf(COLLECTOR_POST.east(5).south());
@@ -371,24 +371,25 @@ public final class IndustryVisualCheck {
         int width = IndustrialRules.collectorWidth(collectorSelection - 1);
         if (menu.snapshot.size() != width) return false;
         if (!captureReady("visual-collector-area-" + width + ".png")) return false;
-        try (var pixels = Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget())) {
+        if (!COLLECTOR_FRAME.check(mc, pixels -> {
             for (int index = 0; index < choices.size(); index++) {
                 var button = choices.get(index);
                 double scale = mc.getWindow().getGuiScale();
-                int x = (int) (screen.screenX(button.x + button.getWidth() / 2.0) * scale);
-                int y = (int) (screen.screenY(button.y - .5) * scale);
-                int argb = pixels.getPixelRGBA(x, y);
+                int x = (int) (screen.screenX(button.getX() + button.getWidth() / 2.0) * scale);
+                int y = (int) (screen.screenY(button.getY() - .5) * scale);
+                int argb = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(pixels, x, y);
                 int rgb = (argb & 255) << 16 | argb & 0x00ff00 | (argb >> 16 & 255);
                 boolean selected = rgb == (br.com.kraftcity.client.gui.KraftGui.ACCENT & 0xffffff);
                 check(selected == (index == collectorSelection - 1), "Incorrect selected border for collector width " + width);
             }
-        }
+            return true;
+        })) return false;
         if (collectorSelection < choices.size()) {
             var next = choices.get(collectorSelection++);
             double x = screen.screenX(next.getX() + next.getWidth() / 2.0);
             double y = screen.screenY(next.getY() + next.getHeight() / 2.0);
-            check(screen.mouseClicked(x,y,0), "Collector area button rejected a real click");
-            screen.mouseReleased(x,y,0);
+            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(x, y, 0), false), "Collector area button rejected a real click");
+            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(x, y, 0));
             return false;
         }
         mc.player.closeContainer();
@@ -415,8 +416,8 @@ public final class IndustryVisualCheck {
             .filter(candidate->candidate.getMessage().getString().startsWith(label)).findFirst().orElseThrow();
         double x=screen.screenX(widget.getX()+widget.getWidth()/2.0);
         double y=screen.screenY(widget.getY()+widget.getHeight()/2.0);
-        check(screen.mouseClicked(x,y,button),"Herd control did not accept mouse button "+button);
-        screen.mouseReleased(x,y,button);
+        check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(x, y, button), false),"Herd control did not accept mouse button "+button);
+        screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(x, y, button));
     }
 
     public static void tick(Minecraft mc,int ticks){
@@ -551,8 +552,7 @@ public final class IndustryVisualCheck {
                     check(tile.getClass().getField("openers").getInt(tile)==0,"Arcane lid was left open");
                 }catch(ReflectiveOperationException ex){throw new IllegalStateException(ex);}
                 br.com.kraftcity.logistics.DiscardBinding.begin(player,s);
-                net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,target,
-                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(target),
+                br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, target, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(target),
                         net.minecraft.core.Direction.UP,target,false));
                 check(br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"Arcane rebind after unlink failed");
                 s.industry.store("visual_arcane_owner", net.minecraft.core.UUIDUtil.CODEC,player.getUUID());

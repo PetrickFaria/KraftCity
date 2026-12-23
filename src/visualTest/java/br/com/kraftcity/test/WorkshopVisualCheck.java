@@ -65,8 +65,8 @@ public final class WorkshopVisualCheck {
                 server(mc,player->{
                     var level=player.level();
                     var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(-.5,0,0),Direction.WEST,FACE,false);
-                    require(ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,FACE,hit).isCanceled()
-                            &&station(level,MINER).industry.getCompoundOrEmpty("mining_task").getString("direction").equals("east"),
+                    require(br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, InteractionHand.MAIN_HAND, FACE, hit)
+                            &&station(level,MINER).industry.getCompoundOrEmpty("mining_task").getStringOr("direction", "").equals("east"),
                             "World click does not create the correct direction");
                 });
                 next();
@@ -92,8 +92,8 @@ public final class WorkshopVisualCheck {
                 var worker=mc.level.getEntitiesOfClass(Villager.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(FISHER)).inflate(6),
                         villager->villager.getUUID().equals(fisher)).stream().findAny().orElse(null);
                 if(worker==null||!br.com.kraftcity.industry.client.FishingLines.casting(worker))break;
-                var model=mc.getItemRenderer().getModel(worker.getMainHandItem(),mc.level,worker,worker.getId());
-                require(model.getParticleIcon().getName().getPath().equals("item/fishing_rod_cast"),
+                var sprite = ToolVisualCheck.particle(mc, worker, worker.getMainHandItem());
+                require(sprite.contents().name().getPath().equals("item/fishing_rod_cast"),
                     "The cast displayed the stowed line and hook sprite");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-line.png")){
                     System.out.println("FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED");
@@ -239,7 +239,7 @@ public final class WorkshopVisualCheck {
         var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(feet));
         worker.setAge(0);
-        worker.setInvulnerable(true);
+        worker.setPermanentlyInvulnerable(true);
         level.addFreshEntity(worker);
         require(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Workshop visual residence");
         var post=station(level,station);
@@ -259,7 +259,7 @@ public final class WorkshopVisualCheck {
         System.out.println("MINER_BLOCK_COUNT_WORLD_RESTART_PASSED");
         var pending=mine.industry.getListOrEmpty("mining_light_pending");
         var actual=new java.util.HashSet<BlockPos>();
-        for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompoundOrEmpty(index).getLong("position")));
+        for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompoundOrEmpty(index).getLongOr("position", 0L)));
         require(pending.size()==2&&actual.equals(java.util.Set.of(FACE.east(9).north(),FACE.east(9).south())),
                 "The unlit pair did not survive the client restart");
         System.out.println("MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED");

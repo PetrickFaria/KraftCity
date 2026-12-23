@@ -51,10 +51,11 @@ public final class WorkerConversionVisualCheck {
         check("ok".equals(Employment.hire(actor,station,id,Profession.FARMER)),"Farmer test hire");
         WorkforceData.get(level).setProgress(id,Profession.FARMER.id(),5,121);
         check(IndustrialRules.selectSize(level,station,13),"Farmer test area");
-        var zombie=worker.convertTo(net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER,false);
+        var zombie=worker.convertTo(net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER,
+            net.minecraft.world.entity.ConversionParams.single(worker, false, false), resident -> {});
         check(zombie!=null&&EmploymentData.get(level).awaitingCure(id),"Farmer infection before save");
         zombie.setNoAi(true);
-        zombie.setInvulnerable(true);
+        zombie.setPermanentlyInvulnerable(true);
         station.industry.store("visual_zombie", net.minecraft.core.UUIDUtil.CODEC,zombie.getUUID());
         station.setChanged();
         System.out.println("FARMER_INFECTION_PREPARED_FOR_RESTART");
@@ -69,9 +70,9 @@ public final class WorkerConversionVisualCheck {
         var entity=level.getEntity(station.industry.read("visual_zombie", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         check(entity instanceof ZombieVillager,"Reloaded infected farmer entity missing");
         var zombie=(ZombieVillager)entity;
-        var saved=zombie.saveWithoutId(new CompoundTag());
+        var saved=br.com.kraftcity.test.ForgeFixtures.saveEntity(zombie);
         saved.putInt("ConversionTime",1);
-        zombie.readAdditionalSaveData(saved);
+        ForgeFixtures.loadEntity(zombie, saved);
         zombie.tick();
         var progress=WorkforceData.get(level).progress(id,Profession.FARMER.id());
         check(level.getEntity(id) instanceof Villager&&id.equals(station.worker)&&ResidenceData.get(level).owner(id)!=null

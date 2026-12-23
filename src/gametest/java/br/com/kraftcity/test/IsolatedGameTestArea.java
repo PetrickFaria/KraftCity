@@ -2,6 +2,8 @@ package br.com.kraftcity.test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -37,10 +39,24 @@ public final class IsolatedGameTestArea {
     }
 
     public void whenReady(GameTestHelper helper, Runnable test) {
+        // Vanilla's GameTest ticker advances faster than chunk generation. Complete the
+        // native generation stage before the fixture spends any of its behavior ticks.
+        var chunks = level.getChunkSource();
+        var ready = CompletableFuture.allOf(forced.stream()
+                .map(chunk -> chunks.addTicketAndLoadWithRadius(net.minecraft.server.level.TicketType.FORCED, chunk, 2))
+                .toArray(CompletableFuture[]::new))
+            .orTimeout(20, TimeUnit.SECONDS);
+        level.getServer().managedBlock(ready::isDone);
+        helper.assertTrue(!ready.isCompletedExceptionally(), "Could not generate isolated test chunks");
         helper.startSequence().thenWaitUntil(() -> {
             for (var chunk : forced) {
-                if (!level.isPositionEntityTicking(chunk.getWorldPosition()) || !level.areEntitiesLoaded(chunk.pack()))
-                    throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Waiting for isolated chunks to load their entities"), 0);
+                boolean entityTicking = level.isPositionEntityTicking(chunk.getWorldPosition());
+                boolean entitiesLoaded = level.areEntitiesLoaded(chunk.pack());
+                if (!entityTicking || !entitiesLoaded) {
+                    helper.assertTrue(false, "Waiting for isolated chunk " + chunk + " to load its entities. "
+                        + "Entity ticking=" + entityTicking + ", entities loaded=" + entitiesLoaded
+                        + ", forced=" + level.getForceLoadedChunks().contains(chunk.pack()));
+                }
             }
         }).thenExecute(test);
     }

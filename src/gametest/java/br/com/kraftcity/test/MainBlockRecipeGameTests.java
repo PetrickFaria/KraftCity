@@ -40,33 +40,37 @@ public final class MainBlockRecipeGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/main_block_recipes",maxTicks=40)
     public static void five_main_blocks_unlock_and_craft_with_vanilla_ingredients(GameTestHelper h) {
         var level=h.getLevel();
-        // Forge deliberately disables advancement awards on WorkerActor.
-        var player=new ServerPlayer(level.getServer(),level,new GameProfile(UUID.randomUUID(),"KCRecipes"),null);
-        player.connection=new WorkerActor(level,new GameProfile(UUID.randomUUID(),"KCRecipesNet")).connection;
+        var connection = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "KCRecipesNet")).connection;
         var previous=level.getGameRules().get(GameRules.LIMITED_CRAFTING);
         level.getGameRules().set(GameRules.LIMITED_CRAFTING,true,level.getServer());
         try {
-            var manager=level.getRecipeManager();
+            var manager=level.getServer().getRecipeManager();
             for(var craft:CRAFTS){
+                // A fresh recipe book isolates each lock. Forge disables advancement awards on WorkerActor.
+                var player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), "KCRecipes"),
+                    net.minecraft.server.level.ClientInformation.createDefault());
+                player.connection = connection;
                 var id=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,craft.name());
                 var expected=ForgeRegistries.ITEMS.getValue(id);
                 check(expected!=null&&expected!=Items.AIR,"Unregistered block item "+id);
-                var recipes=manager.getAllRecipesFor(RecipeType.CRAFTING).stream()
-                    .filter(recipe->recipe.getResultItem().is(expected)).toList();
-                check(recipes.size()==1&&recipes.get(0).getId().equals(id)&&!recipes.get(0).isSpecial(),
+                var recipes=manager.getRecipes().stream()
+                    .filter(recipe -> recipe.value().getType() == RecipeType.CRAFTING)
+                    .filter(recipe -> ForgeFixtures.recipeResult(recipe).is(expected)).toList();
+                check(recipes.size()==1&&recipes.get(0).id().identifier().equals(id)&&!recipes.get(0).value().isSpecial(),
                     "Expected exactly one recipe-book recipe for "+id);
                 var recipe=recipes.get(0);
                 var advancement=level.getServer().getAdvancements()
-                    .getAdvancement(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"recipes/decorations/"+craft.name()));
-                check(advancement!=null&&List.of(advancement.getRewards().getRecipes()).contains(id),
+                    .get(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"recipes/decorations/"+craft.name()));
+                check(advancement!=null&&advancement.value().rewards().recipes().contains(recipe.id()),
                     "Recipe has no inventory-based recipe-book reward "+id);
                 Item center=craft.centers().get(0);
                 var menu=new CraftingMenu(1,player.getInventory(),ContainerLevelAccess.create(level,h.absolutePos(net.minecraft.core.BlockPos.ZERO)));
                 fill(menu,center,Items.OAK_PLANKS);
-                check(menu.getSlot(0).getItem().isEmpty(),"Limited crafting ignored recipe-book lock "+id);
+                check(menu.getSlot(0).getItem().isEmpty(), "Limited crafting returned " + menu.getSlot(0).getItem()
+                    + " before unlocking " + id);
                 player.getInventory().setItem(0,new ItemStack(center));
                 CriteriaTriggers.INVENTORY_CHANGED.trigger(player,player.getInventory(),player.getInventory().getItem(0));
-                check(player.getRecipeBook().contains(recipe),"Inventory criteria did not unlock "+id);
+                check(player.getRecipeBook().contains(recipe.id()),"Inventory criteria did not unlock "+id);
                 for(var planks:List.of(Items.OAK_PLANKS,Items.SPRUCE_PLANKS,Items.BIRCH_PLANKS))
                     take(menu,player,expected,center,planks);
                 for(Item variant:craft.centers())take(menu,player,expected,variant,null);

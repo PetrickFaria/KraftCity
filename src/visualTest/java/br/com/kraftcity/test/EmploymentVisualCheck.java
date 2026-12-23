@@ -46,7 +46,7 @@ public final class EmploymentVisualCheck {
         click(screen,suffix);
     }
     private static void checkCompactFarmer(Minecraft mc,WorkScreen screen,WorkMenu menu){
-        screen.init(mc,320,240);
+        screen.init(320,240);
         int left=(320-WorkMenu.FARM_WIDTH)/2,top=(240-WorkMenu.FARM_HEIGHT)/2;
         for(var slot:menu.slots)check(left+slot.x>=0&&left+slot.x+16<=320&&top+slot.y>=0&&top+slot.y+16<=240,
             "Farmer slot outside compact GUI");
@@ -57,7 +57,7 @@ public final class EmploymentVisualCheck {
             "Settings leaked onto the main page");
         var area=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
             .filter(b->b.getMessage().getString().contains("×")).toList();
-        check(area.size()==5&&area.get(0).x+area.get(4).x+area.get(4).getWidth()==screen.width,
+        check(area.size()==5&&area.get(0).getX()+area.get(4).getX()+area.get(4).getWidth()==screen.width,
             "Area controls are not centered");
         check(WorkMenu.farmAuxX(0)+WorkMenu.farmAuxX(2)+16==WorkMenu.FARM_WIDTH,"Input slots are not centered");
         click(screen,"›");
@@ -65,7 +65,7 @@ public final class EmploymentVisualCheck {
             &&button(screen,"Demitir")!=null&&PaletteVisualCheck.limits(screen)!=null,"Compact settings missing");
         click(screen,"‹");
         check(menu.slots.stream().allMatch(net.minecraft.world.inventory.Slot::isActive),"Slots did not return");
-        screen.init(mc,mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight());
+        screen.init(mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight());
     }
     private static void checkFarmerHeader(WorkScreen screen,String ending,int expectedWidth){
         try{
@@ -76,50 +76,45 @@ public final class EmploymentVisualCheck {
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
     private static void checkWorkerTextures(Minecraft mc){
-        var icons=br.com.kraftcity.employment.client.WorkerTextures.ICONS;
-        var generated=br.com.kraftcity.employment.client.WorkerTextures.experience();
-        check(!generated.equals(icons),"Green XP texture failed to load");
-        var tinted=((net.minecraft.client.renderer.texture.DynamicTexture)mc.getTextureManager().getTexture(generated)).getPixels();
-        try(var input=mc.getResourceManager().open(icons);
-            var original=com.mojang.blaze3d.platform.NativeImage.read(input)){
-            check(tinted.getWidth()==original.getWidth()&&tinted.getHeight()==original.getHeight(),"XP atlas geometry changed");
-            int altered=0;
-            for(int y=0;y<original.getHeight();y++)for(int x=0;x<original.getWidth();x++){
-                int before=original.getPixelRGBA(x,y),after=tinted.getPixelRGBA(x,y);
-                if(before==after)continue;
-                check(x<182&&y>=69&&y<74&&before>>>24==after>>>24,"XP frame, background or alpha was modified");
-                int brightness=(before>>>8)&255;
-                check((after&255)==brightness*0x83/255&&((after>>>8)&255)==brightness*0xD2/255
-                    &&((after>>>16)&255)==brightness*0x9A/255,"XP source shading or the shared green color was modified");
-                altered++;
-            }
-            check(altered>0,"The profession XP fill retained the old color");
-        }catch(java.io.IOException ex){throw new IllegalStateException(ex);}
+        var gui = new net.minecraft.client.renderer.state.gui.GuiRenderState();
+        var graphics = new net.minecraft.client.gui.GuiGraphicsExtractor(mc, gui, 0, 0);
+        br.com.kraftcity.employment.client.WorkerTextures.drawExperience(graphics, 12, 10, 174);
+        var layers = new java.util.ArrayList<net.minecraft.client.renderer.state.gui.BlitRenderState>();
+        gui.forEachElement(element -> {
+            if (element instanceof net.minecraft.client.renderer.state.gui.BlitRenderState blit) layers.add(blit);
+        }, net.minecraft.client.renderer.state.gui.GuiRenderState.TraverseRange.ALL);
+        check(layers.size() == 2, "The experience bar must draw its frame and fill");
+        var frame = layers.get(0);
+        var fill = layers.get(1);
+        check(frame.color() == -1 && frame.scissorArea() == null && frame.x1() - frame.x0() == 182
+            && frame.y1() - frame.y0() == 5, "The experience bar frame changed");
+        check(fill.color() == br.com.kraftcity.client.gui.KraftGui.ACCENT && fill.scissorArea().width() == 174
+            && fill.y1() - fill.y0() == 5, "Experience shading, tint or fill width changed");
         var skin=net.minecraft.resources.Identifier.parse("textures/entity/villager/villager.png");
         var arms=br.com.kraftcity.employment.client.WorkerTextures.arms(skin,br.com.kraftcity.employment.client.WorkerTextures.DEFAULT_ROBE);
-        var pixels=((net.minecraft.client.renderer.texture.DynamicTexture)mc.getTextureManager().getTexture(arms)).getPixels();
+        var pixels=br.com.kraftcity.client.GeneratedTextures.pixels(arms);
         for(int y=22;y<38;y++)for(int x=44;x<60;x++)
-            check(pixels.getPixelRGBA(x,y)>>>24==255,"An arm UV pixel is translucent");
+            check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(pixels, x,y)>>>24==255,"An arm UV pixel is translucent");
         try(var input=mc.getResourceManager().open(br.com.kraftcity.employment.client.WorkerTextures.DEFAULT_ROBE);
             var robe=com.mojang.blaze3d.platform.NativeImage.read(input)){
-            check(pixels.getPixelRGBA(44,30)==robe.getPixelRGBA(24,29),"Default sleeve did not use the brown robe");
+            check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(pixels, 44,30)==br.com.kraftcity.client.GeneratedTextures.pixelAbgr(robe, 24,29),"Default sleeve did not use the brown robe");
         }catch(java.io.IOException ex){throw new IllegalStateException(ex);}
-        check(pixels.getPixelRGBA(44,30)!=pixels.getPixelRGBA(44,35),"Sleeve and hand did not use distinct texels");
+        check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(pixels, 44,30)!=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(pixels, 44,35),"Sleeve and hand did not use distinct texels");
         var custom=net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","test_custom_sleeve_uv");
         var customPixels=new com.mojang.blaze3d.platform.NativeImage(64,64,true);
-        customPixels.setPixelRGBA(48,22,0xFF102030);
-        customPixels.setPixelRGBA(44,26,0x7D552211);
-        customPixels.setPixelRGBA(48,26,0xFF337799);
-        customPixels.setPixelRGBA(56,33,0xFFEE6644);
-        mc.getTextureManager().register(custom,new net.minecraft.client.renderer.texture.DynamicTexture(customPixels));
+        customPixels.setPixelABGR(48,22,0xFF102030);
+        customPixels.setPixelABGR(44,26,0x7D552211);
+        customPixels.setPixelABGR(48,26,0xFF337799);
+        customPixels.setPixelABGR(56,33,0xFFEE6644);
+        br.com.kraftcity.client.GeneratedTextures.register(custom, customPixels);
         try{
             var mapped=br.com.kraftcity.employment.client.WorkerTextures.arms(custom,br.com.kraftcity.employment.client.WorkerTextures.DEFAULT_ROBE);
-            var result=((net.minecraft.client.renderer.texture.DynamicTexture)mc.getTextureManager().getTexture(mapped)).getPixels();
-            check(result.getPixelRGBA(48,22)==0xFF102030&&result.getPixelRGBA(44,27)==0x7D552211
-                &&result.getPixelRGBA(48,27)==0xFF337799&&result.getPixelRGBA(56,37)==0xFFEE6644
-                &&result.getPixelRGBA(45,27)==0,"Custom sleeve faces or alpha were altered");
+            var result=br.com.kraftcity.client.GeneratedTextures.pixels(mapped);
+            check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(result, 48,22)==0xFF102030&&br.com.kraftcity.client.GeneratedTextures.pixelAbgr(result, 44,27)==0x7D552211
+                &&br.com.kraftcity.client.GeneratedTextures.pixelAbgr(result, 48,27)==0xFF337799&&br.com.kraftcity.client.GeneratedTextures.pixelAbgr(result, 56,37)==0xFFEE6644
+                &&br.com.kraftcity.client.GeneratedTextures.pixelAbgr(result, 45,27)==0,"Custom sleeve faces or alpha were altered");
         }finally{
-            mc.getTextureManager().release(custom);
+            br.com.kraftcity.client.GeneratedTextures.release(custom);
         }
         System.out.println("PROFESSIONAL_XP_SHADING_AND_OPAQUE_SLEEVES_PASSED");
     }
@@ -159,8 +154,8 @@ public final class EmploymentVisualCheck {
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 11);
             var head=Blocks.BED.pick(net.minecraft.world.item.DyeColor.WHITE).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH).setValue(BedBlock.PART,BedPart.HEAD);
             level.setBlock(BED.south(),head.setValue(BedBlock.PART,BedPart.FOOT),3);level.setBlock(BED,head,3);
-            Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);
-            resident.moveTo(61.5,-57,8.5,0F,0F);level.addFreshEntity(resident);worker=resident.getUUID();
+            Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);resident.setNoAi(true);resident.setPermanentlyInvulnerable(true);resident.setAge(0);
+            resident.snapTo(61.5,-57,8.5,0F,0F);level.addFreshEntity(resident);worker=resident.getUUID();
             var homes=ResidenceData.get(level);check(homes.link(level,HOME,resident).equals("ok"),"Visual resident link failed");homes.renameResident(worker,"Morador Contratável");homes.reserveBed(worker,level.dimension(),HOME,BED);
             resident.startSleeping(BED);
             level.setBlock(POST,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);level.setBlock(COMMERCIAL,WorkModule.COMMERCIAL.get().defaultBlockState(),3);
@@ -230,8 +225,8 @@ public final class EmploymentVisualCheck {
             ResidenceData.get(level).renameResident(worker,"Alexandria de Campo Verde e Vale do Sol");
             ResidenceData.get(level).applyResidentName(resident);
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),4,99);
-            var event=new PlayerInteractEvent.EntityInteractSpecific(player,InteractionHand.MAIN_HAND,resident, net.minecraft.world.phys.Vec3.ZERO);PlayerInteractEvent.EntityInteractSpecific.BUS.post(event);
-            check(event.isCanceled()&&player.containerMenu instanceof WorkMenu menu&&menu.inventory==station(player.level(),POST),"Worker did not open the block's exact inventory");shared=true;
+            var event=new PlayerInteractEvent.EntityInteractSpecific(player,InteractionHand.MAIN_HAND,resident, net.minecraft.world.phys.Vec3.ZERO);
+            check(PlayerInteractEvent.EntityInteractSpecific.BUS.post(event)&&player.containerMenu instanceof WorkMenu menu&&menu.inventory==station(player.level(),POST),"Worker did not open the block's exact inventory");shared=true;
             System.out.println("EMPLOYMENT_INVENTORY_SHARED_PASSED");
         });
         if(ticks==887){
@@ -321,7 +316,7 @@ public final class EmploymentVisualCheck {
         if(ticks==945){check(portable&&mc.player.containerMenu instanceof WorkMenu menu&&menu.inventory.countItem(Items.APPLE)==13,"Recovered inventory did not sync");capture(mc,"visual-replaced-workstation.png");}
         if(ticks==950)mc.player.closeContainer();
         if(ticks==955)server.execute(()->{
-            approvedConfig=net.minecraftforge.fml.config.ConfigTracker.INSTANCE.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
+            approvedConfig=net.minecraftforge.fml.config.ConfigTracker.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
             EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.level(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
         if(ticks==985){
             selectWorker(mc);click(screen(mc),"Padeiro");check(!button(screen(mc),"Contratar").active,"Commercial hire was enabled without a decided price");capture(mc,"visual-commercial-pending.png");
@@ -351,7 +346,7 @@ public final class EmploymentVisualCheck {
         if(ticks==1080)server.execute(()->{
             var player=server.getPlayerList().getPlayer(playerId);var level=player.level();
             var former=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);former.setNoAi(true);former.setAge(0);
-            former.moveTo(65.5,-57,8.5,0,0);level.addFreshEntity(former);
+            former.snapTo(65.5,-57,8.5,0,0);level.addFreshEntity(former);
             var formerId=former.getUUID();
             check(ResidenceData.get(level).link(level,HOME,former).equals("ok"),"Second resident link failed");
             var vacant=station(level,COMMERCIAL);
@@ -363,7 +358,7 @@ public final class EmploymentVisualCheck {
             vacant.commerce.store("visual_dismissed_worker", net.minecraft.core.UUIDUtil.CODEC,formerId);
             vacant.setChanged();
             player.teleportTo(level,60.5,-57,10.5, java.util.Set.of(),180F,20F, true);
-            ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(HOME),level,HOME,player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
+            br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(HOME), level, HOME, player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
         });
         if(ticks==1110){
             check(mc.gui.screen() instanceof br.com.residenciasaldeoes.client.AnchorScreen,"Residential screen did not open");

@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,17 +31,20 @@ import java.util.List;
 public abstract class ResidentSteveModelMixin implements RenderLayerParent<VillagerRenderState, EntityModel<VillagerRenderState>> {
     @Shadow protected EntityModel<VillagerRenderState> model;
     @Shadow @Final @Mutable protected List<RenderLayer<?, ?>> layers;
-    @Unique private EntityModel<VillagerRenderState> kraftcity$villagerModel;
-    @Unique private List<RenderLayer<?, ?>> kraftcity$villagerLayers;
+    @Unique private final ArrayDeque<EntityModel<VillagerRenderState>> kraftcity$models = new ArrayDeque<>();
+    @Unique private final ArrayDeque<List<RenderLayer<?, ?>>> kraftcity$layers = new ArrayDeque<>();
     @Unique private SteveWorkerToolLayer kraftcity$steveTool;
 
     @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At("HEAD"))
     private void kraftcity$useSteveModel(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                         CameraRenderState camera, CallbackInfo callback) {
-        if (!(state instanceof ResidentVillagerRenderState resident) || !resident.steve) return;
-        kraftcity$villagerModel = model;
-        kraftcity$villagerLayers = layers;
+        if (!(state instanceof ResidentVillagerRenderState resident)) return;
+        kraftcity$models.addLast(model);
+        kraftcity$layers.addLast(layers);
+        model = kraftcity$models.getFirst();
+        layers = kraftcity$layers.getFirst();
+        if (!resident.steve) return;
         model = ResidentAppearanceModels.steveModel();
         var compatible = new ArrayList<RenderLayer<?, ?>>();
         for (var layer : layers) {
@@ -55,10 +59,8 @@ public abstract class ResidentSteveModelMixin implements RenderLayerParent<Villa
             at = @At("RETURN"))
     private void kraftcity$restoreVillagerModel(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                                CameraRenderState camera, CallbackInfo callback) {
-        if (!(state instanceof ResidentVillagerRenderState resident) || !resident.steve || kraftcity$villagerModel == null) return;
-        model = kraftcity$villagerModel;
-        layers = kraftcity$villagerLayers;
-        kraftcity$villagerModel = null;
-        kraftcity$villagerLayers = null;
+        if (!(state instanceof ResidentVillagerRenderState)) return;
+        model = kraftcity$models.removeLast();
+        layers = kraftcity$layers.removeLast();
     }
 }

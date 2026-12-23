@@ -168,7 +168,7 @@ final class DiscardBindingVisualCheck {
                 check(fixed!=null&&!fixed.active,"Trainer's fixed area must be displayed and read-only");
                 for(var size:List.of("9×9×5","11×11×5","13×13×5","15×15×5"))
                     check(button(mc,size)==null,"Trainer displayed an unsupported size "+size);
-                check(!fixed.mouseClicked(fixed.x+1,fixed.y+1,0),"Trainer's fixed area accepted a click");
+                check(!fixed.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(fixed.getX()+1, fixed.getY()+1, 0), false),"Trainer's fixed area accepted a click");
             }
         }else if(areaStep==1){
             if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
@@ -188,7 +188,7 @@ final class DiscardBindingVisualCheck {
     private static boolean verifyDoubleChest(Minecraft mc,int index){
         var pos=box(index);
         if(lidStep==0){
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(DiscardBindingVisualCheck::recordChestSound);
+            net.minecraftforge.client.event.sound.PlaySoundEvent.BUS.addListener(DiscardBindingVisualCheck::recordChestSound);
             onServer(mc,player->{
                 var level=player.level();
                 var station=station(level,index);
@@ -231,7 +231,7 @@ final class DiscardBindingVisualCheck {
         var sound=event.getOriginalSound();
         var target=Vec3.atCenterOf(box(job));
         if(target.distanceToSqr(sound.getX(),sound.getY(),sound.getZ())>4)return;
-        switch(sound.getLocation().getPath()){
+        switch(sound.getIdentifier().getPath()){
             case "block.chest.open"->openingSounds++;
             case "block.chest.close"->closingSounds++;
             default->{}
@@ -347,12 +347,9 @@ final class DiscardBindingVisualCheck {
         var original=mc.hitResult;
         try {
             mc.hitResult=target;
-            var method=net.minecraft.client.MouseHandler.class.getDeclaredMethod("onPress",long.class,int.class,int.class,int.class);
-            method.setAccessible(true);
-            method.invoke(mc.mouseHandler,mc.getWindow().getWindow(),button,org.lwjgl.glfw.GLFW.GLFW_PRESS,0);
-            method.invoke(mc.mouseHandler,mc.getWindow().getWindow(),button,org.lwjgl.glfw.GLFW.GLFW_RELEASE,0);
-        } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("Could not exercise Minecraft mouse handling",error);
+            var info = new net.minecraft.client.input.MouseButtonInfo(button, 0);
+            mc.mouseHandler.onButton(mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.PRESS);
+            mc.mouseHandler.onButton(mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.RELEASE);
         } finally {
             mc.hitResult=original;
         }
@@ -368,15 +365,15 @@ final class DiscardBindingVisualCheck {
         var floor=pos.south(2).east().below();
         var air=BlockHitResult.miss(mc.player.getEyePosition().add(0,3,0),Direction.UP,pos);
         switch(cancelTarget){
-            case 0 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT,air);
+            case 0 -> mouseClick(mc,com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT,air);
             case 1 -> click(mc,"startUseItem",hit(floor,Direction.UP));
-            case 2 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT,hit(wall,Direction.EAST));
+            case 2 -> mouseClick(mc,com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,hit(wall,Direction.EAST));
             case 3 -> {
                 var entity=mc.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
                     AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(4)).stream().findFirst().orElseThrow();
                 click(mc,"startAttack",new EntityHitResult(entity));
             }
-            case 4 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE,air);
+            case 4 -> mouseClick(mc,com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE,air);
             default -> click(mc,"startUseItem",hit(pos,Direction.SOUTH));
         }
         check(!selectionActive(),"The first "+cancelTarget+" click did not clear the client selection");

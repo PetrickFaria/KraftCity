@@ -1,6 +1,9 @@
 package br.com.kraftcity.client.gui;
 
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -74,6 +77,18 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
 
     private MouseButtonEvent panelEvent(MouseButtonEvent event) {
         return fit == 1F ? event : new MouseButtonEvent(panelX(event.x()), panelY(event.y()), event.buttonInfo());
+    }
+
+    @Override public Optional<GuiEventListener> getChildAt(double x, double y) {
+        for (var child : children()) {
+            if (!child.isMouseOver(x, y)) continue;
+            // Native groups cover the entire slot grid, including gaps and inactive slots.
+            // Controls drawn in those gaps still need to receive pointer input.
+            if (child instanceof SlotGroup group
+                    && group.children().stream().noneMatch(slot -> slot.isActive() && slot.isMouseOver(x, y))) continue;
+            return Optional.of(child);
+        }
+        return Optional.empty();
     }
 
     @Override public final boolean mouseClicked(MouseButtonEvent event, boolean doubled) {

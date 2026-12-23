@@ -1,9 +1,7 @@
 package br.com.residenciasaldeoes;
 
 import br.com.residenciasaldeoes.data.ResidenceData;
-import java.io.File;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -28,7 +26,7 @@ public final class ResidentRegenerationVisualCheck {
             var level = server.overworld();
             for (var pos : BlockPos.betweenClosed(new BlockPos(0, -59, -12), new BlockPos(11, -55, -4))) {
                 if (pos.getY() == -59 || pos.getZ() == -12 || pos.getX() == 0 || pos.getX() == 11)
-                    level.setBlockAndUpdate(pos, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+                    level.setBlockAndUpdate(pos, Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
             }
             level.setBlockAndUpdate(HOME, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
             var resident = spawn(level, 4.35);
@@ -47,12 +45,12 @@ public final class ResidentRegenerationVisualCheck {
                 && client.level.getEntity(residentId) instanceof Villager resident
                 && client.level.getEntity(comparisonId) instanceof Villager comparison
                 && particleColor(resident) == FullnessRegeneration.PARTICLE_COLOR
-                && particleColor(comparison) == MobEffects.REGENERATION.getColor()
+                && particleColor(comparison) == MobEffects.REGENERATION.value().getColor()
                 && captureParticles(client)) {
             captured = true;
             server.execute(() -> server.getPlayerList().getPlayer(viewer).addEffect(vanillaRegeneration()));
         }
-        if (!captured || particleColor(client.player) != MobEffects.REGENERATION.getColor()) return false;
+        if (!captured || particleColor(client.player) != MobEffects.REGENERATION.value().getColor()) return false;
         server.execute(() -> {
             var level = server.overworld();
             var data = ResidenceData.get(level);
@@ -60,7 +58,7 @@ public final class ResidentRegenerationVisualCheck {
             data.unlink(level, resident.getUUID());
             resident.discard();
             level.getEntity(comparisonId).discard();
-            level.setBlockAndUpdate(HOME, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+            level.setBlockAndUpdate(HOME, Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
             server.getPlayerList().getPlayer(viewer).removeEffect(MobEffects.REGENERATION);
         });
         System.out.println("RESIDENT_GREEN_REGENERATION_REAL_CLIENT_PASSED");
@@ -69,7 +67,7 @@ public final class ResidentRegenerationVisualCheck {
 
     private static Villager spawn(ServerLevel level, double x) {
         var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        villager.moveTo(x, -58, -8, 0, 0);
+        villager.snapTo(x, -58, -8, 0, 0);
         villager.setNoAi(true);
         level.addFreshEntity(villager);
         return villager;
@@ -83,20 +81,22 @@ public final class ResidentRegenerationVisualCheck {
         return ((FullnessRegeneration.ParticleColor) entity).kraftcity$particleColor();
     }
 
+    private static final br.com.kraftcity.test.VisualFrameProbe FRAME = new br.com.kraftcity.test.VisualFrameProbe();
+
     private static boolean captureParticles(Minecraft client) {
-        try (var image = Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget())) {
+        return FRAME.check(client, image -> {
             int green = 0, lilac = 0;
             for (int y = image.getHeight() / 5; y < image.getHeight() * 4 / 5; y++) {
                 for (int x = image.getWidth() / 5; x < image.getWidth() * 4 / 5; x++) {
-                    int pixel = image.getPixelRGBA(x, y);
+                    int pixel = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, x, y);
                     int red = pixel & 255, g = (pixel >> 8) & 255, blue = (pixel >> 16) & 255;
                     if (x < image.getWidth() / 2 && g > red + 24 && g > blue + 24 && Math.abs(red - blue) < 15) green++;
                     if (x > image.getWidth() / 2 && red > g + 22 && blue > g + 16 && red >= blue) lilac++;
                 }
             }
             if (green < 4 || lilac < 4) return false;
-        }
-        Screenshot.grab(new File("../build"), "visual-resident-regeneration.png", client.gameRenderer.mainRenderTarget(), 1, message -> {});
-        return true;
+            br.com.kraftcity.test.VisualFrameProbe.save(image, "visual-resident-regeneration.png");
+            return true;
+        });
     }
 }

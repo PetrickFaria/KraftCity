@@ -42,8 +42,8 @@ public final class GuiRefinementCheck {
             x=fitted.screenX(x);
             y=fitted.screenY(y);
         }
-        check(screen.mouseClicked(x,y,0),"click did not reach "+button.getMessage().getString());
-        screen.mouseReleased(x,y,0);
+        check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(x, y, 0), false),"click did not reach "+button.getMessage().getString());
+        screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(x, y, 0));
     }
 
     static void click(Screen screen,String label){click(screen,button(screen,label));}
@@ -56,7 +56,7 @@ public final class GuiRefinementCheck {
             var mc=Minecraft.getInstance();
             int width=screen.width,height=screen.height;
             for(int[] viewport:new int[][]{{960,720},{320,240}}){
-                screen.resize(mc,viewport[0],viewport[1]);
+                screen.resize(viewport[0],viewport[1]);
                 checkIndustries(screen,java.util.List.of("Açougueiro","Adestrador","Apicultor","Aquarista","Coletor","Criador","Fazendeiro"));
                 var next=professionArrow(screen,">");
                 check(!professionArrow(screen,"<").active&&next.active,"Industrial first page boundaries");
@@ -68,7 +68,7 @@ public final class GuiRefinementCheck {
                     .noneMatch(button->button.getMessage().getString().startsWith("Pág.")),"Page indicator is clickable");
                 click(screen,previous);
             }
-            screen.resize(mc,width,height);
+            screen.resize(width,height);
             System.out.println("INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED");
         }
         System.out.println("GUI_REFINEMENT_HIRING_NO_OVERLAP");
@@ -109,27 +109,27 @@ public final class GuiRefinementCheck {
 
     static void secondary(Screen screen,String chestLabel){
         var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-            .sorted(java.util.Comparator.comparingInt(widget->widget.y)).toList();
+            .sorted(java.util.Comparator.comparingInt(widget->widget.getY())).toList();
         var expected=java.util.List.of("Nível","Aparência","Limites",chestLabel,"Demitir");
         int top=-1,x=-1,width=-1;
         for(String label:expected){
             var control=controls.stream().filter(widget->widget.getMessage().getString().contains(label))
                 .findFirst().orElseThrow(()->new IllegalStateException("Secondary screen missing "+label));
-            if(top>=0)check(control.y-top==26&&control.x==x&&control.getWidth()==width,
+            if(top>=0)check(control.getY()-top==26&&control.getX()==x&&control.getWidth()==width,
                 "Secondary controls are not in the required order: "+label);
-            top=control.y;x=control.x;width=control.getWidth();
+            top=control.getY();x=control.getX();width=control.getWidth();
         }
         for(var control:controls){
             String label=control.getMessage().getString();
             if(label.equals("Baú de Coleta")||label.equals("Lobos")||label.equals("Blacklist")||label.equals("Saldo"))
-                check(control.y>top&&control.x==x&&control.getWidth()==width,"Profession button above Dismiss: "+label);
+                check(control.getY()>top&&control.getX()==x&&control.getWidth()==width,"Profession button above Dismiss: "+label);
         }
     }
 
     public static void builder(Minecraft mc, BuilderScreen screen) {
         int initialWidth=screen.width,initialHeight=screen.height;
         for(int[] viewport:new int[][]{{960,720},{480,360},{427,240},{320,240}}){
-            screen.resize(mc,viewport[0],viewport[1]);
+            screen.resize(viewport[0],viewport[1]);
             check(screen.getGuiLeft()>=0&&screen.getGuiTop()>=0
                 &&screen.getGuiLeft()+screen.getXSize()<=screen.width
                 &&screen.getGuiTop()+screen.getYSize()<=screen.height,"Builder panel exceeds the viewport");
@@ -153,7 +153,7 @@ public final class GuiRefinementCheck {
             check(!screen.getMenu().slots.get(26).isActive()&&screen.getMenu().slots.get(27).isActive(),
                 "Builder did not return to preparation");
         }
-        screen.resize(mc,initialWidth,initialHeight);
+        screen.resize(initialWidth,initialHeight);
         System.out.println("GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED");
     }
 
@@ -161,7 +161,7 @@ public final class GuiRefinementCheck {
         var snapshot=screen.getMenu().snapshot;
         int workers=snapshot.getListOrEmpty("crew").size();
         var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-            .sorted(java.util.Comparator.comparingInt(widget->widget.x)).toList();
+            .sorted(java.util.Comparator.comparingInt(widget->widget.getX())).toList();
         var levels=controls.stream().filter(b->b.getMessage().getString().contains("Nível")).toList();
         var appearances=controls.stream().filter(b->b.getMessage().getString().equals("Aparência")).toList();
         var dismissals=controls.stream().filter(b->b.getMessage().getString().equals("Demitir")).toList();
@@ -175,15 +175,15 @@ public final class GuiRefinementCheck {
         var chest=chests.get(0);
         check(chest.getMessage().getString().equals(snapshot.getBooleanOr("discard", false)?"Desvincular Baú":"Vincular Baú"),
             "Builder settings show a stale chest binding");
-        check(chest.x==limit.getX()&&chest.getWidth()==limit.getWidth()&&chest.y>limit.getY()+limit.getHeight()
+        check(chest.getX()==limit.getX()&&chest.getWidth()==limit.getWidth()&&chest.getY()>limit.getY()+limit.getHeight()
             &&Math.abs(2*limit.getX()+limit.getWidth()-screen.width)<=1,"Shared Builder buttons are misaligned");
         for(int i=0;i<workers;i++){
             var level=levels.get(i);
             var appearance=appearances.get(i);
             var dismiss=dismissals.get(i);
-            check(level.active&&appearance.active&&dismiss.active&&level.getX()==appearance.x&&appearance.x==dismiss.getX()
+            check(level.active&&appearance.active&&dismiss.active&&level.getX()==appearance.getX()&&appearance.getX()==dismiss.getX()
                 &&level.getWidth()==appearance.getWidth()&&appearance.getWidth()==dismiss.getWidth()
-                &&appearance.y-level.getY()==dismiss.getY()-appearance.y&&appearance.y>level.getY()+level.getHeight()
+                &&appearance.getY()-level.getY()==dismiss.getY()-appearance.getY()&&appearance.getY()>level.getY()+level.getHeight()
                 &&limit.getY()>dismiss.getY()+dismiss.getHeight(),"Builder worker controls are misaligned");
             if(i>0){
                 var previous=levels.get(i-1);
@@ -234,13 +234,13 @@ public final class GuiRefinementCheck {
             switch((scaleStep-1)%5){
                 case 0 -> {
                     mc.options.guiScale().set(option);
-                    mc.resizeDisplay();
+                    mc.resizeGui();
                 }
                 case 1 -> {
                     int effective=option==0?3:option;
                     check(window.getGuiScale()==effective&&screen.width==960/effective&&screen.height==720/effective,
                         "Minecraft GUI scale was not applied "+option);
-                    mc.getToasts().clear();
+                    mc.gui.toastManager().clear();
                     capture("builder-scale-"+option);
                 }
                 case 2 -> {
@@ -286,11 +286,11 @@ public final class GuiRefinementCheck {
             try(var input=mc.getResourceManager().open(Identifier.parse("textures/entity/villager/villager.png"));
                 var skin=NativeImage.read(input)){
                 Files.createDirectories(custom.getParent());
-                for(int y=0;y<12;y++)for(int x=40;x<48;x++)skin.setPixelRGBA(x,y,0x80B588DC);
+                for(int y=0;y<12;y++)for(int x=40;x<48;x++)skin.setPixelABGR(x,y,0x80B588DC);
                 skin.writeToFile(custom);
             }catch(IOException error){throw new IllegalStateException("Could not prepare gallery skin",error);}
-            check(screen.mouseClicked(screen.getGuiLeft()+15,screen.getGuiTop()+79,0),"resident selection");
-            screen.mouseReleased(screen.getGuiLeft()+15,screen.getGuiTop()+79,0);
+            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(screen.getGuiLeft()+15, screen.getGuiTop()+79, 0), false),"resident selection");
+            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(screen.getGuiLeft()+15, screen.getGuiTop()+79, 0));
             click(screen,button(screen,"Personalização"));
         }
         if(tick==503)capture("personalization");
@@ -306,11 +306,11 @@ public final class GuiRefinementCheck {
         if(tick==512)click(screen,button(screen,"Alterar Skin"));
         if(tick==514){
             click(screen,button(screen,"Refinamento"));
-            check(screen.mouseClicked(dialogX+108,dialogY+143,0),"opacity slider");
-            screen.mouseReleased(dialogX+108,dialogY+143,0);
-            check(screen.mouseClicked(dialogX+178,dialogY+64,0),"preview drag");
-            check(screen.mouseDragged(dialogX+185,dialogY+68,0,7,4),"preview drag was not consumed");
-            screen.mouseReleased(dialogX+185,dialogY+68,0);
+            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0), false),"opacity slider");
+            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0));
+            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+178, dialogY+64, 0), false),"preview drag");
+            check(screen.mouseDragged(VisualTestInput.mouse(dialogX+185, dialogY+68, 0), 7, 4),"preview drag was not consumed");
+            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+185, dialogY+68, 0));
         }
         if(tick==518)capture("skin");
         if(tick==520)click(screen,button(screen,"Confirmar"));

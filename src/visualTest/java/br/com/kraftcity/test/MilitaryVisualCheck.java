@@ -26,7 +26,7 @@ import net.minecraft.world.phys.*;
 public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void chat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
+    public static void chat(net.minecraftforge.client.event.ClientChatReceivedEvent event){
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
         switch(text.getKey()){
@@ -59,7 +59,7 @@ public final class MilitaryVisualCheck {
         p.teleportTo(l,POST.getX()+.5,POST.getY(),POST.getZ()+3.5, java.util.Set.of(),180,20, true);
         for(int x=-17;x<=17;x++)for(int z=-17;z<=17;z++){l.setBlock(POST.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<=5;y++)l.setBlock(POST.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(HOME.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),HOME);l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.moveTo(POST.getX()+.5,POST.getY(),POST.getZ()+1.5,0,0);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"Military visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Soldado de validação");worker=v.getUUID();
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.snapTo(POST.getX()+.5,POST.getY(),POST.getZ()+1.5,0,0);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"Military visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Soldado de validação");worker=v.getUUID();
         l.setBlock(POST,WorkModule.MILITARY.get().defaultBlockState().setValue(WorkBlock.FACING,Direction.SOUTH),3);
         var s=station(l);
         // The copied GameTest world can contain hostiles from earlier fixtures in this post's range.
@@ -100,11 +100,11 @@ public final class MilitaryVisualCheck {
         }
         if(trainedAt>=0)t-=trainedAt-36;
         if(t==60)mc.getSingleplayerServer().execute(()->{var p=player(mc);var s=station(p.level());check(s.worker.equals(worker)&&s.getItem(31).isEmpty(),"Military contract/payment");p.getInventory().setItem(9,new ItemStack(Items.IRON_SWORD));p.getInventory().setItem(10,new ItemStack(Items.SHIELD));p.getInventory().setItem(11,new ItemStack(Items.IRON_CHESTPLATE));p.getInventory().setItem(12,new ItemStack(Items.IRON_HELMET));p.getInventory().setItem(13,new ItemStack(Items.CHAINMAIL_LEGGINGS));p.getInventory().setItem(14,new ItemStack(Items.DIAMOND_BOOTS));s.setItem(0,new ItemStack(Items.ARROW,16));WorkforceData.get(p.level()).setProgress(worker,Profession.SOLDIER.id(),1,15000);});
-        if(t==70)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
+        if(t==70)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
             SoldierMenu.PLAYER_START,0,net.minecraft.world.inventory.ContainerInput.PICKUP,mc.player);
-        if(t==72)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
+        if(t==72)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
             SoldierMenu.GEAR_START,0,net.minecraft.world.inventory.ContainerInput.PICKUP,mc.player);
-        if(t==74)for(int i=1;i<6;i++)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
+        if(t==74)for(int i=1;i<6;i++)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
             SoldierMenu.PLAYER_START+i,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
         if(t==78)verifyScreenFits(mc);
         if(t==80){
@@ -237,14 +237,14 @@ public final class MilitaryVisualCheck {
                 System.out.println("MILITARY_GUARD_RETURN_IN_THUNDER_RENDERED");
             });
             if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=net.minecraft.world.entity.EntityTypes.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);});
-            if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurt(net.minecraft.world.damagesource.DamageSource.playerAttack(player(mc)),1);check(s.military.read("orderedTarget", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Player hit did not authorize follow");Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurtServer((net.minecraft.server.level.ServerLevel) cow.level(), player(mc).damageSources().playerAttack(player(mc)),1);check(s.military.read("orderedTarget", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Player hit did not authorize follow");Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 var living=(Villager)l.getEntity(worker);
                 attacker.setPos(living.position());
-                living.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(attacker),1000);
+                living.hurtServer((net.minecraft.server.level.ServerLevel) living.level(), attacker.damageSources().mobAttack(attacker),1000);
                 check(l.getEntity(worker) instanceof SoldierZombie,"Zombie transformation after lethal hit");
                 var z=(SoldierZombie)l.getEntity(worker);z.setNoAi(true);player(mc).teleportTo(l,z.getX()+.5,z.getY(),z.getZ()+4, java.util.Set.of(),180,15, true);System.out.println("MILITARY_FREE_FOLLOW_AND_TRANSFORM_PASSED");});
             if(elapsed==200)capture(mc,"visual-military-zombie.png");
-            if(elapsed==205)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var z=(SoldierZombie)l.getEntity(worker);z.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS,200));player(mc).setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));player(mc).setGameMode(net.minecraft.world.level.GameType.SURVIVAL);z.mobInteract(player(mc),InteractionHand.MAIN_HAND);player(mc).setGameMode(net.minecraft.world.level.GameType.CREATIVE);check(z.isConverting()&&player(mc).getMainHandItem().getCount()==1,"Vanilla weakness/apple cure");var tag=z.saveWithoutId(new net.minecraft.nbt.CompoundTag());tag.putInt("ConversionTime",1);z.readAdditionalSaveData(tag);z.setNoAi(false);});
+            if(elapsed==205)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var z=(SoldierZombie)l.getEntity(worker);z.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS,200));player(mc).setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));player(mc).setGameMode(net.minecraft.world.level.GameType.SURVIVAL);z.mobInteract(player(mc),InteractionHand.MAIN_HAND);player(mc).setGameMode(net.minecraft.world.level.GameType.CREATIVE);check(z.isConverting()&&player(mc).getMainHandItem().getCount()==1,"Vanilla weakness/apple cure");var tag=br.com.kraftcity.test.ForgeFixtures.saveEntity(z);tag.putInt("ConversionTime",1);ForgeFixtures.loadEntity(z, tag);z.setNoAi(false);});
             if(elapsed==225)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(l.getEntity(worker) instanceof Villager&&s.worker.equals(worker)&&!s.military.getBooleanOr("zombie", false),"Military cure recovery");s.military.putBoolean("visual_passed",true);s.military.putLong("visual_xp",WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp());s.military.putInt("visual_wear",s.equipment.getItem(0).getDamageValue());s.setChanged();if(!Boolean.getBoolean("kraftcity.militaryVisualOnly")&&!Boolean.getBoolean("kraftcity.commerceVisualOnly"))WorkerConversionVisualCheck.prepare(l);finished=true;System.out.println("MILITARY_VANILLA_CURE_PASSED");});
             if(elapsed==240){
                 check(transformedNotices==1&&cureNotices==1&&incorrectDeathNotices==0,"Expected conversion and cure without definitive death");
@@ -260,12 +260,12 @@ public final class MilitaryVisualCheck {
         for(int[] resolution:new int[][]{{960,720},{1280,720},{1600,900},{1920,1080}})for(int scale:new int[]{1,2,3,0}){
             int effective=1;
             while((scale==0||effective<scale)&&resolution[0]/(effective+1)>=320&&resolution[1]/(effective+1)>=240)effective++;
-            screen.resize(mc,resolution[0]/effective,resolution[1]/effective);
+            screen.resize(resolution[0]/effective,resolution[1]/effective);
             var left=screen.getGuiLeft();
             if(screen.children().stream().anyMatch(w->w instanceof Button b&&b.getMessage().getString().contains("Noturno"))){
                 var night=button(mc,"Noturno");
                 var day=button(mc,"Diurno");
-                check(Math.abs(night.x+day.getX()+day.getWidth()-(left*2+screen.getXSize()))<=1,"Shift buttons not centered");
+                check(Math.abs(night.getX()+day.getX()+day.getWidth()-(left*2+screen.getXSize()))<=1,"Shift buttons not centered");
             }
             var top=screen.getGuiTop();
             check(left>=0&&top>=0&&left+screen.getXSize()<=screen.width&&top+screen.getYSize()<=screen.height,
@@ -273,7 +273,7 @@ public final class MilitaryVisualCheck {
             for(var slot:screen.getMenu().slots)if(slot.isActive())
                 check(top+slot.y+16<=screen.height&&left+slot.x+16<=screen.width,"Military slot overflows "+scale);
         }
-        screen.resize(mc,oldWidth,oldHeight);
+        screen.resize(oldWidth,oldHeight);
         System.out.println("MILITARY_GUI_SCALE_MATRIX_PASSED");
     }
 
@@ -405,7 +405,7 @@ public final class MilitaryVisualCheck {
             station.equipment.setItem(4,new ItemStack(Items.CHAINMAIL_LEGGINGS));
             station.equipment.setItem(5,new ItemStack(Items.DIAMOND_BOOTS));
             Military.bind(station,v);
-            v.moveTo(POST.getX()+.5,POST.getY()+1,POST.getZ()+.5,0,0);
+            v.snapTo(POST.getX()+.5,POST.getY()+1,POST.getZ()+.5,0,0);
             v.setYBodyRot(0);v.setYHeadRot(45);v.setXRot(-25);
             p.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
             p.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()+4.5, java.util.Set.of(),180,0, true);
@@ -465,9 +465,9 @@ public final class MilitaryVisualCheck {
             employer.setPos(Vec3.atBottomCenterOf(post.above()));
             resident.setPos(employer.position());
             check(Employment.hire(employer,station,resident.getUUID(),Profession.SOLDIER).equals("ok"),"Notice fixture hire");
-            var source=i==0?net.minecraft.world.damagesource.DamageSource.FALL
-                :net.minecraft.world.damagesource.DamageSource.explosion(net.minecraft.world.entity.EntityTypes.CREEPER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND));
-            resident.hurt(source,1000);
+            var source=i==0?net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall()
+                :level.damageSources().explosion(net.minecraft.world.entity.EntityTypes.CREEPER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND), null);
+            resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), source,1000);
             check(!resident.isAlive()&&station.worker==null,"Definitive death retained employee");
         }
     }
@@ -496,7 +496,7 @@ public final class MilitaryVisualCheck {
         check(l.getEntity(s.worker) instanceof Villager resting&&resting.isSleeping()
             &&resting.getSleepingPos().filter(HOME.east().south(3).above()::equals).isPresent(),
             "Sleeping military pose or bed did not survive reopening");
-        check(l.getLevelData().isThundering(),"Storm did not survive reopening");
+        check(l.isThundering(),"Storm did not survive reopening");
         System.out.println("MILITARY_WORLD_RESTART_PASSED");
         // Resume the clear-weather commerce and builder phases after the storm checkpoint.
         l.getServer().setWeatherParameters(12000,0,false,false);

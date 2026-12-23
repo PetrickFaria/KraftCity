@@ -82,12 +82,12 @@ public final class CommerceVisualCheck {
         for(int x=-5;x<=13;x++)for(int z=-5;z<=5;z++){l.setBlock(p.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(p.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(p.offset(-2,0,-2),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
         var home=p.offset(-3,-1,0);l.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        Villager v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
+        Villager v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setPermanentlyInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Commercial visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Comerciante "+JOBS[i].label);worker=v.getUUID();v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=station(l,i);player.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
         // Upstream materials come from real mature crop / adult animal operations.
         var sourcePos=p.east(8);l.setBlock(sourcePos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var src=((WorkBlockEntity)l.getBlockEntity(sourcePos)).station();
-        var supplier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
+        var supplier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);supplier.setAge(0);supplier.setNoAi(true);supplier.setPermanentlyInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
         check(ResidenceData.get(l).link(l,home,supplier).equals("ok"),"Supplier home");supplier.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);
         var employer=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
         var sourceJob=i==2?Profession.BUTCHER:Profession.FARMER;check(Employment.hire(employer,src,supplier.getUUID(),sourceJob).equals("ok"),"Supplier hire");
@@ -184,14 +184,14 @@ public final class CommerceVisualCheck {
             for(int scale:new int[]{1,2,3,0}) {
                 int effective=1;
                 while((scale==0||effective<scale)&&resolution[0]/(effective+1)>=320&&resolution[1]/(effective+1)>=240)effective++;
-                screen.resize(mc,resolution[0]/effective,resolution[1]/effective);
+                screen.resize(resolution[0]/effective,resolution[1]/effective);
                 int left=screen.getGuiLeft(),top=screen.getGuiTop();
                 check(left>=0&&top>=0&&left+screen.getXSize()<=screen.width&&top+screen.getYSize()<=screen.height,
                         "Bakery panel overflows the scaled viewport");
                 for(var slot:menu.slots)if(slot.isActive())
                     check(left+slot.x+16<=screen.width&&top+slot.y+16<=screen.height,"Bakery inventory is clipped");
                 var next=button(screen,"›");
-                check(next!=null&&next.x==left+screen.getXSize()-28&&next.y==top+5,"Bakery page switch alignment");
+                check(next!=null&&next.getX()==left+screen.getXSize()-28&&next.getY()==top+5,"Bakery page switch alignment");
                 for(var label:List.of("Cancelar operação","Limites","Vincular Baú","Desvincular","Demitir"))
                     check(button(screen,label)==null,"Administrative action in production: "+label);
                 check(screen.children().stream().noneMatch(br.com.kraftcity.employment.client.LimitsButton.class::isInstance),
@@ -206,12 +206,12 @@ public final class CommerceVisualCheck {
                             &&admin.getY()+admin.getHeight()<top+screen.getYSize(),"Invalid bakery column geometry: "+label);
                 }
                 var back=button(screen,"‹");
-                check(back!=null&&back.x==next.x&&back.y==next.y&&back.getWidth()==next.getWidth(),"Bakery reverse navigation alignment");
+                check(back!=null&&back.getX()==next.getX()&&back.getY()==next.getY()&&back.getWidth()==next.getWidth(),"Bakery reverse navigation alignment");
                 click(screen,"‹");
                 check(!menu.settingsPage&&!menu.recoveryPage,"Could not return to bakery production");
             }
         }
-        screen.resize(mc,oldWidth,oldHeight);
+        screen.resize(oldWidth,oldHeight);
         System.out.println("BAKER_GUI_SCALE_MATRIX_PASSED");
     }
 
@@ -625,13 +625,12 @@ public final class CommerceVisualCheck {
         });
     }
     private static boolean useDiscard(ServerPlayer player,BlockPos pos){
-        return net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
-                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false)).isCanceled();
+        return br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, net.minecraft.world.InteractionHand.MAIN_HAND, pos, new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
     }
 
     private static void timeCommand(ServerLevel level, String value) {
         var server=level.getServer();
-        check(server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+        check(br.com.kraftcity.test.ForgeFixtures.runCommand(server.createCommandSourceStack().withSuppressedOutput(),
                 "time set "+value)>0,"Could not set time to "+value);
     }
     private CommerceVisualCheck(){}

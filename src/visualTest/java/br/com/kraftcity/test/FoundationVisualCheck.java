@@ -44,8 +44,7 @@ public final class FoundationVisualCheck {
     private static void open(ServerPlayer player, BlockPos pos) {
         var level = player.level();
         player.teleportTo(level, pos.getX()+.5, -58, 10.5, java.util.Set.of(), 180F, 20F, true);
-        ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(pos), level, pos, player,
-                InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+        br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
     }
 
     private static void toggle(Minecraft mc) {

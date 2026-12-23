@@ -168,7 +168,7 @@ public final class FoundationGameTests {
         CompoundTag residential = ResidenceData.get(h.getLevel()).save(new CompoundTag()).copy();
         UUID id = UUID.randomUUID();
         data.put(new WorkerRecord(id, Optional.empty(), 0, Optional.empty(), Optional.empty(), List.of()));
-        h.getLevel().getServer().overworld().getDataStorage().save();
+        h.getLevel().getServer().overworld().getDataStorage().saveAndJoin();
         check(WorkforceData.load(data.save(new CompoundTag())).worker(id).isPresent(), "Worker not persisted");
         check(ResidenceData.get(h.getLevel()).save(new CompoundTag()).equals(residential), "Worker mutation touched residential data");
         data.remove(id);
@@ -202,14 +202,15 @@ public final class FoundationGameTests {
                 .getModInfo().getDisplayName().equals("KraftCity"), "Public mod name did not change");
         check(CityModule.values().length == 5 && java.util.Arrays.stream(CityModule.values())
                 .filter(CityModule::implemented).count() == 5 && CityModule.RESIDENTIAL.implemented() && CityModule.MILITARY.implemented() && CityModule.BUILDER.implemented(), "Premature module activation");
-        NonNullList<ItemStack> items = NonNullList.create();
-        KraftCity.CREATIVE_TAB.fillItemList(items);
+        KraftCity.CREATIVE_TAB.get().buildContents(new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(
+            h.getLevel().enabledFeatures(), true, h.getLevel().registryAccess()));
+        var items = List.copyOf(KraftCity.CREATIVE_TAB.get().getDisplayItems());
         check(items.size() == 11 && items.get(0).is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
         check(ForgeRegistries.BLOCKS.getKey(ResidenciasDosAldeoes.ANCHOR.get())
                 .equals(Identifier.fromNamespaceAndPath("residenciasaldeoes", "ancora_residencial")), "Residential ID changed");
         check(ForgeRegistries.BLOCKS.getKeys().stream().noneMatch(id -> id.getNamespace().equals("kraftcity")), "Placeholder blocks registered");
         for (String recipe : List.of("ancora_residencial", "reinforced_door", "emerald_from_fragment")) {
-            check(h.getLevel().getRecipeManager().byKey(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, recipe)).isPresent(), "Recipe missing: " + recipe);
+            check(h.getLevel().getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, recipe))).isPresent(), "Recipe missing: " + recipe);
         }
         h.succeed();
     }

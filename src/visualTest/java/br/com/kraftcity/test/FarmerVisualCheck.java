@@ -97,7 +97,7 @@ public final class FarmerVisualCheck {
             l.setBlock(ROW.get(i).below(),soil,3);
         }
         var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        v.setAge(0);v.setInvulnerable(true);
+        v.setAge(0);v.setPermanentlyInvulnerable(true);
         v.setPos(POST.getX()+1.5,POST.getY()+1,POST.getZ()+2.5);
         l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"residential link");
@@ -125,9 +125,8 @@ public final class FarmerVisualCheck {
     private static void bindDiscard(ServerPlayer player,EmploymentData.Station station,BlockPos chest) {
         var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
         br.com.kraftcity.logistics.DiscardBinding.begin(player,station);
-        var event=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,hand,chest,
-            new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(chest),Direction.UP,chest,false));
-        check(event.isCanceled()&&br.com.kraftcity.logistics.DiscardBinding.linked(player.level(),station),
+        var event=br.com.kraftcity.test.ForgeFixtures.rightClickBlock(player, hand, chest, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(chest),Direction.UP,chest,false));
+        check(event&&br.com.kraftcity.logistics.DiscardBinding.linked(player.level(),station),
             "explicit discard binding did not register at "+chest);
     }
 
@@ -272,8 +271,7 @@ public final class FarmerVisualCheck {
             var far=POST.east(8).above();
             l.setBlock(far,Blocks.BARREL.defaultBlockState(),3);
             br.com.kraftcity.logistics.DiscardBinding.begin(p,s);
-            net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,net.minecraft.world.InteractionHand.MAIN_HAND,far,
-                new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(far),Direction.UP,far,false));
+            br.com.kraftcity.test.ForgeFixtures.rightClickBlock(p, net.minecraft.world.InteractionHand.MAIN_HAND, far, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(far),Direction.UP,far,false));
             check(!br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"accepted a barrel six blocks outside the work area");
             l.removeBlock(far,false);
             bindDiscard(p,s,CHEST);
@@ -342,7 +340,7 @@ public final class FarmerVisualCheck {
                 long cycle=Math.floorDiv(l.getOverworldClockTime(),24_000)+1;
                 if(!closingFinished(l,v,cycle)||companions.stream().anyMatch(id->
                     !(l.getEntity(id) instanceof Villager resident)||!closingFinished(l,resident,cycle)))return;
-                l.getServer().getCommands().performPrefixedCommand(l.getServer().createCommandSourceStack(),"time set night");
+                br.com.kraftcity.test.ForgeFixtures.runCommand(l.getServer().createCommandSourceStack(),"time set night");
             }
             if(!v.isSleeping()||companions.stream().anyMatch(id->!(l.getEntity(id) instanceof Villager resident)||!resident.isSleeping()))return;
             var forgeJob=EmploymentData.get(l).assigned(companions.get(1));
@@ -391,7 +389,7 @@ public final class FarmerVisualCheck {
             companion.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
             escapeStart=companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(HOME));
             var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            zombie.setInvulnerable(true);
+            zombie.setPermanentlyInvulnerable(true);
             zombie.setPersistenceRequired();
             zombie.setPos(start.getX()+1.5,start.getY(),start.getZ()-1.5);
             zombie.setTarget(companion);
@@ -454,7 +452,7 @@ public final class FarmerVisualCheck {
     }
 
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void testForgeInventory(net.minecraftforge.event.AttachCapabilitiesEvent<net.minecraft.world.level.block.entity.BlockEntity> event){
+    public static void testForgeInventory(net.minecraftforge.event.AttachCapabilitiesEvent.BlockEntities event){
         if(stage!=5||!(event.getObject() instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity beacon)
             ||!beacon.getBlockPos().equals(FORGE_CHEST)&&!beacon.getBlockPos().equals(FORGE_ALIAS))return;
         if(forgeStorage==null)forgeStorage=new net.minecraftforge.items.ItemStackHandler(1){
