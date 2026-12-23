@@ -29,3 +29,11 @@ A primeira montagem da cidade deixou a cota do Açougueiro em zero. A 1.2.24 e a
 Rode `python3 tools/run_visual_ci.py` para validar as interações no cliente padrão com reabertura do mundo. O cenário gráfico focado usa `bash gradlew -Pvisual_check=true -Pprogress_hud_visual_only=true runClient`. Acrescente `-Pgraphics_compatibility=true` para usar o diretório `run-graphics`, com os mods e pacotes desejados. O cenário gera três imagens com a obra e o profissional no mundo. Asserções sobre as submissões de texto e a geometria rodam na suíte padrão.
 
 A combinação de compatibilidade avaliada usa Sodium 0.8.15, Iris 1.10.8, EMF 3.3.17, ETF 7.2.11, Fresh Animations 1.11.2 e Complementary Unbound r5.7.1. O Iris precisava de um programa para o preenchimento dos limites do Minecraft. O registro via API do Iris mantém os limites e o indicador de obra visíveis nessa combinação.
+
+## Cidade de teste
+
+O servidor dedicado rodou 72.000 ticks, salvou e encerrou. Uma segunda JVM reabriu a cidade e executou mais 96.000 ticks. A contagem de 168.000 ticks veio do relógio do servidor. O monitor encontrou os mesmos 16 trabalhadores no fim, com sono observado nas sete noites para cada um. Registrou refeições de 15 profissões. A amostragem não capturou uma refeição do Construtor nesse cenário.
+
+O Construtor colocou 32 blocos usando 32 unidades de energia. O Minerador produziu 36 pedregulhos antes de alcançar a barreira de proteção do cenário. O Pescador entregou 14 peixes, o Criador entregou 18 ovos e o Apicultor entregou 15 favos. O Açougueiro manteve as mesmas duas matrizes registradas após o salvamento e reabertura. Houve reprodução, com até três bezerros observados. O Aquarista comeu e dormiu nas sete noites. O JAR de produção foi usado em uma terceira JVM para reabrir uma cópia da cidade e verificar os blocos dos cinco sistemas, os residentes e a obra concluída.
+
+A coleta de estados da cidade é amostral. Ela complementa os GameTests de dano, colisão, navegação física e retomada do trabalho. Os dois cenários residenciais de desvio ao entardecer e assento bloqueado passaram também na 1.2.26. A auditoria não reproduziu todos os relatos da partida original. As comparações do código de referência Forge são estáticas.

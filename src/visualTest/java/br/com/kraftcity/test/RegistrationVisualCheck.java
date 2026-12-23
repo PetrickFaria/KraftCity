@@ -4,6 +4,7 @@ import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.client.AnchorScreen;
 import br.com.residenciasaldeoes.data.ResidenceData;
+import br.com.residenciasaldeoes.menu.AnchorMenu;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -28,8 +29,8 @@ final class RegistrationVisualCheck {
     private static final ArrayList<UUID> VILLAGERS=new ArrayList<>();
     private static volatile UUID pig;
     private static volatile boolean trackingResidents;
-    private record Status(boolean active,int residents){}
-    private static volatile Status status=new Status(false,0);
+    private record Status(boolean active, int residents, int menuId, int width) {}
+    private static volatile Status status=new Status(false, 0, -1, 0);
     private static int phase,click,cancel,ticks;
     private static int shrinkClickTick;
     private static int requestedHeight = ResidenceData.MIN_HEIGHT;
@@ -48,7 +49,10 @@ final class RegistrationVisualCheck {
         }
         if(ticks++%3==0)server(mc,player->{
             var home=ResidenceData.get(player.level()).home(player.level(),HOME);
-            status=new Status(player.getPersistentData().getBooleanOr(ACTIVE, false),home.residents.size());
+            int menuId = player.containerMenu instanceof AnchorMenu menu && HOME.equals(menu.getPos())
+                && menu.stillValid(player) ? menu.containerId : -1;
+            status = new Status(player.getPersistentData().getBooleanOr(ACTIVE, false),
+                home.residents.size(), menuId, home.size);
         });
         switch(phase){
             case 0 -> {
@@ -106,7 +110,9 @@ final class RegistrationVisualCheck {
                 phase=1;
             }
             case 5 -> {
-                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
+                if (!(mc.screen instanceof AnchorScreen screen) || !HOME.equals(screen.getMenu().getPos())
+                        || screen.getMenu().containerId != status.menuId() || status.width() != 11
+                        || screen.getMenu().getSize(mc.player) != 11) break;
                 var lower = button(screen, "↓");
                 var raise = button(screen, "↑");
                 if (lower == null || raise == null || lower.active || !raise.active)

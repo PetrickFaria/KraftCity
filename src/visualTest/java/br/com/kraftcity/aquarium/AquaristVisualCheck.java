@@ -91,12 +91,15 @@ public final class AquaristVisualCheck {
             // Use the server fixture's departure point even when a slow client skips its first frame.
             horizontalStart=Vec3.atBottomCenterOf(POST.east(4).above(7)).add(0,.55,0);
             server.execute(()->{
+                // Let a software renderer observe the dive before the worker reaches the bottom.
+                server.tickRateManager().setTickRate(5.0F);
                 worker.setPos(horizontalStart);
                 AquaristWork.state(station).putBoolean("surface",false);
                 AquaristWork.state(station).putInt("phase_elapsed",0);
             });
         } else if (motionStage==3 && swimming && height>2 && height<5) {
             screenshot(client,"visual-aquarist-diving.png");
+            server.execute(() -> server.tickRateManager().setTickRate(20.0F));
         } else if (motionStage==4 && !swimming && !WorkerPose.aquaristFloating(aquarist) && upright && height<1.1) {
             check(horizontalCaptured,"Horizontal movement did not receive an aquatic pose");
             swimmingVerified=true;
@@ -131,7 +134,7 @@ public final class AquaristVisualCheck {
         Screenshot.grab(new File("../build"), name, client.getMainRenderTarget(), 1, message -> {});
     }
 
-    private static boolean setupScheduled;
+    private static volatile boolean setupScheduled;
 
     public static boolean tick(Minecraft client) {
         if (stage>=14) return true;
@@ -146,9 +149,15 @@ public final class AquaristVisualCheck {
                     111, 12, true), "Could not move the client to the aquarium fixture");
             });
         }
-        if (!setupScheduled && client.player.distanceToSqr(nearPost) < 4) {
-            setupScheduled = true;
-            server.execute(() -> setup(server, viewer));
+        if (!setupScheduled && ticks % 4 == 0 && client.player.distanceToSqr(nearPost) < 4
+                && client.levelRenderer.isSectionCompiledAndVisible(POST)) {
+            server.execute(() -> {
+                var level = server.overworld();
+                if (setupScheduled || !level.isPositionEntityTicking(POST)
+                        || !level.isPositionEntityTicking(POST.east(5))) return;
+                setupScheduled = true;
+                setup(server, viewer);
+            });
         }
         // A menu packet may need another server tick even when the client has
         // used the original budget animating and capturing the preceding poses.
