@@ -5147,7 +5147,11 @@ public final class IndustryGameTests {
                 goal.getGoal().getClass().getName()).toList()+" path="+wolf.getNavigation().getPath()))
             .thenExecute(()->{
                 check(cow.getHealth()==health,"wolf hit an unselected passive animal");
-                cow.setPos(wolf.position().add(0,0,5));
+                // Patrol is random. Choose a target on the supported part of the yard,
+                // far enough away to require an approach from either side of the post.
+                var east = Vec3.atBottomCenterOf(f.p.east(5).above());
+                var west = Vec3.atBottomCenterOf(f.p.west(5).above());
+                cow.setPos(wolf.distanceToSqr(east) > wolf.distanceToSqr(west) ? east : west);
                 check(WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:cow")),"cow blacklist");
             }).thenWaitUntil(()->check(wolf.getTarget()==cow&&wolf.distanceToSqr(cow)<=4.41,
                 "wolf did not approach a listed animal to within two blocks"))

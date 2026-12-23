@@ -443,7 +443,7 @@ final class ButcherFence {
         var axis = Vec3.atLowerCornerOf(approach.getUnitVec3i());
         double along = coordinates.dot(axis);
         double side = coordinates.subtract(axis.scale(along)).horizontalDistance();
-        if (along < 0 || along > 2.5 || side < .3 || side > 2.5 || Math.abs(coordinates.y) > .15) return false;
+        if (along < 0 || along > 1.5 || side < .65 || side > 2.5 || Math.abs(coordinates.y) > .15) return false;
         var staging = passageEnd(level, gate.relative(approach, 2), approach);
         if (staging == null || animal.distanceToSqr(Vec3.atBottomCenterOf(staging)) <= .36) return false;
         if (movement != null && movement.crossing() == null && staging.equals(movement.destination())) return true;
@@ -470,6 +470,16 @@ final class ButcherFence {
             var feet=Vec3.atBottomCenterOf(stand);
             if(feet.distanceToSqr(Vec3.atCenterOf(gate))>6.25
                     ||worker.getBoundingBox().move(feet.subtract(worker.position())).intersects(lane))continue;
+            var from = worker.position();
+            double distance = from.distanceTo(feet);
+            if (distance <= 1.25 && Math.abs(from.y - feet.y) < .1
+                    && directLanding(level, worker, from, feet, distance)) {
+                // A completed path can leave the edge of the worker's body in the animal's lane.
+                worker.getNavigation().stop();
+                worker.getMoveControl().setWantedPosition(feet.x, feet.y, feet.z,
+                        IndustrialWork.professionalSpeed(level, worker));
+                return true;
+            }
             if(gateLanding(level,worker,stand)==0)return true;
         }
         return false;
@@ -893,7 +903,7 @@ final class ButcherFence {
         return true;
     }
 
-    private static boolean directLanding(ServerLevel level,Mob worker,Vec3 start,Vec3 end,double distance){
+    static boolean directLanding(ServerLevel level,Mob worker,Vec3 start,Vec3 end,double distance){
         int samples=(int)Math.ceil(distance*5);
         for(int i=1;i<=samples;i++){
             var sample=start.lerp(end,i/(double)samples);

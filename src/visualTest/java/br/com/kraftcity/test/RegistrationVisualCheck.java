@@ -32,17 +32,19 @@ final class RegistrationVisualCheck {
     private static volatile Status status=new Status(false,0);
     private static int phase,click,cancel,ticks;
     private static int shrinkClickTick;
+    private static int requestedHeight = ResidenceData.MIN_HEIGHT;
     private static int lastAdvance;
     private static int progress;
 
     static boolean tick(Minecraft mc){
-        int currentProgress = (phase * TARGETS.length + click) * 4 + cancel;
+        int currentProgress = ((phase * TARGETS.length + click) * 4 + cancel) * 32 + requestedHeight;
         if (progress != currentProgress) {
             progress = currentProgress;
             lastAdvance = ticks;
         } else if (ticks - lastAdvance > 400) {
             throw new IllegalStateException("Registration stalled at phase " + phase + ", click " + click
-                + ", cancellation " + cancel + ", server " + status + ", screen " + mc.screen);
+                + ", cancellation " + cancel + ", requested height " + requestedHeight
+                + ", server " + status + ", screen " + mc.screen);
         }
         if(ticks++%3==0)server(mc,player->{
             var home=ResidenceData.get(player.level()).home(player.level(),HOME);
@@ -118,12 +120,19 @@ final class RegistrationVisualCheck {
                 if (raise.getX() < edge || lower.getX() < raise.getX() + raise.getWidth() || lower.getX() + lower.getWidth() > screen.width)
                     throw new IllegalStateException("Residential height controls overlap");
                 button(screen, "15×15").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
-                for (int step = 3; step < 25; step++) raise.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 phase++;
             }
             case 6 -> {
                 if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=15
-                        || screen.getMenu().getHeight()!=25 || button(screen, "↑").active) break;
+                        || screen.getMenu().getHeight()!=requestedHeight) break;
+                var raise = button(screen, "↑");
+                if (requestedHeight < ResidenceData.MAX_HEIGHT) {
+                    if (raise==null || !raise.active) throw new IllegalStateException("Residential height increment disabled below maximum");
+                    raise.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+                    requestedHeight++;
+                    break;
+                }
+                if (raise==null || raise.active) break;
                 if (!IndustryVisualCheck.captureReady("visual-residential-dimensions-15x15x25.png")) break;
                 button(screen, "11×11").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 phase++;

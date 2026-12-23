@@ -172,6 +172,7 @@ public final class MilitaryGameTests {
             attacker.setPos(attacker.getX(),attacker.getY(),origin.z);
             var initial=new Arrow(f.l,attacker,new ItemStack(Items.ARROW),null);
             initial.setPos(attacker.position());
+            initial.setDeltaMovement(f.v.position().subtract(attacker.position()).normalize());
             check(f.v.hurtServer((net.minecraft.server.level.ServerLevel) f.v.level(), initial.damageSources().arrow(initial,attacker),1),"Opening projectile did not register");
             var sequence=h.startSequence().thenWaitUntil(()->{
                 check(Military.defendingDuringTravel(f.v)&&f.v.getX()<origin.x-.45,"The soldier did not retreat toward the home");
@@ -207,13 +208,13 @@ public final class MilitaryGameTests {
 
     private static void fireSkeletonArrow(F fixture,Skeleton skeleton){
         var arrow=new Arrow(fixture.l,skeleton,new ItemStack(Items.ARROW),null);
-        float speed=2.4F;
-        double flightTicks=arrow.position().distanceTo(fixture.v.position())/speed;
-        var movement=fixture.v.getDeltaMovement().multiply(1,0,1).scale(flightTicks);
-        var hit=fixture.v.position().add(movement).add(0,1.1+.025*flightTicks*flightTicks,0);
-        var aim=hit.subtract(arrow.position());
+        // Reproduce the last segment of the shot so the real projectile tests
+        // the shield while the soldier is still moving and facing the attacker.
+        var direction=fixture.v.position().subtract(skeleton.position()).multiply(1,0,1).normalize();
+        var target=fixture.v.position().add(fixture.v.getDeltaMovement().multiply(1,0,1)).add(0,1.1,0);
+        arrow.setPos(target.subtract(direction.scale(1.75)));
         arrow.setBaseDamage(3);
-        arrow.shoot(aim.x,aim.y,aim.z,speed,0);
+        arrow.shoot(direction.x,0,direction.z,2.4F,0);
         check(fixture.l.addFreshEntity(arrow),"Could not launch the skeleton's arrow");
     }
 
@@ -223,23 +224,33 @@ public final class MilitaryGameTests {
         for(int x=8;x<=48;x+=8)island.include(h.absolutePos(new BlockPos(x,38,8)).offset(island.offset));
         island.whenReady(h,()->{
             var f=fixture(h,38,island.offset);
-            for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-3),f.p.offset(31,0,3)))
-                if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-10,0,-8),f.p.offset(31,0,3)))
+                if(!cell.equals(f.p)&&!cell.equals(f.home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            // Provide a reachable place to take cover on the elevated commute.
+            for(var cell:BlockPos.betweenClosed(f.home.offset(-2,3,-2),f.home.offset(2,3,2)))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             mode(f,Military.Mode.GUARD);
             f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
             f.s.military.putBoolean("guard_order",true);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.east(21).above()));
+            f.v.setOnGround(true);
             f.v.setNoAi(false);
             var attacker=mob(f,net.minecraft.world.entity.EntityType.SKELETON,27);
             attacker.setNoGravity(true);
             attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             attacker.setPos(attacker.position().add(0,9,0));
             var projectile=new Arrow(f.l,attacker,new ItemStack(Items.ARROW),null);
+            // This test applies the damage directly, so give the arrow the same incoming
+            // direction it would have on impact. Vanilla randomizes knockback for a stationary arrow.
+            projectile.setDeltaMovement(f.v.position().subtract(projectile.position()).normalize().scale(2.4));
             var shot=projectile.damageSources().arrow(projectile,attacker);
             check(f.v.hurtServer((net.minecraft.server.level.ServerLevel) f.v.level(), shot,.2F),"The skeleton's hit did not register");
             h.startSequence().thenWaitUntil(()->check(Military.defendingDuringTravel(f.v),"Initial attack was ignored"))
-                .thenExecuteFor(220,()->{if(f.l.getGameTime()%15==0)f.v.hurtServer((net.minecraft.server.level.ServerLevel) f.v.level(), shot,.2F);})
-                .thenWaitUntil(()->check(!Military.defendingDuringTravel(f.v)&&f.v.getX()<f.p.getX()+20,
+                .thenExecuteFor(220,()->{
+                    if(f.l.getGameTime()%15==0&&f.v.hasLineOfSight(attacker)&&f.v.distanceToSqr(attacker)<24*24)
+                        f.v.hurtServer(f.l,shot,.2F);
+                })
+                .thenWaitUntil(()->check(!Military.defendingDuringTravel(f.v)&&f.v.getX()<f.p.getX()+20&&f.v.getY()>=f.p.getY()+1,
                     "The swordsman did not resume the route past the inaccessible attacker: "+f.v.position()))
                 .thenExecute(()->{attacker.discard();f.v.discard();island.release();}).thenSucceed();
         });

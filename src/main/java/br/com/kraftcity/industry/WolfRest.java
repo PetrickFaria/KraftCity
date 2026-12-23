@@ -146,8 +146,11 @@ final class WolfRest extends Goal {
             settle(wolf,!IndustrialWork.day(level));
             return;
         }
-        if (distance < 0.8 && Math.abs(center.y-wolf.getY()) < .15
-                && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
+        // Once the seat is close, use a supported straight approach. This avoids
+        // repeatedly rebuilding a path whose final waypoints the wolf is overshooting.
+        if (wolf.onGround() && distance <= 4 && Math.abs(center.y-wolf.getY()) < .15
+                && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))
+                && ButcherFence.directLanding(level, wolf, wolf.position(), center, Math.sqrt(distance))) {
             wake(wolf);
             wolf.setInSittingPose(false);
             wolf.getNavigation().stop();

@@ -766,7 +766,8 @@ public final class BuilderVisualCheck {
             mc.resizeDisplay();
         }
         if(age==218){
-            if(mc.getWindow().getScreenWidth()!=engineerWindowWidth||mc.getWindow().getScreenHeight()!=engineerWindowHeight
+            var frame = mc.getMainRenderTarget();
+            if(frame.width!=engineerWindowWidth||frame.height!=engineerWindowHeight
                     ||!IndustryVisualCheck.captureReady("visual-builder-capture.png")){
                 age=217;
                 return;

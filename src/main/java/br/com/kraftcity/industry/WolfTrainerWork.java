@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -428,6 +429,19 @@ public final class WolfTrainerWork {
                     if(path!=null&&path.canReach()&&(returning||permits(center,path))
                         &&wolf.getNavigation().moveTo(path,1))return;
                 }
+                // Short supported patrols still work in small pens where the
+                // normal, wider random search can miss the available floor.
+                int firstDirection = wolf.getRandom().nextInt(4);
+                for (int offset = 0; offset < 4; offset++) {
+                    var direction = Direction.from2DDataValue((firstDirection + offset) % 4);
+                    var candidate = wolf.blockPosition().relative(direction, 2);
+                    var feet = Vec3.atBottomCenterOf(candidate);
+                    if ((!returning && !within(center, feet))
+                            || (returning && center.distanceToSqr(feet) >= center.distanceToSqr(wolf.position()))) continue;
+                    var path = wolf.getNavigation().createPath(candidate, 0);
+                    if (path != null && path.canReach() && permitsPath(level, wolf, path)
+                            && wolf.getNavigation().moveTo(path, 1)) return;
+                }
             }
             @Override public void stop(){wolf.getNavigation().stop();}
         });
@@ -457,10 +471,13 @@ public final class WolfTrainerWork {
             if (now < control.nextApproach) return;
             control.nextApproach = now + 10;
             var towardWolf = wolf.position().subtract(target.position()).multiply(1,0,1).normalize();
-            var stop = BlockPos.containing(target.position().add(towardWolf.scale(1.75)));
+            var stop = BlockPos.containing(target.position().add(towardWolf.scale(1.25)));
             var path = wolf.getNavigation().createPath(stop,0);
+            // A wolf can finish a waypoint short of its center. Leave room for
+            // that tolerance so a completed route reaches the actual bark range.
+            double centeredReach = 1.45;
             if(path==null||!path.canReach()||path.getNodeCount()==0
-                    ||path.getEntityPosAtNode(wolf,path.getNodeCount()-1).distanceToSqr(target.position())>INTIMIDATION_DISTANCE_SQ)
+                    ||path.getEntityPosAtNode(wolf,path.getNodeCount()-1).distanceToSqr(target.position())>centeredReach*centeredReach)
                 path=wolf.getNavigation().createPath(target,0);
             if (path != null && path.canReach() && permitsPath(level,wolf,path)) wolf.getNavigation().moveTo(path,1.1);
             return;
@@ -475,8 +492,8 @@ public final class WolfTrainerWork {
             wolf.playAmbientSound();
             control.nextBark = now + 35;
             WolfTerritory.mark(level,target,station);
-            startFlight(target,wolf,station);
         }
+        startFlight(target,wolf,station);
     }
 
     private static void openPatrolGate(ServerLevel level,EmploymentData.Station station,Wolf wolf,Control control){
@@ -575,7 +592,7 @@ public final class WolfTrainerWork {
             int paths=0;
             for(int offset:new int[]{0,35,-35,70,-70,100,-100}){
                 var heading=outward.yRot((float)Math.toRadians(offset));
-                for(int length:new int[]{14,9,5}){
+                for(int length:new int[]{14,9,5,3,2}){
                     var end=target.position().add(heading.scale(length));
                     if(center.distanceToSqr(end)<=distance)continue;
                     for(int height:new int[]{0,1,-1,2,-2}){

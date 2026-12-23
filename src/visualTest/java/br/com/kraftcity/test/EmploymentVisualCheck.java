@@ -30,7 +30,7 @@ public final class EmploymentVisualCheck {
     private static volatile UUID worker;
     private static boolean commercialWasEnabled;
     private static volatile boolean hired,shared,portable,pending,rehired;
-    private static int paymentDelay;
+    private static int syncDelay;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){return ((WorkBlockEntity)level.getBlockEntity(pos)).station();}
     private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.level(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5, java.util.Set.of(),180F,20F, true);WorkBlock.open(player,station(player.level(),pos));}
@@ -121,8 +121,11 @@ public final class EmploymentVisualCheck {
 
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
     public static void tick(Minecraft mc,int ticks){
-        ticks-=paymentDelay;
+        ticks-=syncDelay;
         boolean ready=switch(ticks){
+            case 800,985,1040->mc.screen instanceof WorkScreen
+                &&mc.player.containerMenu instanceof WorkMenu menu&&menu.snapshot!=null
+                &&menu.snapshot.candidates().stream().anyMatch(candidate->candidate.id().equals(worker));
             case 815->PaymentVisualCheck.ready(mc,1);
             case 825->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 850,1060->PaymentVisualCheck.employed(mc);
@@ -137,7 +140,7 @@ public final class EmploymentVisualCheck {
             case 874->PaymentVisualCheck.employed(mc);
             default->true;
         };
-        if(!ready){check(++paymentDelay<240,"Employment payment synchronization timed out at step "+ticks);return;}
+        if(!ready){check(++syncDelay<240,"Employment menu synchronization timed out at step "+ticks);return;}
         var server=mc.getSingleplayerServer();UUID playerId=mc.player.getUUID();
         if(ticks==770)server.execute(()->{
             var level=server.overworld();
@@ -201,7 +204,7 @@ public final class EmploymentVisualCheck {
             System.out.println("EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED");
         });
         if(ticks==869&&!verifyUpgradeChain(mc,server,playerId)){
-            check(++paymentDelay<240,"Level-by-level payments did not complete");
+            check(++syncDelay<240,"Level-by-level payments did not complete");
             return;
         }
         if(ticks==870){check(hired&&mc.player.containerMenu instanceof WorkMenu m&&!m.hiring&&m.inventory.countItem(Items.APPLE)==13,"Professional menu inventory did not sync");checkFarmerHeader(screen(mc),"Steve (Fazendeiro) - Lv. 3",50);
