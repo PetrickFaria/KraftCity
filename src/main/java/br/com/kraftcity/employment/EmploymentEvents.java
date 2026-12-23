@@ -115,6 +115,8 @@ public final class EmploymentEvents {
                         ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
                 boolean working=soldier
                     ?br.com.kraftcity.military.Military.onDuty(level,s)
+                        ||br.com.kraftcity.military.Military.defendingDuringTravel(worker)
+                        ||s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                     :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()
                         ||br.com.kraftcity.industry.FarmerLogistics.ending(worker);
                 ItemStack stowed=worker.isSleeping()||!interrupted&&!working?restingTool(s,worker):ItemStack.EMPTY;

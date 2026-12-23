@@ -172,17 +172,29 @@ final class DiscardBindingVisualCheck {
             }
         }else if(areaStep==1){
             if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
-            check(!menu.snapshot.preview(),"Unexpected initial area preview for "+profession);
+            if (!menu.snapshot.preview() || !areaVisible(menu, width, lumberjack)) return false;
             button(mc,"›").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+        }else if(areaStep==2){
+            if (br.com.kraftcity.employment.client.LimitRenderer.mode(menu.pos)
+                    != br.com.kraftcity.logistics.LimitViews.Mode.DETECTION) return false;
+            PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+        }else if(areaStep==3){
+            if (br.com.kraftcity.employment.client.LimitRenderer.mode(menu.pos) != br.com.kraftcity.logistics.LimitViews.Mode.OFF
+                    || areaVisible(menu, width, lumberjack)) return false;
+            PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }else{
-            if(IndustryVisualCheck.bounds().stream().noneMatch(bound->bound.pos().equals(menu.pos)&&bound.size()==width
-                    &&(lumberjack?bound.lumberjack():bound.butcher())))return false;
+            if(!areaVisible(menu, width, lumberjack))return false;
             System.out.println("PROFESSIONAL_AREA_CLIENT_PASSED "+profession);
             return true;
         }
         areaStep++;
         return false;
+    }
+
+    private static boolean areaVisible(WorkMenu menu, int width, boolean lumberjack) {
+        return IndustryVisualCheck.bounds().stream().anyMatch(bound -> bound.pos().equals(menu.pos)
+                && bound.size() == width && (lumberjack ? bound.lumberjack() : bound.butcher()));
     }
 
     private static boolean verifyDoubleChest(Minecraft mc,int index){

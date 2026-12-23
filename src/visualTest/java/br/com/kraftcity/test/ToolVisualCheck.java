@@ -28,6 +28,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.npc.VillagerModel;
@@ -125,6 +126,8 @@ public final class ToolVisualCheck extends Screen {
         screen.verifyCommercialArms();
         screen.verifyVillagerShoulderTransform();
         screen.verifySleepRenderOrigin();
+        screen.verifyProfessionNameTag();
+        screen.verifyConstructionLabel();
         mc.setScreen(screen);
     }
 
@@ -155,6 +158,76 @@ public final class ToolVisualCheck extends Screen {
         new BuilderArmsLayer(renderer).submit(new PoseStack(), geometry, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
         check(geometry.customTransforms.isEmpty(), "Idle resident retained the extended sleeves");
         System.out.println("VILLAGER_WORK_ARMS_USE_MODEL_ROOT_PASSED");
+    }
+
+    private void verifyProfessionNameTag() {
+        var worker = workers[0];
+        var renderer = renderer(worker);
+        var state = renderState(worker);
+        state.nameTag = Component.literal("Aldeão");
+        state.nameTagAttachment = new Vec3(0, 2.3, 0);
+        var camera = new CameraRenderState();
+        var geometry = new Geometry();
+        WorkerPose.receive(worker.getId(), worker.getUUID(), Profession.FARMER, true, false, ItemStack.EMPTY);
+        renderer.submit(state, new PoseStack(), geometry, camera);
+        check(geometry.nameTags.equals(List.of("Aldeão", "(Fazendeiro)"))
+                && geometry.nameTagRows.equals(List.of(0, 10)), "Missing or displaced resident profession subtitle");
+
+        geometry.nameTags.clear();
+        geometry.nameTagRows.clear();
+        WorkerPose.receive(worker.getId(), worker.getUUID(), Profession.LUMBERJACK, true, false, ItemStack.EMPTY);
+        renderer.submit(state, new PoseStack(), geometry, camera);
+        check(geometry.nameTags.equals(List.of("Aldeão", "(Lenhador)")), "Profession subtitle did not update");
+        geometry.nameTags.clear();
+        WorkerPose.receive(worker.getId(), worker.getUUID(), null, false, false, ItemStack.EMPTY);
+        renderer.submit(state, new PoseStack(), geometry, camera);
+        check(geometry.nameTags.equals(List.of("Aldeão")), "Unemployed villager retained a profession subtitle");
+        System.out.println("RESIDENT_PROFESSION_NAME_TAG_PASSED");
+    }
+
+    private void verifyConstructionLabel() {
+        var mc = Minecraft.getInstance();
+        var scene = new net.minecraft.client.renderer.state.LevelRenderState();
+        var camera = scene.cameraRenderState;
+        camera.pos = mc.player.position();
+        camera.orientation = new org.joml.Quaternionf();
+        var label = new net.minecraft.nbt.CompoundTag();
+        label.putString("name", "Obra de teste");
+        label.putInt("done", 3);
+        label.putInt("total", 8);
+        label.putDouble("labelX", camera.pos.x);
+        label.putDouble("labelY", camera.pos.y + 1);
+        label.putDouble("labelZ", camera.pos.z + 3);
+        var message = new net.minecraft.nbt.CompoundTag();
+        message.putString("type", "works");
+        message.putString("dimension", mc.level.dimension().identifier().toString());
+        var jobs = new net.minecraft.nbt.ListTag();
+        jobs.add(label);
+        message.put("jobs", jobs);
+        var geometry = new Geometry();
+        try {
+            br.com.kraftcity.builder.client.BuilderClient.receive(message);
+            br.com.kraftcity.builder.client.BuilderClient.extract(scene, geometry, null);
+            check(geometry.labels.equals(List.of("Obra de teste", "37%")), "Construction title or progress was not submitted");
+            check(geometry.customTransforms.size() == 1 && geometry.customTransforms.getFirst().m00() > 0,
+                    "Construction label used a mirrored billboard");
+            check(geometry.vertices.size() == 24, "Progress bar contains unexpected geometry");
+            for (int i = 0; i < 24; i += 4) {
+                var a = geometry.vertices.get(i);
+                var b = geometry.vertices.get(i + 2);
+                for (int j = 0; j < i; j += 4) {
+                    var c = geometry.vertices.get(j);
+                    var d = geometry.vertices.get(j + 2);
+                    double width = Math.min(Math.max(a.x,b.x), Math.max(c.x,d.x)) - Math.max(Math.min(a.x,b.x), Math.min(c.x,d.x));
+                    double height = Math.min(Math.max(a.y,b.y), Math.max(c.y,d.y)) - Math.max(Math.min(a.y,b.y), Math.min(c.y,d.y));
+                    check(width < 1e-6 || height < 1e-6, "Progress bar has overlapping coplanar faces");
+                }
+            }
+        } finally {
+            message.put("jobs", new net.minecraft.nbt.ListTag());
+            br.com.kraftcity.builder.client.BuilderClient.receive(message);
+        }
+        System.out.println("BUILDER_WORLD_LABEL_AND_BAR_PASSED");
     }
 
     private void verifySleepRenderOrigin() {
@@ -355,6 +428,24 @@ public final class ToolVisualCheck extends Screen {
 
     private static final class Geometry extends SubmitNodeStorage implements VertexConsumer {
         private final List<Vec3> vertices = new ArrayList<>();
+        private final List<String> nameTags = new ArrayList<>();
+        private final List<Integer> nameTagRows = new ArrayList<>();
+        private final List<String> labels = new ArrayList<>();
+
+        @Override public void submitText(PoseStack poses, float x, float y, net.minecraft.util.FormattedCharSequence text,
+                boolean shadow, Font.DisplayMode mode, int light, int color, int background, int outline) {
+            StringBuilder value = new StringBuilder();
+            text.accept((index, style, codepoint) -> { value.appendCodePoint(codepoint); return true; });
+            labels.add(value.toString());
+        }
+
+
+        @Override public void submitNameTag(PoseStack poses, Vec3 attachment, int row, Component name,
+                boolean throughWalls, int light, double distance, CameraRenderState camera) {
+            nameTags.add(name.getString());
+            nameTagRows.add(row);
+        }
+
         private final List<org.joml.Matrix4f> customTransforms = new ArrayList<>();
 
         @Override public void submitItem(PoseStack poses, ItemDisplayContext display, int light, int overlay, int outline,

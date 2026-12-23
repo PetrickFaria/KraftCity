@@ -63,7 +63,6 @@ public final class AquaristVisualCheck {
         var server = client.getSingleplayerServer();
         var viewer = client.player.getUUID();
         if (motionStage>=3 && !horizontalCaptured && swimming) {
-            if (horizontalStart==null) horizontalStart=aquarist.position();
             Vec3 travel=aquarist.position().subtract(horizontalStart);
             if (travel.horizontalDistanceSqr()>.01) {
                 screenshot(client,"visual-aquarist-horizontal.png");
@@ -89,9 +88,10 @@ public final class AquaristVisualCheck {
             if(Math.abs(aquarist.getY()-floatingFirstY)<.045)return;
             screenshot(client,"visual-aquarist-floating-stroke.png");
             System.out.println("AQUARIST_REAL_CLIENT_FLOATING_STROKE_PASSED");
+            // Use the server fixture's departure point even when a slow client skips its first frame.
+            horizontalStart=Vec3.atBottomCenterOf(POST.east(4).above(7)).add(0,.55,0);
             server.execute(()->{
-                // Start the descent from the outer surface to exercise a sustained horizontal segment first.
-                worker.setPos(Vec3.atBottomCenterOf(POST.east(4).above(7)).add(0,.55,0));
+                worker.setPos(horizontalStart);
                 AquaristWork.state(station).putBoolean("surface",false);
                 AquaristWork.state(station).putInt("phase_elapsed",0);
             });

@@ -162,6 +162,7 @@ public final class CommerceVisualCheck {
         }
         s.commerce.putLong("visual_source",chestPos.asLong());s.commerce.putInt("visual_stage",i);WorkBlock.open(player,s);
     }
+    private static boolean bakeryLimitsInitiallyVisible;
     private static Button button(WorkScreen screen,String text){return screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().contains(text)).findFirst().orElse(null);}
     private static void click(WorkScreen screen,String text){var b=button(screen,text);check(b!=null&&b.active,"Commercial button missing: "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static void select(Minecraft mc){
@@ -393,8 +394,22 @@ public final class CommerceVisualCheck {
                     capture(mc,"visual-commerce-"+JOBS[i].path+".png");
                     if(i==0)click((WorkScreen)mc.screen,"›");
                 }
+                if(i==0&&readyTicks==16&&!bakeryLimitsInitiallyVisible){
+                    if(!((WorkScreen)mc.screen).getMenu().snapshot.preview()){
+                        check(++setupWait<240,"New bakery did not show its limits");
+                        readyTicks--;
+                        return;
+                    }
+                    bakeryLimitsInitiallyVisible=true;
+                    mc.getSingleplayerServer().execute(()->{
+                        var player=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());
+                        br.com.kraftcity.logistics.LimitViews.set(station(player.level(),0),br.com.kraftcity.logistics.LimitViews.Mode.OFF);
+                        br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(player);
+                    });
+                }
                 if(i==0&&readyTicks==16){
-                    if(!PaletteVisualCheck.captureReady(mc,"commercial-off",0x174C2E)
+                    if(br.com.kraftcity.employment.client.LimitRenderer.mode(post(0)) != br.com.kraftcity.logistics.LimitViews.Mode.OFF
+                            || !PaletteVisualCheck.captureReady(mc,"commercial-off",0x174C2E)
                             ||!IndustryVisualCheck.captureReady("visual-commerce-baker-settings.png")) {
                         readyTicks--;
                         return;

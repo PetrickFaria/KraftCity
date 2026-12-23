@@ -2390,4 +2390,72 @@ public final class MilitaryGameTests {
             }).thenSucceed();
         });
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=480, environment="residenciasaldeoes:batch/parity_workplace_defense")
+    public static void parity_soldier_intercepts_slime_beyond_farm_bounds(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(341248, 0, 196608));
+        var guardPost = h.absolutePos(new BlockPos(8, 38, 8)).offset(area.offset);
+        area.include(guardPost.offset(-8, 0, -7), guardPost.offset(38, 0, 5));
+        area.whenReady(h, () -> {
+            var f = fixture(h, 38, area.offset);
+            for (var pos : BlockPos.betweenClosed(f.p.offset(-8, 0, -7), f.p.offset(38, 0, 5)))
+                if (!pos.equals(f.p) && !pos.equals(f.home)) f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            var farm = f.p.east(18);
+            f.l.setBlockAndUpdate(farm, WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+            var post = ((WorkBlockEntity) f.l.getBlockEntity(farm)).station();
+            var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            villager.setAge(0);
+            villager.setNoAi(true);
+            villager.setPos(Vec3.atBottomCenterOf(farm.west(3).above()));
+            f.l.addFreshEntity(villager);
+            var home = farm.west(5).north(5);
+            f.l.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            check(ResidenceData.get(f.l).link(f.l, home, villager).equals("ok"), "Farmer could not link to the home");
+            post.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, 32));
+            f.player.setPos(Vec3.atBottomCenterOf(farm.above()));
+            check(Employment.hire(f.player, post, villager.getUUID(), Profession.FARMER).equals("ok"), "Farm hire failed");
+            var bounds = br.com.kraftcity.industry.IndustrialWork.area(f.l, post);
+            mode(f, Military.Mode.FREE);
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+            var slime = mob(f, net.minecraft.world.entity.EntityType.SLIME, 29);
+            slime.setSize(4, true);
+            slime.setPos(bounds.maxX + 9.05, f.p.getY() + 1, f.p.getZ() + .5);
+            check(!Military.authorized(f.l, f.s, f.v, slime), "Melee soldier exceeded the work-area protection radius");
+            slime.setPos(bounds.maxX + 8.75, f.p.getY() + 1, f.p.getZ() + .5);
+            check(Military.authorized(f.l, f.s, f.v, slime), "Slime within 9 blocks of the farm bounds was ignored");
+            float initialHealth = slime.getHealth();
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(() -> check(slime.getHealth() < initialHealth
+                    && f.s.equipment.getItem(0).getDamageValue() > 0,
+                    "Soldier did not walk and strike the slime within 9 blocks of the farm bounds"))
+                    .thenExecute(() -> { slime.discard(); villager.discard(); f.v.discard(); area.release(); })
+                    .thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=60, environment="residenciasaldeoes:batch/parity_limit_defaults")
+    public static void parity_colored_limits_are_on_by_default_and_saved_choices_win(GameTestHelper h) {
+        var f = fixture(h);
+        var mode = br.com.kraftcity.logistics.LimitViews.Mode.AREA;
+        var dimension = f.l.dimension().identifier();
+        check(br.com.residenciasaldeoes.network.ModNetwork.previewMode(f.player, dimension, f.home) == mode,
+                "New residence did not show its area");
+        br.com.residenciasaldeoes.network.ModNetwork.setPreviewMode(f.player, dimension, f.home,
+                br.com.kraftcity.logistics.LimitViews.Mode.OFF);
+        check(!br.com.residenciasaldeoes.network.ModNetwork.previewEnabled(f.player, dimension, f.home),
+                "Explicit residential choice was overridden");
+        for (var sector : Profession.Sector.values()) {
+            var post = f.p.south(2 + sector.ordinal());
+            f.l.setBlockAndUpdate(post, WorkModule.generic(sector).defaultBlockState());
+            var station = ((WorkBlockEntity) f.l.getBlockEntity(post)).station();
+            check(br.com.kraftcity.logistics.LimitViews.mode(station) == mode, "New "+sector+" post did not show its area");
+            station.industry.putBoolean("preview", false);
+            check(br.com.kraftcity.logistics.LimitViews.mode(station) == br.com.kraftcity.logistics.LimitViews.Mode.OFF,
+                    "Saved legacy choice was overridden for "+sector);
+            br.com.kraftcity.logistics.LimitViews.set(station, br.com.kraftcity.logistics.LimitViews.Mode.DETECTION);
+            check(br.com.kraftcity.logistics.LimitViews.mode(station) == br.com.kraftcity.logistics.LimitViews.Mode.DETECTION,
+                    "Explicit detection preference was overridden for "+sector);
+        }
+        h.succeed();
+    }
 }

@@ -176,7 +176,7 @@ public final class ModNetwork {
  private static String previewKey(Identifier d,BlockPos p){return "residenciasaldeoes_preview_"+d.toString().replace(':','_')+"_"+p.asLong();}
  public static boolean previewEnabled(ServerPlayer p,Identifier d,BlockPos pos){return previewMode(p,d,pos)==br.com.kraftcity.logistics.LimitViews.Mode.AREA;}
  public static br.com.kraftcity.logistics.LimitViews.Mode previewMode(ServerPlayer p,Identifier d,BlockPos pos){
-  return br.com.kraftcity.logistics.LimitViews.Mode.read(p.getPersistentData().getIntOr(previewKey(d,pos), 0));
+  return br.com.kraftcity.logistics.LimitViews.Mode.read(p.getPersistentData().getIntOr(previewKey(d,pos), br.com.kraftcity.logistics.LimitViews.Mode.AREA.ordinal()));
  }
  public static void setPreviewMode(ServerPlayer p,Identifier d,BlockPos pos,br.com.kraftcity.logistics.LimitViews.Mode mode){
   p.getPersistentData().putInt(previewKey(d,pos),mode.ordinal());

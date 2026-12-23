@@ -2299,4 +2299,40 @@ public final class ResidentialMealGameTests {
                     "the resident retained control of its ladder after reaching the bed");
         }).thenExecute(worker::discard).thenSucceed();
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=520, environment="residenciasaldeoes:batch/parity_meal_resume")
+    public static void parity_displaced_diner_uses_another_seat_and_resumes_collection(GameTestHelper h) {
+        var level = h.getLevel();
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 3500);
+        level.setWeatherParameters(10000, 0, false, false);
+        var anchor = home(h);
+        var worker = resident(h, anchor, 0);
+        var post = anchor.east(8);
+        var station = hireMealWorker(level, worker, post, Profession.COLLECTOR);
+        worker.setPos(Vec3.atBottomCenterOf(post.east().above()));
+        var table = anchor.west(2).above();
+        level.setBlockAndUpdate(table, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level, table, Food.BREAD, 7);
+        var data = ResidenceData.get(level);
+        data.setResidentHunger(worker.getUUID(), 6);
+        var blocked = new BlockPos[1];
+        var drop = new net.minecraft.world.entity.item.ItemEntity(level, post.getX()+1.5, post.getY()+1,
+                post.getZ()+.5, new ItemStack(Items.STICK, 3));
+        h.startSequence().thenWaitUntil(() -> {
+            var ticket = MealReservations.current(level, worker);
+            check(ticket != null && table.equals(ticket.plate) && ticket.position != null, "The diner has not claimed the plate");
+            var seat=ticket.position;
+            check(worker.distanceToSqr(Vec3.atBottomCenterOf(seat)) > 1,
+                    "The diner already occupies the seat before its route is obstructed");
+            blocked[0]=seat;
+        }).thenExecute(() -> level.setBlockAndUpdate(blocked[0], Blocks.STONE.defaultBlockState()))
+                .thenWaitUntil(() -> check(data.residentHunger(worker.getUUID()) == 16
+                        && level.getBlockState(table).getValue(IronPlateBlock.PORTIONS) == 2,
+                        "The diner did not take five portions after the assigned seat was blocked"))
+                .thenExecute(() -> level.addFreshEntity(drop))
+                .thenWaitUntil(() -> check(!ResidentialMeals.eating(worker) && MealReservations.current(level, worker) == null
+                        && !drop.isAlive() && station.countItem(Items.STICK) == 3,
+                        "The resident did not release the meal claim and collect the physical item"))
+                .thenSucceed();
+    }
 }

@@ -11,6 +11,7 @@
     "ItemLayerTransformAccessor",
     "WorldPreviewsMixin",
     "VillagerRendererMixin",
+    "ResidentNameTagMixin",
     "AquaristSwimPoseMixin",
     "AquaristEmfPoseMixin",
     "LivingEntityRendererOpacityMixin",

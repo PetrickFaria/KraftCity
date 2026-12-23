@@ -883,4 +883,42 @@ public final class AquaristGameTests {
             f.worker.setNoAi(true);
         }).thenSucceed();
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=480, environment="residenciasaldeoes:batch/parity_aquarist_dusk")
+    public static void parity_aquarist_climbs_out_of_a_deep_tank_and_sleeps_at_dusk(GameTestHelper h) {
+        var level = h.getLevel();
+        var post = h.absolutePos(new BlockPos(7, 16, 7));
+        var home = post.south(12);
+        for (var cell : BlockPos.betweenClosed(post.offset(-4, 0, -3), home.offset(4, 0, 4)))
+            level.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+        var f = fixture(h, post, home);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
+        tank(f, 6);
+        for (int step = 0; step < 6; step++)
+            level.setBlockAndUpdate(post.south(9 - step).above(step), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(post.south(3).above(6), Blocks.STONE.defaultBlockState());
+        var bed = home.east().above();
+        var red = ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
+                .setValue(BedBlock.FACING, Direction.EAST);
+        level.setBlockAndUpdate(bed.west(), red);
+        level.setBlockAndUpdate(bed, red.setValue(BedBlock.PART, BedPart.HEAD));
+        f.post.setItem(0,new ItemStack(Items.COD_BUCKET));
+        f.post.setItem(1,new ItemStack(Items.COD_BUCKET));
+        f.worker.setPos(Vec3.atBottomCenterOf(home.west(2).above()));
+        f.worker.setNoAi(false);
+        var dry = new boolean[1];
+        var resting = new boolean[1];
+        h.onEachTick(() -> {
+            if (resting[0] && !f.worker.isInWater() && f.worker.getY() >= post.getY() + 6.8) dry[0] = true;
+        });
+        h.startSequence().thenWaitUntil(() -> check(experience(f) > 0 && f.worker.isEyeInFluid(FluidTags.WATER),
+                "Aquarist did not begin underwater work: "+f.worker.position()+" / "+AquaristWork.status(f.post)))
+                .thenExecute(() -> {
+                    resting[0] = true;
+                    ForgeFixtures.setDayTime(level, 13_005);
+                }).thenWaitUntil(() -> check(dry[0] && f.worker.getSleepingPos().filter(bed::equals).isPresent(),
+                        "Aquarist did not climb out of the tank and reach its bed: " + f.worker.position()))
+                .thenExecute(() -> check(f.worker.getHealth() == f.worker.getMaxHealth(), "Aquarist was injured on the route home"))
+                .thenSucceed();
+    }
 }

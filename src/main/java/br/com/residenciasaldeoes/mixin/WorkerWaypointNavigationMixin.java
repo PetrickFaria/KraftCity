@@ -61,6 +61,13 @@ abstract class WorkerWaypointNavigationMixin {
             return false;
         }
         if (!(mob instanceof Villager worker)) return false;
+        if (VillagerResidenceEvents.returningFromWork(worker)) {
+            int y = path.getNode(next).y;
+            if (y != worker.getBlockY() || next + 1 < path.getNodeCount() && path.getNode(next + 1).y != y) {
+                // Keep the takeoff and landing nodes long enough for MoveControl to jump.
+                return true;
+            }
+        }
         // A shortcut between safe nodes can still cut through another animal.
         if (br.com.kraftcity.industry.FarmerLogistics.walkingLivestockRoute(worker, path)) return true;
         if(next==path.getNodeCount()-1){

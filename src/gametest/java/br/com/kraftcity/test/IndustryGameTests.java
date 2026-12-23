@@ -8965,4 +8965,48 @@ public final class IndustryGameTests {
         }
         h.succeed();
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=230, environment="residenciasaldeoes:batch/parity_butcher_gate")
+    public static void parity_two_butcher_cows_cannot_cross_the_workers_open_gate(GameTestHelper h) {
+        var f = fixture(h, Profession.BUTCHER, 32, post -> {});
+        check(IndustrialRules.selectSize(f.l, f.s, 7), "Could not set the pen size");
+        var gate = f.p.south(3).above();
+        for (var floor : BlockPos.betweenClosed(f.p.offset(-4, 0, -4), f.p.offset(4, 0, 6))) {
+            if (!floor.equals(f.p)) f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            int dx = Math.abs(floor.getX()-f.p.getX()), dz = Math.abs(floor.getZ()-f.p.getZ());
+            if (Math.max(dx, dz) == 3 && !floor.above().equals(gate))
+                f.l.setBlockAndUpdate(floor.above(), Blocks.OAK_FENCE.defaultBlockState());
+        }
+        f.l.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH));
+        var first = penAnimal(f, net.minecraft.world.entity.EntityType.COW, gate.north().below());
+        var second = penAnimal(f, net.minecraft.world.entity.EntityType.COW, gate.north(2).below());
+        first.setNoAi(true);
+        second.setNoAi(true);
+        f.v.setPos(Vec3.atBottomCenterOf(gate.south()));
+        f.v.setNoAi(false);
+        var sequence = h.startSequence();
+        for (var cow : List.of(first, second, first)) {
+            sequence.thenExecute(() -> {
+                f.v.setPos(Vec3.atBottomCenterOf(gate.south()));
+                check(WorkerGates.openFenceGate(f.l, f.v, gate), "Worker could not open the crossing");
+                cow.setPos(Vec3.atBottomCenterOf(gate.north()));
+            }).thenExecuteFor(6, () -> {
+                check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN), "Crossing closed before the cow reached it");
+                cow.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, 0, .23));
+                check(cow.getZ() < gate.getZ() + .5, "Cow escaped through the worker's open gate");
+            }).thenExecute(() -> {
+                cow.setPos(Vec3.atBottomCenterOf(gate.north(2)));
+                f.v.setPos(Vec3.atBottomCenterOf(gate.south(2)));
+                f.v.setNoAi(true);
+            }).thenWaitUntil(() -> check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),
+                    "Worker lease did not close the crossing"))
+              .thenExecute(() -> f.v.setNoAi(false));
+        }
+        sequence.thenExecute(() -> {
+            check(first.isAlive() && second.isAlive(), "Crossing displaced or hurt a breeder");
+            first.discard();
+            second.discard();
+            f.v.discard();
+        }).thenSucceed();
+    }
 }

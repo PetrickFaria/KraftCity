@@ -335,11 +335,11 @@ public final class ResidentialLadderRoute {
         if(toGround)return !toHome&&nearHome&&current.getY()>=home.pos.getY()-MAX_SHAFT
                 &&current.getY()<=home.maxCorner().getY()+1;
         if(delivery){
-            if(!onLadder&&Math.abs(destination.getY()-current.getY())<3)return false;
+            if (!onLadder && destination.getY() == current.getY()) return false;
             return toHome||nearHome&&(onLadder||atHomeHeight);
         }
-        if(toHome)return destination.getY()-current.getY()>=3||onLadder;
-        return nearHome&&(onLadder||atHomeHeight&&current.getY()-destination.getY()>=3);
+        if (toHome) return destination.getY() > current.getY() || onLadder;
+        return nearHome && (onLadder || atHomeHeight && current.getY() > destination.getY());
     }
 
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
@@ -370,17 +370,18 @@ public final class ResidentialLadderRoute {
             if(resumed!=null)return resumed;
         }
         var routes=new ArrayList<Access>();
-        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,upperY-home.pos.getY(),-radius),
+        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,upperY-home.pos.getY()-1,-radius),
                 home.pos.offset(radius,upperY-home.pos.getY(),radius))){
             var top=cell.immutable();
             if(!ladder(level,top)||!clear(level,worker,top))continue;
             var bottom=top;
             while(top.getY()-bottom.getY()<MAX_SHAFT&&ladder(level,bottom.below())&&clear(level,worker,bottom.below()))
                 bottom=bottom.below();
-            if(top.getY()-bottom.getY()<3)continue;
             var lowerEnd=toGround?bottom:lowerLanding(level,worker,top,bottom,lowerY,permitted);
-            var upper=landings(level,worker,top);
+            var upper = top.getY() == upperY ? landings(level, worker, top)
+                    : clear(level, worker, top.above()) ? landings(level, worker, top.above()) : new ArrayList<BlockPos>();
             var lower=landings(level,worker,lowerEnd);
+            if (top.equals(lowerEnd) && top.getY() == upperY) continue;
             if(permitted!=null){
                 if(!permitted.test(top)||!permitted.test(lowerEnd))continue;
                 upper.removeIf(permitted.negate());
@@ -531,13 +532,13 @@ public final class ResidentialLadderRoute {
         if(route.workplace){
             var passage=route.stage==Stage.MOUNT?access.entrance:route.stage==Stage.EXIT?access.exit:null;
             if(passage!=null&&!WorkerGates.useRoutePassage(level,worker,passage))return true;
-            if(route.stage==Stage.MOUNT&&access.entrance.getY()>target.getY()){
-                var top=Vec3.atBottomCenterOf(target.atY(access.entrance.getY()));
-                var step=new Vec3(top.x-worker.getX(),0,top.z-worker.getZ());
-                if(step.lengthSqr()>.005){
-                    worker.move(MoverType.SELF,step.scale(Math.min(1,.13/step.length())));
-                    return true;
-                }
+        }
+        if (route.stage == Stage.MOUNT && access.entrance.getY() > target.getY()) {
+            var top=Vec3.atBottomCenterOf(target.atY(access.entrance.getY()));
+            var step=new Vec3(top.x-worker.getX(),0,top.z-worker.getZ());
+            if(step.lengthSqr()>.005){
+                worker.move(MoverType.SELF,step.scale(Math.min(1,.13/step.length())));
+                return true;
             }
         }
         // Clear the ledge before moving sideways from the shaft. Gravity can settle

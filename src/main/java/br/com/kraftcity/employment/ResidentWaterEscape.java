@@ -138,13 +138,14 @@ public final class ResidentWaterEscape {
         var origin = resident.blockPosition();
         var queue = new ArrayDeque<Node>();
         var visited = new HashSet<BlockPos>();
+        var directions = searchDirections(level, resident, origin);
         queue.add(new Node(origin, resident.position(), null));
         visited.add(origin);
         int budget = radius == NORMAL_SEARCH ? 180 : 480;
         while (!queue.isEmpty() && budget-- > 0) {
             var node = queue.remove();
             if (submerged && node.previous != null && clear(level, resident, node.feet.add(0, .75, 0))) return path(node);
-            for (var side : SIDES) {
+            for (var side : directions) {
                 var adjacent = node.cell.relative(side);
                 // Feet near the surface can still round down into the water block.
                 // The adjacent bank may be two cells up but within one physical step.
@@ -170,6 +171,19 @@ public final class ResidentWaterEscape {
             }
         }
         return List.of();
+    }
+
+    private static Direction[] searchDirections(ServerLevel level, Villager resident, BlockPos origin) {
+        var station = EmploymentData.get(level).assigned(resident.getUUID());
+        if (station == null || station.profession != Profession.AQUARIST) return SIDES;
+        var home = ResidenceData.get(level).owner(resident.getUUID());
+        if (home == null || !home.dimension.equals(level.dimension())) return SIDES;
+        int dx = home.pos.getX() - origin.getX();
+        int dz = home.pos.getZ() - origin.getZ();
+        if (dx == 0 && dz == 0) return SIDES;
+        // Prefer the near shore that leads home when there are equally short exits.
+        var direction = Direction.getApproximateNearest(dx, 0, dz);
+        return new Direction[]{direction, direction.getClockWise(), direction.getCounterClockWise(), direction.getOpposite()};
     }
 
     private static List<Vec3> path(Node end) {

@@ -114,8 +114,24 @@ public final class FoundationVisualCheck {
                     Optional.empty(), Optional.empty(), List.of(new ItemStack(Items.EMERALD, 3))));
             open(server.getPlayerList().getPlayer(uuid), FIRST);
         });
-        if (ticks == 605 && !PaletteVisualCheck.captureReady(mc,"residential-off",0x174C2E)) {
-            paletteDelay++;
+        if (ticks == 600) {
+            if (previews().stream().filter(entry -> (entry.pos().equals(FIRST) || entry.pos().equals(SECOND))
+                    && entry.permanent()).count() != 2) {
+                if (++paletteDelay >= 100) throw new IllegalStateException("New homes did not show area limits");
+                return;
+            }
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(uuid);
+                for (var pos : List.of(FIRST, SECOND))
+                    ModNetwork.setPreviewMode(player, player.level().dimension().identifier(), pos,
+                            br.com.kraftcity.logistics.LimitViews.Mode.OFF);
+                VillagerResidenceEvents.syncPreviews(player);
+            });
+        }
+        if (ticks == 605 && (br.com.kraftcity.employment.client.LimitRenderer.mode(FIRST)
+                != br.com.kraftcity.logistics.LimitViews.Mode.OFF
+                || !PaletteVisualCheck.captureReady(mc,"residential-off",0x174C2E))) {
+            if (++paletteDelay >= 100) throw new IllegalStateException("Residential off choice did not synchronize");
             return;
         }
         if (ticks == 610) toggle(mc);

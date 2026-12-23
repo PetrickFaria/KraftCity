@@ -95,6 +95,15 @@ public final class WorkerGates {
 
     private WorkerGates(){}
 
+    public static boolean leased(ServerLevel level, BlockPos pos) {
+        var lease = FenceLeases.get(level).gates.get(pos);
+        if (lease == null) return false;
+        var state = level.getBlockState(pos);
+        return state.getBlock() instanceof FenceGateBlock && state.getValue(FenceGateBlock.OPEN)
+                && lease.block().equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()))
+                && lease.facing() == state.getValue(FenceGateBlock.FACING);
+    }
+
     public static boolean manages(ServerLevel level,Villager villager){
         return Employment.active(villager)||ResidenceData.get(level).owner(villager.getUUID())!=null;
     }

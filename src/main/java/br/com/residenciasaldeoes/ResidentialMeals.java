@@ -681,7 +681,7 @@ public final class ResidentialMeals {
                 job.putLong("feet",feet.asLong());
             }
             // Navigation can finish at the edge of the cell, still out of reach of a raised plate.
-            int centered=holdPosition(level,resident,feet,false);
+            int centered=holdPosition(level,resident,feet);
             if(centered==0||centered<0&&walk(level,resident,feet)==0)return true;
             if(!nearVisible(level,resident,pos)){
                 return redirectDelivery(level,home,resident,job,food,pos,"route unavailable or plate out of reach");
@@ -1168,18 +1168,16 @@ public final class ResidentialMeals {
 
     // -1 requires a path, 0 is centering on arrival, 1 has settled.
     private static int holdPosition(ServerLevel level,Villager resident,BlockPos pos){
-        return holdPosition(level,resident,pos,true);
-    }
-
-    private static int holdPosition(ServerLevel level,Villager resident,BlockPos pos,boolean requireCell){
         if(!eligiblePosition(level,resident,pos))return -1;
         var destination=standingAt(level,pos);
         var delta=destination.subtract(resident.position());
-        if(Math.abs(delta.y)>.13||delta.horizontalDistanceSqr()>.35
-                ||requireCell&&!resident.blockPosition().atY(pos.getY()).equals(pos))return -1;
+        if(Math.abs(delta.y)>.13||delta.horizontalDistanceSqr()>.35)return -1;
         resident.getNavigation().stop();
         if(delta.horizontalDistanceSqr()>.0016){
             var step=delta.multiply(1,0,1);
+            if (!resident.blockPosition().atY(pos.getY()).equals(pos)
+                    && level.getBlockCollisions(resident, resident.getBoundingBox().expandTowards(step)).iterator().hasNext())
+                return -1;
             var before=resident.position();
             resident.move(net.minecraft.world.entity.MoverType.SELF,step.normalize().scale(Math.min(.11,step.length())));
             if(resident.position().distanceToSqr(before)<.0001)return -1;

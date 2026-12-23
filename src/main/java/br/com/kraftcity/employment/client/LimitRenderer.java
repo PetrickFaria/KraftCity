@@ -47,10 +47,22 @@ public final class LimitRenderer {
         var level=Minecraft.getInstance().level;
         if(level==null||!level.dimension().identifier().equals(dimension))return;
         for(var entry:ENTRIES.values()){
-            if(entry.mode()!=Mode.DETECTION)continue;
-            var box=ProfessionalSupply.detectionBounds(entry.pos());
-            if(frustum.isVisible(box)){
-                br.com.kraftcity.client.WorldPreviews.box(box,.93F,.96F,1F,.95F,0F,1F);
+            if (entry.mode() == Mode.DETECTION) {
+                var box = ProfessionalSupply.detectionBounds(entry.pos());
+                if (frustum.isVisible(box)) br.com.kraftcity.client.WorldPreviews.box(box,.93F,.96F,1F,.95F,0F,1F);
+            } else if (entry.mode() == Mode.AREA && (entry.system() == System.BUILDER
+                    || (entry.system() == System.INDUSTRIAL || entry.system() == System.COMMERCIAL)
+                    && level.getBlockState(entry.pos()).getBlock() instanceof br.com.kraftcity.employment.WorkBlock work
+                    && work.profession == null)) {
+                // Posts without a defined work area can still show their own footprint.
+                var box = new net.minecraft.world.phys.AABB(entry.pos()).inflate(.015);
+                if (!frustum.isVisible(box)) continue;
+                switch (entry.system()) {
+                    case BUILDER -> br.com.kraftcity.client.WorldPreviews.box(box,.3F,.65F,1F,.8F,0F,1F);
+                    case INDUSTRIAL -> br.com.kraftcity.client.WorldPreviews.box(box,.12F,.42F,1F,.95F,0F,2F);
+                    case COMMERCIAL -> br.com.kraftcity.client.WorldPreviews.box(box,1F,.84F,.18F,.95F,0F,2F);
+                    default -> { }
+                }
             }
         }
     }

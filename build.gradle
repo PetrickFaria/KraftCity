@@ -35,6 +35,7 @@ neoForge {
             if (providers.gradleProperty('graphics_compatibility').present) gameDirectory = project.file('run-graphics')
             if (providers.gradleProperty('visual_check').present) {
                 systemProperty 'residencias.visualCheck', 'true'
+                systemProperty 'kraftcity.progressHudVisualOnly', providers.gradleProperty('progress_hud_visual_only').present.toString()
                 systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present.toString()
                 systemProperty 'kraftcity.builderVisualOnly', providers.gradleProperty('builder_visual_only').present.toString()
                 systemProperty 'residencias.visualRestore', providers.gradleProperty('visual_restore').present.toString()

@@ -329,8 +329,8 @@ public final class ButcherWork {
             if(inward==null)continue;
             var offset=animal.position().subtract(Vec3.atBottomCenterOf(gate));
             double side=offset.x*inward.getStepX()+offset.z*inward.getStepZ();
-            if(side>=0&&station.profession==Profession.BREEDER
-                    &&br.com.kraftcity.employment.WorkerGates.leasedBy(level,gate,station.worker))return true;
+            if (side >= 0 && (station.profession == Profession.BREEDER || station.profession == Profession.BUTCHER)
+                    && br.com.kraftcity.employment.WorkerGates.leased(level, gate)) return true;
             if(side>0||registered(station,animal))continue;
             var records=station.industry.getListOrEmpty(HERD);
             if(HerdQuotas.applies(station.profession)){

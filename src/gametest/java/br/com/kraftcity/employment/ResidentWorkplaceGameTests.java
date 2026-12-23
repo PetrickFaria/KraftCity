@@ -687,4 +687,88 @@ public final class ResidentWorkplaceGameTests {
             if (isolated != null) isolated.release();
         }).thenSucceed();
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=310, environment="residenciasaldeoes:batch/parity_short_ladder")
+    public static void parity_short_ladder_below_the_landing_is_walkable_both_ways(GameTestHelper h) {
+        var level = h.getLevel();
+        var home = center(h);
+        floor(level, home.offset(-3, -3, -3), home.offset(6, -3, 3));
+        floor(level, home.offset(-3, 0, -3), home.offset(2, 0, 3));
+        var shaft = home.east(3);
+        for (int y = -2; y <= 0; y++) {
+            var rung = shaft.above(y);
+            level.setBlockAndUpdate(rung.east(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung, Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING, Direction.WEST));
+        }
+        var lower = shaft.north().below(2);
+        var upper = home.east().above();
+        var worker = resident(level, lower, home);
+        worker.setNoAi(false);
+        var last = new Vec3[]{worker.position()};
+        var rungs = new int[1];
+        var climbing = new boolean[]{true};
+        h.onEachTick(() -> {
+            check(last[0].distanceToSqr(worker.position()) < 1, "Ladder route skipped physical movement");
+            last[0] = worker.position();
+            if (level.getBlockState(worker.blockPosition()).is(Blocks.LADDER))
+                rungs[0] |= climbing[0] ? 1 : 2;
+            ResidentialLadderRoute.tick(level, worker, 1);
+        });
+        check(ResidentialLadderRoute.startDelivery(level, worker, upper, 1, pos -> true),
+                "The three rungs below the upper landing did not provide a route up");
+        h.startSequence().thenWaitUntil(() -> check(!ResidentialLadderRoute.active(worker)
+                && worker.getY() > home.getY() && rungs[0] == 1, "Resident did not step onto the upper platform: "+worker.position()))
+                .thenExecute(() -> {
+                    climbing[0] = false;
+                    ResidentialLadderRoute.takeOverForDelivery(worker);
+                    check(ResidentialLadderRoute.startDelivery(level, worker, lower, 1, pos -> true),
+                            "No route down the three rungs");
+                }).thenWaitUntil(() -> check(!ResidentialLadderRoute.active(worker) && rungs[0] == 3
+                        && worker.getY() < home.getY() - 1 && worker.getHealth() == worker.getMaxHealth(),
+                        "Resident did not safely step off the lower rung: "+worker.position()))
+                .thenExecute(worker::discard).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=600, environment="residenciasaldeoes:batch/parity_dusk_obstructions")
+    public static void parity_dusk_commute_jumps_and_replans_around_a_new_wall(GameTestHelper h) {
+        var level = h.getLevel();
+        var home = center(h);
+        floor(level, home.offset(-15, 0, -4), home.offset(5, 0, 4));
+        var start = home.west(13).above();
+        var worker = resident(level, start, home);
+        var work = home.west(13).south(2);
+        level.setBlockAndUpdate(work, WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+        hireAt(level, ((WorkBlockEntity) level.getBlockEntity(work)).station(), worker, Profession.FARMER);
+        for (int x = -15; x <= -8; x++) {
+            for (int y = 1; y <= 2; y++) {
+                level.setBlockAndUpdate(home.offset(x, y, -1), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(home.offset(x, y, 1), Blocks.STONE.defaultBlockState());
+            }
+        }
+        var step = home.west(10).above();
+        level.setBlockAndUpdate(step, Blocks.STONE.defaultBlockState());
+        var bed = home.east(2).above();
+        placeBed(level, bed);
+        var previous = new Vec3[]{worker.position()};
+        var jumped = new boolean[1];
+        var detoured = new boolean[1];
+        h.onEachTick(() -> {
+            if (worker.isSleeping()) return;
+            check(previous[0].distanceToSqr(worker.position()) < 1, "The home route skipped physical movement");
+            previous[0] = worker.position();
+            if (worker.getBlockX() == step.getX() && worker.getY() >= step.getY() + .9) jumped[0] = true;
+            if (worker.getBlockX() >= home.getX() - 7 && worker.getBlockZ() == home.getZ() + 2) detoured[0] = true;
+        });
+        ForgeFixtures.setDayTime(level, 12_950);
+        worker.setNoAi(false);
+        h.startSequence().thenWaitUntil(() -> check(jumped[0], "The resident has not jumped over the one-block step"))
+                .thenExecute(() -> {
+                    for (int z = -4; z <= 1; z++)for (int y = 1; y <= 3; y++)
+                        level.setBlockAndUpdate(home.offset(-6, y, z), Blocks.STONE.defaultBlockState());
+                }).thenWaitUntil(() -> check(detoured[0] && worker.isSleeping()
+                        && worker.getSleepingPos().filter(bed::equals).isPresent(),
+                        "The resident did not lose the stale path, detour and reach its bed: "+worker.position()))
+                .thenExecute(worker::discard).thenSucceed();
+    }
 }

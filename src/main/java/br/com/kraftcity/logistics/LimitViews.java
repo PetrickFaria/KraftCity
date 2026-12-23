@@ -63,7 +63,7 @@ public final class LimitViews {
 
     public static Mode mode(EmploymentData.Station station) {
         if (station.industry.contains(WORK_MODE)) return Mode.read(station.industry.getIntOr(WORK_MODE, 0));
-        return station.industry.getBooleanOr("preview", false) ? Mode.AREA : Mode.OFF;
+        return station.industry.getBooleanOr("preview", true) ? Mode.AREA : Mode.OFF;
     }
 
     public static void set(EmploymentData.Station station, Mode mode) {
@@ -81,7 +81,9 @@ public final class LimitViews {
             if (mode != Mode.OFF) entries.add(new Entry(home.pos, System.RESIDENTIAL, mode));
         }
         for (var station : EmploymentData.get(level).stations()) {
-            if (!station.at(level, station.pos) || !level.hasChunkAt(station.pos) || station.profession == null) continue;
+            if (!station.at(level, station.pos) || !level.hasChunkAt(station.pos)
+                    || !(level.getBlockEntity(station.pos) instanceof WorkBlockEntity block)
+                    || !station.id.equals(block.identity())) continue;
             var mode = mode(station);
             if (mode != Mode.OFF) entries.add(new Entry(station.pos, system(station), mode));
         }
@@ -113,7 +115,7 @@ public final class LimitViews {
                         || menu instanceof BuilderMenu builder && pos.equals(builder.pos)) {
                     if (level.getBlockEntity(pos) instanceof WorkBlockEntity block) {
                         var station = EmploymentData.get(level).station(block.identity());
-                        if (station != null && station.at(level, pos) && station.profession != null) {
+                        if (station != null && station.at(level, pos)) {
                             set(station, mode(station).next());
                             IndustryNetwork.sendBounds(player);
                         }

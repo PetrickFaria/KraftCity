@@ -463,7 +463,8 @@ public final class BuilderClient {
             pose.pushPose();
             pose.translate(center.x-camera.pos.x,center.y-camera.pos.y,center.z-camera.pos.z);
             pose.mulPose(camera.orientation);
-            pose.scale(-.025F,-.025F,.025F);
+            // The modern camera orientation already faces labels towards the viewer.
+            pose.scale(.025F, -.025F, .025F);
             var name=Component.literal(j.getStringOr("name","")).getVisualOrderText();
             var progress=Component.literal(percent+"%").getVisualOrderText();
             int progressWidth=mc.font.width(progress);
@@ -473,9 +474,14 @@ public final class BuilderClient {
             collector.submitText(pose,left,0,progress,false,Font.DisplayMode.NORMAL,15728880,0xFFA0EEA0,0x70203040,0);
             float barLeft=left+progressWidth+4;
             collector.submitCustomGeometry(pose,PROGRESS_LAYER,(at,out)->{
-                progressRect(at,out,barLeft,1,barLeft+barWidth,8,0xFF385A40);
-                progressRect(at,out,barLeft+1,2,barLeft+barWidth-1,7,0xFF212820);
-                if(percent>0)progressRect(at,out,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF53DC68);
+                float right = barLeft + barWidth;
+                progressRect(at, out, barLeft, 1, right, 2, 0xFF385A40);
+                progressRect(at, out, barLeft, 7, right, 8, 0xFF385A40);
+                progressRect(at, out, barLeft, 2, barLeft + 1, 7, 0xFF385A40);
+                progressRect(at, out, right - 1, 2, right, 7, 0xFF385A40);
+                float filled = barLeft + 1 + (barWidth - 2) * percent / 100F;
+                if (percent > 0) progressRect(at, out, barLeft + 1, 2, filled, 7, 0xFF53DC68);
+                if (percent < 100) progressRect(at, out, filled, 2, right - 1, 7, 0xFF212820);
             });
             var status=Component.literal(j.getStringOr("status","")).getVisualOrderText();
             if(mc.font.width(status)>0)

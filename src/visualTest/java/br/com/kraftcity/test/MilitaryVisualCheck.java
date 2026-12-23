@@ -49,6 +49,7 @@ public final class MilitaryVisualCheck {
     private static volatile String rangedState="waiting for the first shot";
     private static int rangedClock=-1;
     private static int wonAt=-1,openedAt=-1,trainedAt=-1,paymentDelay;
+    private static boolean militaryLimitsInitiallyVisible;
     private static EmploymentData.Station station(ServerLevel l){return ((WorkBlockEntity)l.getBlockEntity(POST)).station();}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException(m);}
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
@@ -123,8 +124,21 @@ public final class MilitaryVisualCheck {
                 "Soldier dismissal button missing");
             capture(mc,"visual-military-settings.png");
         }
+        if(t==82 && !militaryLimitsInitiallyVisible){
+            if(!br.com.kraftcity.military.client.MilitaryPreview.enabled(POST)){
+                check(++paymentDelay<300,"New military post did not show its limits");
+                return;
+            }
+            militaryLimitsInitiallyVisible=true;
+            mc.getSingleplayerServer().execute(()->{
+                var player=player(mc);
+                br.com.kraftcity.logistics.LimitViews.set(station(player.level()),br.com.kraftcity.logistics.LimitViews.Mode.OFF);
+                br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(player);
+            });
+        }
         if(t==82){
-            if(!PaletteVisualCheck.captureReady(mc,"military-off",0x174C2E)){
+            if(br.com.kraftcity.employment.client.LimitRenderer.mode(POST) != br.com.kraftcity.logistics.LimitViews.Mode.OFF
+                    || !PaletteVisualCheck.captureReady(mc,"military-off",0x174C2E)){
                 paymentDelay++;
                 return;
             }

@@ -69,6 +69,10 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (Boolean.getBoolean("kraftcity.progressHudVisualOnly")) {
+            br.com.kraftcity.test.ProgressHudVisualCheck.tick(mc);
+            return;
+        }
         if(Boolean.getBoolean("kraftcity.aquaristVisualOnly")&&Boolean.getBoolean("residencias.visualRestore")){
             if(br.com.kraftcity.aquarium.AquaristVisualCheck.restored())mc.stop();
             else if(++ticks%20==0){

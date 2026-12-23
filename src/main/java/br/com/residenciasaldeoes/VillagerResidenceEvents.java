@@ -80,6 +80,8 @@ public class VillagerResidenceEvents {
     private static final Map<Villager, FailedReturn> FAILED_HOME_ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Path> HOME_APPROACHES = new WeakHashMap<>();
     private record FailedReturn(BlockPos origin,BlockPos home,int attempts) {}
+    private record HomePathProgress(Path path, int next, Vec3 position, long tick) {}
+    private static final Map<Villager, HomePathProgress> HOME_PROGRESS = new WeakHashMap<>();
     private record BedEntry(BlockPos bed, long deadline, long reachedAt) {}
     private static final Map<Villager, BedEntry> ENTERING_BEDS = new WeakHashMap<>();
     private static final String STORM_RETURN="residenciasaldeoes_storm_return";
@@ -1564,6 +1566,7 @@ public class VillagerResidenceEvents {
             }
             FAILED_HOME_ROUTES.remove(villager);
             HOME_APPROACHES.remove(villager);
+            HOME_PROGRESS.remove(villager);
             if(workerRest&&entityData.getBooleanOr(RETURN_ACTIVE, false)&&(!storm||!hasActiveInternalPath(villager,home))){
                 villager.getNavigation().stop();
                 villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
@@ -1761,6 +1764,20 @@ public class VillagerResidenceEvents {
 
         long last=tag.getLongOr(RETURN_LAST_ATTEMPT, 0L);Path path=villager.getNavigation().getPath();
         BlockPos navTarget=villager.getNavigation().getTargetPos();
+        if (path != null && !path.isDone() && (HOME_APPROACHES.get(villager) == path
+                || navTarget != null && insideResidence(navTarget, home))
+                && stalledHomePath(villager, path, now)) {
+            villager.getNavigation().stop();
+            villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            villager.getBrain().eraseMemory(MemoryModuleType.PATH);
+            tag.remove(RETURN_TARGET);
+            tag.remove(RETURN_LAST_SEARCH);
+            var failed = FAILED_HOME_ROUTES.get(villager);
+            int attempts = failed != null && failed.home.equals(home.pos) ? failed.attempts : 0;
+            FAILED_HOME_ROUTES.put(villager, new FailedReturn(villager.blockPosition(), home.pos, attempts + 1));
+            path = null;
+            target = null;
+        }
         if(path!=null&&!path.isDone()&&HOME_APPROACHES.get(villager)==path)return;
         HOME_APPROACHES.remove(villager);
         if((workerRest||storm)&&villager.getNavigation().isDone()&&startHomeStepDown(level,villager,speed))return;
@@ -1817,6 +1834,19 @@ public class VillagerResidenceEvents {
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));
         }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
+    }
+
+    private static boolean stalledHomePath(Villager resident, Path path, long now) {
+        var progress = HOME_PROGRESS.get(resident);
+        int next = path.getNextNodeIndex();
+        if (progress == null || progress.path() != path || next != progress.next()
+                || resident.position().distanceToSqr(progress.position()) > .0625) {
+            HOME_PROGRESS.put(resident, new HomePathProgress(path, next, resident.position(), now));
+            return false;
+        }
+        if (now - progress.tick() < 45) return false;
+        HOME_PROGRESS.remove(resident);
+        return true;
     }
 
     private static boolean startHomeStepDown(ServerLevel level, Villager worker, double speed) {

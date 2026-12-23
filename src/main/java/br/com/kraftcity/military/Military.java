@@ -191,10 +191,10 @@ public final class Military {
         s.setChanged();
     }
     public static boolean protectedArea(ServerLevel level,LivingEntity target){
-        return protectedArea(level,target,null);
+        return protectedArea(level,target,null,9);
     }
 
-    private static boolean protectedArea(ServerLevel level,LivingEntity target,MilitaryArea area){
+    private static boolean protectedArea(ServerLevel level,LivingEntity target,MilitaryArea area,int workMargin){
         for(var home:ResidenceData.get(level).homes()){
             if(!home.dimension.equals(level.dimension())||level.hasChunkAt(home.pos)
                 &&!(level.getBlockEntity(home.pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity))continue;
@@ -204,13 +204,15 @@ public final class Military {
         for(var post:EmploymentData.get(level).stations()){
             if(!post.active||post.worker==null||post.sector==Profession.Sector.MILITARY||!post.dimension.equals(level.dimension())
                 ||level.hasChunkAt(post.pos)&&(!(level.getBlockEntity(post.pos) instanceof WorkBlockEntity be)||!post.id.equals(be.identity())))continue;
-            var bounds=post.sector==Profession.Sector.INDUSTRIAL
-                ?br.com.kraftcity.industry.IndustrialWork.area(level,post):AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.pos));
-            if((area==null||area.intersects(bounds))&&distanceTo(bounds,target.position())<=25)return true;
+            var bounds = post.sector == Profession.Sector.INDUSTRIAL
+                    || workMargin == 9 && post.sector == Profession.Sector.COMMERCIAL
+                    ? br.com.kraftcity.industry.IndustrialWork.area(level, post)
+                    : AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(post.pos));
+            if (protectsWork(area, bounds, target.position(), workMargin)) return true;
             var work=WorkforceData.get(level).worker(post.worker).flatMap(br.com.kraftcity.workforce.WorkerRecord::area);
             if(work.isPresent()&&work.get().dimension().equals(level.dimension())){
                 var region=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(work.get().min()),net.minecraft.world.phys.Vec3.atLowerCornerOf(work.get().max().offset(1,1,1)));
-                if((area==null||area.intersects(region))&&distanceTo(region,target.position())<=25)return true;
+                if (protectsWork(area, region, target.position(), workMargin)) return true;
             }
         }
         var construction=br.com.kraftcity.builder.BuilderData.get(level);
@@ -220,9 +222,14 @@ public final class Military {
             var blueprint=paper==null?null:construction.library.get(paper.schema);
             if(blueprint==null||job.done.cardinality()>=blueprint.cells.size())continue;
             var bounds=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin),net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin.offset(blueprint.transformedSize(job.rotation))));
-            if((area==null||area.intersects(bounds))&&distanceTo(bounds,target.position())<=25)return true;
+            if (protectsWork(area, bounds, target.position(), workMargin)) return true;
         }
         return false;
+    }
+
+    private static boolean protectsWork(MilitaryArea patrol, AABB workplace, Vec3 target, int margin) {
+        return (patrol == null || patrol.intersects(margin == 9 ? workplace.inflate(margin) : workplace))
+                && distanceTo(workplace, target) <= margin * margin;
     }
 
     private static double distanceTo(AABB box,Vec3 p){
@@ -266,11 +273,12 @@ public final class Military {
         for(var resident:level.getEntitiesOfClass(Villager.class,candidate.getBoundingBox().inflate(10),
             villager->villager!=soldier&&villager.isAlive()&&area.contains(villager.position())&&villager.distanceToSqr(candidate)<=100
                 &&(ResidenceData.get(level).owner(villager.getUUID())!=null||Employment.active(villager)))){
-            if(struck(resident,candidate))return 0;
+            if (struck(resident, candidate)
+                    || !bowGuard(station) && ((Mob) candidate).getTarget() == resident) return 0;
             nearResident=true;
         }
         if(nearResident)return 1;
-        if(protectedArea(level,candidate,area))return 2;
+        if (protectedArea(level, candidate, area, bowGuard(station) ? 5 : 9)) return 2;
         if(struck(soldier,candidate))return 3;
         if(bowGuard(station))return 4;
         int localRange=station.equipment.getItem(0).getItem() instanceof BowItem
@@ -310,8 +318,8 @@ public final class Military {
             if(!visible&&!remembered&&(!territorial||MilitaryPursuit.seenBefore(v,candidate)))continue;
             double nextDistance=v.distanceToSqr(candidate);
             if(ranged&&candidate.getUUID().equals(previous))nextDistance=Math.max(0,nextDistance-2);
-            boolean local=ranged&&nextDistance<=100;
-            boolean previousLocal=ranged&&distance<=100;
+            boolean local=(stationary || mode == Mode.FOLLOW && ranged) && nextDistance<=100;
+            boolean previousLocal=(stationary || mode == Mode.FOLLOW && ranged) && distance<=100;
             boolean better=local||previousLocal
                 ?local&&(!previousLocal||nextDistance<distance)
                 :nextRank<rank||nextRank==rank&&nextDistance<distance;
@@ -769,6 +777,7 @@ public final class Military {
     }
 
     static void combat(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t,MilitaryArea area,boolean travelling){
+        if (travelling && v.getMainHandItem() != s.equipment.getItem(0)) bind(s, v);
         double distance=v.distanceToSqr(t);ItemStack weapon=s.equipment.getItem(0);
         boolean ranged=rangedWeapon(weapon);
         faceThreat(v,t,ranged||distance<=4);

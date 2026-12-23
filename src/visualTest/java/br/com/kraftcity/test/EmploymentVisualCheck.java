@@ -30,6 +30,7 @@ public final class EmploymentVisualCheck {
     private static volatile UUID worker;
     private static boolean commercialWasEnabled;
     private static volatile boolean hired,shared,portable,pending,rehired;
+    private static volatile boolean commercialMenuClosed;
     private static int syncDelay;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){return ((WorkBlockEntity)level.getBlockEntity(pos)).station();}
@@ -126,6 +127,9 @@ public final class EmploymentVisualCheck {
             case 800,985,1040->mc.screen instanceof WorkScreen
                 &&mc.player.containerMenu instanceof WorkMenu menu&&menu.snapshot!=null
                 &&menu.snapshot.candidates().stream().anyMatch(candidate->candidate.id().equals(worker));
+            case 1020->mc.screen instanceof WorkScreen work && work.getMenu().pos.equals(POST)
+                && !work.getMenu().hiring && work.getMenu().snapshot != null && !work.getMenu().snapshot.employed()
+                && button(work,"Contratar") != null;
             case 815->PaymentVisualCheck.ready(mc,1);
             case 825->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 850,1060->PaymentVisualCheck.employed(mc);
@@ -134,6 +138,8 @@ public final class EmploymentVisualCheck {
             case 866->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==2;
             case 870->mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&m.snapshot.level()==3&&m.snapshot.xp()==57;
+            case 914->mc.player.containerMenu instanceof WorkMenu menu && menu.snapshot != null
+                && menu.snapshot.level()==3 && menu.snapshot.xp()==57;
             case 873->mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
                 &&gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                   .anyMatch(widget->widget.getMessage().getString().equals("Completa"));
@@ -326,6 +332,14 @@ public final class EmploymentVisualCheck {
             var menu=(WorkMenu)mc.player.containerMenu;net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()));
         }
         if(ticks==995)mc.player.closeContainer();
+        if(ticks==1000&&!commercialMenuClosed){
+            server.execute(()->{
+                var player=server.getPlayerList().getPlayer(playerId);
+                commercialMenuClosed=player.containerMenu==player.inventoryMenu;
+            });
+            check(++syncDelay<240,"Commercial menu did not close before the rehire scenario");
+            return;
+        }
         if(ticks==1000)server.execute(()->{
             var level=server.overworld();var s=station(level,COMMERCIAL);check(s.worker==null&&s.getItem(31).getCount()==20,"Forged commercial request charged emeralds");
             EmploymentConfig.COMMERCIAL_ENABLED.set(commercialWasEnabled);
