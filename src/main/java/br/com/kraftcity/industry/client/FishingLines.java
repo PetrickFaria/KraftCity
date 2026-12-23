@@ -25,7 +25,7 @@ public final class FishingLines {
     private static final Map<Integer,Vec3> ROD_TIPS=new HashMap<>();
     private static ClientLevel dimension;
     private static boolean capturingRods;
-    private static final Identifier BOBBER = Identifier.withDefaultNamespace("textures/entity/fishing/fishing_hook.png");
+    private static final Identifier BOBBER = Identifier.withDefaultNamespace("textures/entity/fishing_hook.png");
 
     private static void level(ClientLevel current) {
         if(current==dimension)return;

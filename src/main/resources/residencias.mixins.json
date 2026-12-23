@@ -31,6 +31,7 @@
     "PlacementStateAccessor",
     "ArrowBaseDamageAccessor",
     "BlockEntityMetadataMixin",
+    "EntityMetadataMigrationMixin",
     "VillagerTransportMixin",
     "CatSpawnerMixin",
     "ResidentialDoorWeatherMixin",

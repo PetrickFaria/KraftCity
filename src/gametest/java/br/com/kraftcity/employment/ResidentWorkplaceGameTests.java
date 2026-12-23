@@ -467,7 +467,10 @@ public final class ResidentWorkplaceGameTests {
                 walker.setOnGround(true);
                 var original = walker.getNavigation().createPath(forbidden, 0);
                 check(original != null && original.canReach() && walker.getNavigation().moveTo(original, .8),
-                    "Before activation, the path should be accepted");
+                    "Before activation, the path should be accepted: standing=" + walker.position()
+                        + ", target=" + forbidden + ", path=" + original + ", active=" + job.active
+                        + ", exclusions=" + ResidentWorkplaceRoutes.exclusions(level, walker)
+                        + ", targetSupport=" + level.getBlockState(forbidden.below()));
                 walker.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(forbidden,.8F,0));
                 job.active = true;
             }).thenIdle(6).thenExecute(() -> check(walker.getBrain().getMemory(MemoryModuleType.WALK_TARGET)

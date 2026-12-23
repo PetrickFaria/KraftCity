@@ -52,6 +52,33 @@ public final class PortPersistenceGameTests {
         helper.succeed();
     }
 
+    @GameTest(structure = "residenciasaldeoes:empty", maxTicks = 120, environment = "residenciasaldeoes:batch/port-persistence")
+    public static void migratesLegacyEntityMetadata(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var legacy = new CompoundTag();
+        var bond = UUID.randomUUID();
+        legacy.store("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC, bond);
+        legacy.putInt("KCApiaryHiveMinimum", 2400);
+        var current = new CompoundTag();
+        current.putInt("KCApiaryHiveMinimum", 600);
+        var input = new CompoundTag();
+        input.put("ForgeData", legacy);
+        input.put("NeoForgeData", current);
+
+        var bee = net.minecraft.world.entity.EntityType.BEE.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var reporter = net.minecraft.util.ProblemReporter.DISCARDING;
+        bee.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, level.registryAccess(), input));
+        var nativeData = bee.getPersistentData();
+        helper.assertValueEqual(nativeData.read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
+                bond, "Forge bee bond was preserved");
+        helper.assertValueEqual(nativeData.getIntOr("KCApiaryHiveMinimum", 0), 600,
+                "Current NeoForge value takes precedence");
+        var stored = net.minecraft.world.level.block.entity.BeehiveBlockEntity.Occupant.of(bee).entityData().copyTagWithoutId();
+        helper.assertTrue(stored.getCompound("NeoForgeData").orElseThrow().equals(nativeData)
+                && !stored.contains("ForgeData"), "Nesting keeps the migrated bee metadata");
+        helper.succeed();
+    }
+
     private static final class AuditData extends SavedData {
         int amount;
     }

@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes.mixin;
 
+import br.com.kraftcity.persistence.KraftEntityMetadata;
 import br.com.kraftcity.employment.EmploymentConfig;
 import br.com.kraftcity.industry.ApiaryWork;
 import java.util.List;
@@ -26,7 +27,7 @@ public abstract class ApiaryHiveCycleMixin {
     private BeehiveBlockEntity.Occupant kraftcity$shortenNectarVisit(BeehiveBlockEntity.Occupant occupant) {
         var hive = (BeehiveBlockEntity)(Object)this;
         if (!(hive.getLevel() instanceof ServerLevel level)) return occupant;
-        var data = occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+        var data = KraftEntityMetadata.storedData(occupant.entityData().getUnsafe());
         if (!ApiaryWork.reconcileStoredBond(level,data)) return occupant;
         ApiaryWork.recordHive(level,data,hive.getBlockPos());
         int vanilla = occupant.minTicksInHive();
@@ -44,7 +45,7 @@ public abstract class ApiaryHiveCycleMixin {
         for (var occupant : occupants) {
             var access = (ApiaryHiveOccupantAccessor)occupant;
             var saved = access.kraftcity$occupant();
-            var data = saved.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+            var data = KraftEntityMetadata.storedData(saved.entityData().getUnsafe());
             if (ApiaryWork.reconcileStoredBond(level,data)) {
                 ApiaryWork.recordHive(level,data,pos);
                 continue;
@@ -61,7 +62,7 @@ public abstract class ApiaryHiveCycleMixin {
             BeehiveBlockEntity.Occupant occupant,List<?> released,BeehiveBlockEntity.BeeReleaseStatus status,BlockPos flower,
             CallbackInfoReturnable<Boolean> callback) {
         if (!(world instanceof ServerLevel level) || status == BeehiveBlockEntity.BeeReleaseStatus.EMERGENCY) return;
-        var data = occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+        var data = KraftEntityMetadata.storedData(occupant.entityData().getUnsafe());
         if (ApiaryWork.holdHiveOccupant(level,pos,data)) callback.setReturnValue(false);
     }
 

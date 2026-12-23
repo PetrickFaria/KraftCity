@@ -36,6 +36,7 @@ public abstract class MilitaryEquipmentMixin {
         int wear=fixedDamage<0?shield.itemDamage().apply(blockedDamage):fixedDamage;
         if(wear<=0)return;
         stack.hurtAndBreak(wear,user,hand.asEquipmentSlot());
+        if (stack.isEmpty()) user.stopUsingItem();
         if(station!=null)station.setChanged();
     }
     private static boolean wears(ItemStack stack, EquipmentSlot slot, DamageSource source) {

@@ -438,8 +438,9 @@ public final class EmploymentGameTests {
     private static ServerPlayer checkoutPlayer(GameTestHelper helper){
         var level=helper.getLevel();
         var server=level.getServer();
-        var cookie=net.minecraft.server.network.CommonListenerCookie.createInitial(
-                new GameProfile(UUID.randomUUID(),"BuilderCheckout"),false);
+        var type=net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE;
+        var cookie=new net.minecraft.server.network.CommonListenerCookie(
+                new GameProfile(UUID.randomUUID(),"BuilderCheckout"),0,net.minecraft.server.level.ClientInformation.createDefault(),false,type);
         var player=new ServerPlayer(server,level,cookie.gameProfile(),cookie.clientInformation());
         var flow=net.minecraft.network.protocol.PacketFlow.SERVERBOUND;
         var connection=new net.minecraft.network.Connection(flow);
@@ -450,8 +451,9 @@ public final class EmploymentGameTests {
             }
         });
         player.connection=new net.minecraft.server.network.ServerGamePacketListenerImpl(server,connection,player,cookie);
+        net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(connection);
         connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess())));
+                net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess(),type)));
         br.com.kraftcity.test.ForgeFixtures.onCleanup(helper, passed->channel.finishAndReleaseAll());
         return player;
     }

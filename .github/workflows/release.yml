@@ -1,6 +1,6 @@
 name: Publish validated KraftCity (NeoForge 1.21.11)
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       build_run:
         description: Successful NeoForge validation run for the current branch commit

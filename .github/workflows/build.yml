@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [neoforge-1.21.11]
   workflow_dispatch:
+    inputs:
+      publish_run:
+        description: Successful build run to publish for this exact branch commit
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -12,6 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: inputs.publish_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -47,6 +52,7 @@ jobs:
           if-no-files-found: error
 
   gametests:
+    if: inputs.publish_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 80
     strategy:
@@ -87,6 +93,7 @@ jobs:
           path: gametest-summary.json
 
   graphics:
+    if: inputs.publish_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 140
     steps:
@@ -113,3 +120,12 @@ jobs:
             client-console.log
             client-restore-console.log
             run/crash-reports/
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_run != '' && github.ref == 'refs/heads/neoforge-1.21.11'
+    uses: ./.github/workflows/release.yml
+    permissions:
+      actions: read
+      contents: write
+    with:
+      build_run: ${{ inputs.publish_run }}

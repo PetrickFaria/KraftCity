@@ -105,6 +105,7 @@ public final class RemoteLevelPaymentGameTests {
         station.profession=profession;
         station.hireWorker(worker);
         var player = helper.makeMockServerPlayerInLevel();
+        net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(player.connection.getConnection());
         try {
             player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
             var workforce=WorkforceData.get(level);

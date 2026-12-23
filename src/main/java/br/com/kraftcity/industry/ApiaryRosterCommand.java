@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.KraftEntityMetadata;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 import br.com.kraftcity.employment.Profession;
@@ -70,7 +71,7 @@ public final class ApiaryRosterCommand {
                     if(!(blockEntity instanceof BeehiveBlockEntity hive))continue;
                     for(var occupant:ApiaryWork.occupants(hive)){
                         var bee=occupant.entityData().getUnsafe();
-                        if(matches(bee.getCompoundOrEmpty("ForgeData"),station.id,requested)){
+                        if(matches(KraftEntityMetadata.storedData(bee),station.id,requested)){
                             source.sendFailure(Component.literal("Um vínculo informado está numa colmeia em "+hive.getBlockPos().toShortString()+"."));
                             return 0;
                         }

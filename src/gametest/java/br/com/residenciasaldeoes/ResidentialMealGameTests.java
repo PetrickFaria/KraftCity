@@ -843,7 +843,7 @@ public final class ResidentialMealGameTests {
         var saved = net.minecraft.nbt.NbtUtils.writeBlockState(level.getBlockState(pos));
         var drops = Block.getDrops(level.getBlockState(pos), level, pos, null, null, net.minecraft.world.item.ItemStack.EMPTY);
         check(drops.size() == 1 && drops.get(0).get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("roast_credit")
-                .equals(saved.getCompoundOrEmpty("properties").getStringOr("roast_credit", "")), "Breaking the plate discarded its credit");
+                .equals(saved.getCompoundOrEmpty("Properties").getStringOr("roast_credit", "")), "Breaking the plate discarded its credit");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
         level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, saved));
         check(IronPlateBlock.add(level, pos, Food.ROAST, 5) == 4 && drainRoast(h, pos) == 6,
@@ -861,7 +861,7 @@ public final class ResidentialMealGameTests {
         for (int oldMeats : new int[]{6,7}) {
             var legacy = net.minecraft.nbt.NbtUtils.writeBlockState(plate.defaultBlockState()
                     .setValue(IronPlateBlock.FOOD, Food.ROAST).setValue(IronPlateBlock.PORTIONS, oldMeats));
-            legacy.getCompoundOrEmpty("properties").remove("roast_credit");
+            legacy.getCompoundOrEmpty("Properties").remove("roast_credit");
             level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, legacy));
             check(IronPlateBlock.bites(level.getBlockState(pos)) == 7
                     && IronPlateBlock.add(level, pos, Food.ROAST, 1) == 0, "Legacy plate accepted an overfill");
@@ -1637,7 +1637,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->{
             saved.merge(br.com.kraftcity.test.ForgeFixtures.saveEntity(meal.courier));
             // Older saves can contain a trip started long before the route became usable.
-            saved.getCompoundOrEmpty("ForgeData").getCompoundOrEmpty(delivery).putLong("started",level.getGameTime()-2395);
+            saved.getCompoundOrEmpty(br.com.kraftcity.persistence.KraftEntityMetadata.NATIVE_KEY).getCompoundOrEmpty(delivery).putLong("started",level.getGameTime()-2395);
             meal.courier.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13600);
         }).thenIdle(12).thenExecute(()->{

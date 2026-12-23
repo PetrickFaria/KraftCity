@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.KraftEntityMetadata;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 import br.com.kraftcity.employment.Employment;
@@ -329,7 +330,7 @@ public final class ApiaryWork {
 
     private static boolean safeToHarvest(ServerLevel level,EmploymentData.Station station,BeehiveBlockEntity hive){
         for(var occupant:occupants(hive)){
-            var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+            var data=KraftEntityMetadata.storedData(occupant.entityData().getUnsafe());
             if(!owned(data,station))return false;
         }
         var index=ApiaryHiveVisitors.get(level);
@@ -486,7 +487,7 @@ public final class ApiaryWork {
             if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity hive))continue;
             int otherOccupants=0;
             for(var occupant:occupants(hive)){
-                var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+                var data=KraftEntityMetadata.storedData(occupant.entityData().getUnsafe());
                 if(!owned(data,station))otherOccupants++;
             }
             capacity+=Math.max(0,3-otherOccupants);
@@ -521,7 +522,7 @@ public final class ApiaryWork {
     static boolean allHome(ServerLevel level,EmploymentData.Station station,BeehiveBlockEntity hive){
         var present=new java.util.HashSet<String>();
         for(var occupant:occupants(hive)){
-            var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+            var data=KraftEntityMetadata.storedData(occupant.entityData().getUnsafe());
             if(owned(data,station))present.add(data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString());
         }
         var roster=station.industry.getCompoundOrEmpty(BEES);

@@ -204,10 +204,10 @@ public final class BuilderPlanning {
         var states=new ArrayList<BlockState>(palette.size());
         for (var raw : palette) {
             if (!(raw instanceof CompoundTag state)) return Map.of();
-            if (state.contains("Name")) {
+            if (!state.contains("Name") && state.contains("id")) {
                 var current = new CompoundTag();
-                current.putString("id", state.getStringOr("Name", ""));
-                state.getCompound("Properties").ifPresent(properties -> current.put("properties", properties));
+                current.putString("Name", state.getStringOr("id", ""));
+                state.getCompound("properties").ifPresent(properties -> current.put("Properties", properties));
                 state = current;
             }
             states.add(NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, state));

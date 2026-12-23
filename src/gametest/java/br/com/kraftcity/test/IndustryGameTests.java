@@ -1667,7 +1667,8 @@ public final class IndustryGameTests {
                         +" pen="+f.p+" herd="+ButcherWork.recordedAnimalCount(f.s)+" crossing="+pauseAt[0]);
                 check(outsider.isAlive()&&!area.contains(outsider.position())&&sheep.isAlive()&&!area.contains(sheep.position()),
                     "Unselected species were not guided out alive: cow="+outsider.position()+" sheep="+sheep.position()
-                        +" gate="+gate+" worker="+f.v.position());
+                        +" gate="+gate+" / "+f.l.getBlockState(gate)+" worker="+f.v.position()
+                    +" cow target="+outsider.getNavigation().getTargetPos());
                 check(pet.isAlive()&&area.contains(pet.position())&&baby.isAlive()&&area.contains(baby.position()),
                     "Pet or young animal was disturbed");
                 check(ButcherWork.recordedAnimalCount(f.s)==6,"Permanent count changed");
@@ -3908,7 +3909,7 @@ public final class IndustryGameTests {
             check(f.l.getBlockState(outer).is(Blocks.BEE_NEST),"Worker collected outside its current selection");
             var item=f.s.getItem(0);
             var occupant = item.get(net.minecraft.core.component.DataComponents.BEES).bees().getFirst();
-            check(occupant.entityData().copyTagWithoutId().getCompoundOrEmpty("ForgeData").read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(bond)
+            check(occupant.entityData().copyTagWithoutId().getCompoundOrEmpty(br.com.kraftcity.persistence.KraftEntityMetadata.NATIVE_KEY).read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(bond)
                 &&item.get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("honey_level").equals("3"),"Stored identity or honey lost");
         }).thenExecute(()->{
             f.l.setBlock(f.p.south(2).above(),Blocks.OAK_FENCE.defaultBlockState(),3);
@@ -4784,7 +4785,9 @@ public final class IndustryGameTests {
             h.startSequence().thenWaitUntil(()->check(pack.stream().allMatch(Wolf::isInSittingPose)
                     && pack.stream().noneMatch(wolf->((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting())
                     &&pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(blue),
-                    "Orphans did not return and sit awake in daylight: "+pack.stream().map(Wolf::position).toList()))
+                    "Orphans did not return and sit awake in daylight: "+pack.stream()
+                        .map(wolf -> wolf.position()+" / "+wolf.getNavigation().getTargetPos()).toList()
+                        +" gate="+gate+" / "+f.l.getBlockState(gate)+" spots="+blue))
                 .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
                     "The pen gate remained open after the orphans crossed"))
                 .thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13500))

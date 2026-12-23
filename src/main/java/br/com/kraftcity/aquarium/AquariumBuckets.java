@@ -1,5 +1,6 @@
 package br.com.kraftcity.aquarium;
 
+import br.com.kraftcity.persistence.KraftEntityMetadata;
 import br.com.kraftcity.persistence.KraftSavedData;
 
 import br.com.residenciasaldeoes.mixin.MobBucketTypeAccessor;
@@ -198,7 +199,7 @@ public final class AquariumBuckets {
                 animal.saveWithoutId(output);
                 var data = output.buildResult();
                 for (var key : java.util.List.of("Pos", "Motion", "Rotation", "Leash", "Passengers")) data.remove(key);
-                AquariumAnimals.clearTags(data.getCompoundOrEmpty("ForgeData"));
+                AquariumAnimals.clearTags(KraftEntityMetadata.storedData(data));
                 tag.put(CONTENT, data);
             }
         });
