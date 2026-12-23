@@ -349,7 +349,8 @@ jobs:
           [[ -r "$software_driver" ]]
           printf 'VK_DRIVER_FILES=%s\n' "$software_driver" >> "$GITHUB_ENV"
       - name: Launch graphical Forge client and reopen world
-        timeout-minutes: 20
+        # A complete software-rendered run took nearly 23 minutes across both JVMs.
+        timeout-minutes: 25
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           JDK_JAVA_OPTIONS: '-Drenderpearl.vulkan.allowcpudevice=true'
