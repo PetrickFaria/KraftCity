@@ -174,6 +174,9 @@ public final class BuilderGameTests {
             if(!pos.above().equals(post))f.l.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),3);
             f.l.setBlock(pos.above(2),Blocks.AIR.defaultBlockState(),3);
         }
+        // Give the top position a walkable approach outside the lateral formation.
+        f.l.setBlockAndUpdate(post.relative(front),Blocks.OAK_STAIRS.defaultBlockState()
+            .setValue(StairBlock.FACING,front.getOpposite()));
         var crew=new ArrayList<Villager>();
         crew.add(f.v);
         f.v.setNoAi(false);
@@ -206,7 +209,8 @@ public final class BuilderGameTests {
             stage[0]++;
         });
         h.succeedWhen(()->{
-            check(stage[0]==6,"Idle arrangement stalled at "+stage[0]+" "+crew.stream().map(Villager::blockPosition).toList());
+            check(stage[0]==6,"Idle arrangement stalled at "+stage[0]+" "
+                +crew.stream().map(worker->worker.position()+" -> "+worker.getNavigation().getTargetPos()).toList());
             crew.forEach(worker->worker.setNoAi(true));
             System.out.println("BUILDER_IDLE_WALK_ONE_TWO_THREE_FOUR_AND_BACK_TO_THREE_PASSED");
         });

@@ -41,6 +41,8 @@ public final class CommerceGameTests {
     }
     private static F fixture(GameTestHelper h,Profession prof,int elevation,BlockPos offset){
         var l=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.getServer().setWeatherParameters(10000,0,false,false);
+        l.setRainLevel(0F);
+        l.setThunderLevel(0F);
         var home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset);
         var p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
@@ -450,14 +452,20 @@ public final class CommerceGameTests {
         check(count(f,Items.COOKED_BEEF)==1,"double completion");
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce_weather_pause")
     public static void night_thunder_and_missing_material_pause_without_free_elapsed_or_loss(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,400);
-        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13000);work(f,1200);check(f.s.commerce.getIntOr("elapsed", 0)==400&&count(f,Items.WHEAT)==3,"night work");
-        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);f.l.getServer().setWeatherParameters(0,1000,true,false);f.l.setRainLevel(1F);
-        work(f,100);check(f.s.commerce.getIntOr("elapsed", 0)==500,"ordinary rain paused commercial work");
-        f.l.setThunderLevel(1F);work(f,200);check(f.s.commerce.getIntOr("elapsed", 0)==500,"storm work");
-        f.l.getServer().setWeatherParameters(10000,0,false,false);f.l.setRainLevel(0F);f.l.setThunderLevel(0F);
+        try {
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13000);work(f,1200);check(f.s.commerce.getIntOr("elapsed", 0)==400&&count(f,Items.WHEAT)==3,"night work");
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);f.l.getServer().setWeatherParameters(0,1000,true,false);f.l.setRainLevel(1F);
+            work(f,100);check(f.s.commerce.getIntOr("elapsed", 0)==500,"ordinary rain paused commercial work");
+            f.l.setThunderLevel(1F);work(f,200);check(f.s.commerce.getIntOr("elapsed", 0)==500,"storm work");
+        } finally {
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);
+            f.l.getServer().setWeatherParameters(10000,0,false,false);
+            f.l.setRainLevel(0F);
+            f.l.setThunderLevel(0F);
+        }
         f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);work(f,200);check(f.s.commerce.getIntOr("elapsed", 0)==500,"missing input reset progress");f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,700);check(count(f,Items.BREAD)==1,"pause resume output");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")

@@ -124,6 +124,16 @@ final class WolfRest extends Goal {
         }
         var center = Vec3.atBottomCenterOf(target);
         double distance = wolf.distanceToSqr(center);
+        if (wolf.blockPosition().equals(target) && wolf.onGround() && distance > .09 && distance < .8
+                && Math.abs(center.y-wolf.getY()) < .15
+                && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
+            wake(wolf);
+            wolf.getNavigation().stop();
+            var step = new Vec3(center.x-wolf.getX(),0,center.z-wolf.getZ()).normalize().scale(.12);
+            wolf.move(MoverType.SELF,step);
+            wolf.setDeltaMovement(0,wolf.getDeltaMovement().y,0);
+            return;
+        }
         if (distance <= .09 && Math.abs(center.y-wolf.getY()) < .15
                 && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
             wolf.getNavigation().stop();
