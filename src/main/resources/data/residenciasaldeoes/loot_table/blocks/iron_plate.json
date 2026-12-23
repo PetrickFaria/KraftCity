@@ -7,32 +7,36 @@
         {
           "type": "minecraft:item",
           "name": "residenciasaldeoes:iron_plate",
-          "modifier": [
+          "functions": [
             {
-              "type": "minecraft:copy_state",
               "block": "residenciasaldeoes:iron_plate",
               "properties": [
                 "food",
                 "portions",
                 "roast_credit"
               ],
-              "condition": {
-                "term": {
-                  "type": "minecraft:match_block",
-                  "blocks": "residenciasaldeoes:iron_plate",
-                  "state": {
-                    "food": "empty"
+              "conditions": [
+                {
+                  "condition": "minecraft:inverted",
+                  "term": {
+                    "condition": "minecraft:block_state_property",
+                    "block": "residenciasaldeoes:iron_plate",
+                    "properties": {
+                      "food": "empty"
+                    }
                   }
-                },
-                "type": "minecraft:inverted"
-              }
+                }
+              ],
+              "function": "minecraft:copy_state"
             }
           ]
         }
       ],
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      }
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
     }
   ]
 }

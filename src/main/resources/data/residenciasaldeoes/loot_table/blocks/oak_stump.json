@@ -9,9 +9,11 @@
           "name": "residenciasaldeoes:oak_stump"
         }
       ],
-      "condition": {
-        "type": "minecraft:survives_explosion"
-      }
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ]
     },
     {
       "rolls": 1,
@@ -22,90 +24,106 @@
             {
               "type": "minecraft:item",
               "name": "minecraft:spruce_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "spruce"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "spruce"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:birch_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "birch"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "birch"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:jungle_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "jungle"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "jungle"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:acacia_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "acacia"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "acacia"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:dark_oak_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "dark_oak"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "dark_oak"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:mangrove_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "mangrove"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "mangrove"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:crimson_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "crimson"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "crimson"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
               "name": "minecraft:warped_slab",
-              "condition": {
-                "type": "minecraft:match_block",
-                "blocks": "residenciasaldeoes:oak_stump",
-                "state": {
-                  "top": "warped"
+              "conditions": [
+                {
+                  "condition": "minecraft:block_state_property",
+                  "block": "residenciasaldeoes:oak_stump",
+                  "properties": {
+                    "top": "warped"
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "minecraft:item",
@@ -114,21 +132,23 @@
           ]
         }
       ],
-      "condition": {
-        "type": "minecraft:all_of",
-        "terms": [
-          {
-            "type": "minecraft:survives_explosion"
-          },
-          {
-            "type": "minecraft:match_block",
-            "blocks": "residenciasaldeoes:oak_stump",
-            "state": {
-              "table": "true"
+      "conditions": [
+        {
+          "condition": "minecraft:all_of",
+          "terms": [
+            {
+              "condition": "minecraft:survives_explosion"
+            },
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "residenciasaldeoes:oak_stump",
+              "properties": {
+                "table": "true"
+              }
             }
-          }
-        ]
-      }
+          ]
+        }
+      ]
     }
   ]
 }

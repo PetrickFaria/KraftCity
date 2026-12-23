@@ -1,5 +1,7 @@
 # KraftCity — Etapa 06: Construtor cooperativo
 
+[Instalação e compatibilidade de mundos em Minecraft 1.21.11 com NeoForge](docs/NEOFORGE-1.21.11.md).
+
 Construtor residente por 10 esmeraldas, estoque global, captura/importação de schematics,
 impressão com tinta, holograma transformável e obras com até quatro trabalhadores.
 [Uso, decisões, persistência e continuidade da Etapa 06](docs/KRAFTCITY-ETAPA-06.md).

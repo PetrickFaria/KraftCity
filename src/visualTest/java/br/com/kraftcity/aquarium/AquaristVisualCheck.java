@@ -115,6 +115,18 @@ public final class AquaristVisualCheck {
         readyFrames=0;
     }
 
+    private static String poseDiagnostic(Minecraft client) {
+        if (client.level == null) return "client world unavailable";
+        var entity = client.level.getEntity(workerEntityId);
+        if (!(entity instanceof Villager aquarist)) {
+            return "resident " + workerEntityId + " was not tracked, player=" + client.player.position();
+        }
+        return "position=" + aquarist.position() + ", pose=" + WorkerPose.profession(aquarist)
+            + ", swimming=" + WorkerPose.aquaristSwimming(aquarist) + ", floating=" + WorkerPose.aquaristFloating(aquarist)
+            + ", tilt=" + WorkerPose.aquaristTilt(aquarist, 1)
+            + ", sectionReady=" + client.levelRenderer.isSectionCompiledAndVisible(POST);
+    }
+
     private static void screenshot(Minecraft client,String name) {
         Screenshot.grab(new File("../build"), name, client.getMainRenderTarget(), 1, message -> {});
     }
@@ -150,7 +162,8 @@ public final class AquaristVisualCheck {
                 ? screen.getMenu().aquaristQueue(AquaticSpecies.AXOLOTL) : -1;
             throw new IllegalStateException(swimmingVerified ? "Aquarist menu timed out at step " + stage + ", queue=" + queue
                 + ", screen=" + client.screen
-                : "Aquarist did not render the required swimming pose at step " + motionStage);
+                : "Aquarist did not render the required swimming pose at step " + motionStage + ": "
+                    + poseDiagnostic(client));
         }
         if (!swimmingVerified) return false;
         if (stage>=9&&stage<=12) {

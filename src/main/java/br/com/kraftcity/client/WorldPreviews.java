@@ -15,7 +15,7 @@ public final class WorldPreviews {
     private WorldPreviews() {}
 
     public static void extract(CameraRenderState camera, net.minecraft.client.renderer.culling.Frustum frustum) {
-        if(WorkPreview.isOculusShadowPass())return;
+        if(ShaderPasses.isShadowPass())return;
         LimitRenderer.extract(frustum);
         WorkPreview.extract(camera.pos);
         MilitaryPreview.extract(camera.pos);

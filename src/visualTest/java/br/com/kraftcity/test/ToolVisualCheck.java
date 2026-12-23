@@ -306,6 +306,12 @@ public final class ToolVisualCheck extends Screen {
             model.renderToBuffer(poses, this, light, overlay, tint);
         }
 
+        @Override public void submitModelPart(ModelPart part, PoseStack poses, RenderType type, int light, int overlay,
+                TextureAtlasSprite sprite, boolean sheeted, boolean foil, int tint,
+                net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumbling, int outline) {
+            part.render(poses, this, light, overlay, tint);
+        }
+
         @Override public void submitCustomGeometry(PoseStack poses, RenderType type, SubmitNodeCollector.CustomGeometryRenderer geometry) {
             geometry.render(poses.last(), this);
         }

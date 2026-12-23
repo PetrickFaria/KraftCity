@@ -9,21 +9,23 @@
           "name": "residenciasaldeoes:roast_plate"
         }
       ],
-      "condition": {
-        "type": "minecraft:all_of",
-        "terms": [
-          {
-            "type": "minecraft:match_block",
-            "blocks": "residenciasaldeoes:roast_plate",
-            "state": {
-              "bites": "0"
+      "conditions": [
+        {
+          "condition": "minecraft:all_of",
+          "terms": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "residenciasaldeoes:roast_plate",
+              "properties": {
+                "bites": "0"
+              }
+            },
+            {
+              "condition": "minecraft:survives_explosion"
             }
-          },
-          {
-            "type": "minecraft:survives_explosion"
-          }
-        ]
-      }
+          ]
+        }
+      ]
     }
   ]
 }

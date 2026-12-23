@@ -54,7 +54,7 @@ public final class FishingLines {
     public static void beginWorldFrame() {
         level(Minecraft.getInstance().level);
         ROD_TIPS.clear();
-        capturingRods = dimension != null && !LINES.isEmpty() && !WorkPreview.isOculusShadowPass();
+        capturingRods = dimension != null && !LINES.isEmpty() && !br.com.kraftcity.client.ShaderPasses.isShadowPass();
     }
 
     public static void recordRodTip(PoseStack pose, Villager worker, ItemTransform transform) {

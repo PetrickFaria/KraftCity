@@ -414,31 +414,8 @@ public final class BuilderClient {
 
     private static AABB unit(BlockPos pos){return AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(pos));}
 
-    private static final class OculusShadows {
-        private static final boolean INSTALLED=net.neoforged.fml.ModList.get().isLoaded("oculus");
-        private static final java.lang.reflect.Method ACTIVE=find();
-
-        private static java.lang.reflect.Method find(){
-            if(!INSTALLED)return null;
-            try {
-                return Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered");
-            } catch (ReflectiveOperationException | LinkageError unavailable) {
-                return null;
-            }
-        }
-    }
-
-    private static boolean shadows(){
-        if(!OculusShadows.INSTALLED)return false;
-        if(OculusShadows.ACTIVE==null)return true;
-        try {
-            return (Boolean)OculusShadows.ACTIVE.invoke(null);
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return true;
-        }
-    }
     public static void extract(LevelRenderState level,SubmitNodeCollector collector, Frustum frustum){
-        if(shadows())return;
+        if(br.com.kraftcity.client.ShaderPasses.isShadowPass())return;
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null)return;
         var camera=level.cameraRenderState;

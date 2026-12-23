@@ -9,21 +9,23 @@
           "name": "residenciasaldeoes:reinforced_door"
         }
       ],
-      "condition": {
-        "type": "minecraft:all_of",
-        "terms": [
-          {
-            "type": "minecraft:match_block",
-            "blocks": "residenciasaldeoes:reinforced_door",
-            "state": {
-              "half": "lower"
+      "conditions": [
+        {
+          "condition": "minecraft:all_of",
+          "terms": [
+            {
+              "condition": "minecraft:block_state_property",
+              "block": "residenciasaldeoes:reinforced_door",
+              "properties": {
+                "half": "lower"
+              }
+            },
+            {
+              "condition": "minecraft:survives_explosion"
             }
-          },
-          {
-            "type": "minecraft:survives_explosion"
-          }
-        ]
-      }
+          ]
+        }
+      ]
     }
   ]
 }

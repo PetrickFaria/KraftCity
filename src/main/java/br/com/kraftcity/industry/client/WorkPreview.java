@@ -3,7 +3,6 @@ package br.com.kraftcity.industry.client;
 import br.com.kraftcity.industry.IndustryNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.neoforged.fml.ModList;
 import net.minecraft.world.phys.AABB;
 import java.util.List;
 
@@ -29,17 +28,6 @@ public final class WorkPreview {
             br.com.kraftcity.client.WorldPreviews.box(box.move(pos),red,green,blue,.95F,.035F,3F);
             if(e.aquarist())br.com.kraftcity.client.WorldPreviews.box(
                     br.com.kraftcity.aquarium.AquariumAnimals.territory(pos),.27F,.79F,.76F,.65F,0F,3F);
-        }
-    }
-    public static boolean isOculusShadowPass(){
-        if(!ModList.get().isLoaded("oculus"))return false;
-        try{
-            Class<?> state=Class.forName("net.coderbot.iris.shadows.ShadowRenderingState",false,WorkPreview.class.getClassLoader());
-            return (Boolean)state.getMethod("areShadowsCurrentlyBeingRendered").invoke(null);
-        }catch(ReflectiveOperationException|LinkageError unavailable){
-            // If Oculus is present but its shadow state cannot be queried, fail closed:
-            // do not submit preview vertices into an unknown shader vertex format.
-            return true;
         }
     }
 }
