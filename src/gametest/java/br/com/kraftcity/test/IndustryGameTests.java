@@ -76,6 +76,79 @@ public final class IndustryGameTests {
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().store("KCIndustryStation",net.minecraft.core.UUIDUtil.CODEC, f.s.id);f.l.addFreshEntity(a);return a;}
 
+    private static F resourcePen(GameTestHelper h, Profession role) {
+        var f = fixture(h, role, 5, post -> {});
+        for (var p : BlockPos.betweenClosed(f.p.offset(-4,0,-4), f.p.offset(4,0,4))) {
+            if (!p.equals(f.p)) f.l.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        }
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        return f;
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/audit_armadillo")
+    public static void audit_breeder_collects_one_native_armadillo_scute(GameTestHelper h) {
+        var f=resourcePen(h,Profession.BREEDER);
+        configure(f,HerdQuotas.Species.ARMADILLO,1);
+        var animal=penAnimal(f,EntityType.ARMADILLO,f.p.east());
+        animal.setNoAi(true);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==1,"Armadillo admission"))
+            .thenExecute(()->{
+                check(animal.brushOffScute(f.v,new ItemStack(Items.BRUSH)),"Native armadillo brush action");
+                var drops=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,animal.getBoundingBox().inflate(3),
+                        entity->entity.getItem().is(Items.ARMADILLO_SCUTE));
+                check(drops.size()==1&&drops.getFirst().getItem().getCount()==1,"Armadillo did not drop exactly one scute");
+                drops.getFirst().setDeltaMovement(Vec3.ZERO);
+                animal.setPos(Vec3.atBottomCenterOf(f.p.north(2).above()));
+            }).thenWaitUntil(()->check(animal.isAlive()&&count(f,Items.ARMADILLO_SCUTE)==1,"Armadillo scute pickup"))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/audit_mooshroom")
+    public static void audit_breeder_fills_a_real_bowl_from_a_mooshroom(GameTestHelper h) {
+        var f=resourcePen(h,Profession.BREEDER);
+        configure(f,HerdQuotas.Species.MOOSHROOM,1);
+        var animal=penAnimal(f,EntityType.MOOSHROOM,f.p.east());
+        animal.setNoAi(true);
+        f.s.setItem(0,new ItemStack(Items.BOWL));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(animal.isAlive()&&count(f,Items.MUSHROOM_STEW)==1&&count(f,Items.BOWL)==0,
+                "Stew collection failed or did not consume a bowl")).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/audit_sheep")
+    public static void audit_breeder_shears_a_living_sheep(GameTestHelper h) {
+        var f=resourcePen(h,Profession.BREEDER);
+        configure(f,HerdQuotas.Species.SHEEP,1);
+        var animal=penAnimal(f,EntityType.SHEEP,f.p.east());
+        animal.setColor(net.minecraft.world.item.DyeColor.LIGHT_BLUE);
+        animal.setNoAi(true);
+        f.s.setItem(0,new ItemStack(Items.SHEARS));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(animal.isAlive()&&animal.isSheared()&&count(f,Items.LIGHT_BLUE_WOOL)>0
+                &&java.util.stream.IntStream.range(0,27).mapToObj(f.s::getItem).anyMatch(tool->tool.is(Items.SHEARS)&&tool.getDamageValue()>0),
+                "Breeder sheared="+animal.isSheared()+" wool="+count(f,Items.LIGHT_BLUE_WOOL)+" data="+f.s.industry
+                +" stock="+java.util.stream.IntStream.range(0,27).mapToObj(f.s::getItem).filter(stack->!stack.isEmpty()).toList()))
+                .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1250,environment="residenciasaldeoes:batch/audit_panda")
+    public static void audit_butcher_keeps_panda_quota_and_collects_native_bamboo(GameTestHelper h) {
+        var f=resourcePen(h,Profession.BUTCHER);
+        configure(f,HerdQuotas.Species.PANDA,1);
+        var parent=penAnimal(f,EntityType.PANDA,f.p.west(2));
+        parent.setNoAi(true);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==1,"Panda quota not established"))
+                .thenExecute(()->{
+                    var surplus=penAnimal(f,EntityType.PANDA,f.p.east(2));
+                    surplus.setNoAi(true);
+                }).thenWaitUntil(()->check(parent.isAlive()&&count(f,Items.BAMBOO)>0&&ButcherWork.recordedAnimalCount(f.s)==1,
+                        "Native bamboo not obtained from surplus, or permanent panda lost"))
+                .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static void configure(F f,HerdQuotas.Species species,int units){
         for(int i=0;i<units;i++)check(HerdQuotas.adjust(f.l,f.s,species,1),"Herd configuration rejected: "+species);
     }
@@ -1283,16 +1356,16 @@ public final class IndustryGameTests {
         first.setNoAi(true);second.setNoAi(true);
         var outside=penAnimal(f,net.minecraft.world.entity.EntityType.CHICKEN,f.p.north(5));
         outside.setNoAi(true);
-        h.runAfterDelay(180,()->{
-            check(f.s.industry.getListOrEmpty("butcher_herd").size()==2,"test pen not full");
-            var outsider=net.minecraft.world.phys.shapes.CollisionContext.of(outside);
-            var resident=net.minecraft.world.phys.shapes.CollisionContext.of(first);
-            var worker=net.minecraft.world.phys.shapes.CollisionContext.of(f.v);
-            check(!open.getCollisionShape(f.l,gate,outsider).isEmpty(),"extra animal could enter an occupied pen");
-            check(open.getCollisionShape(f.l,gate,resident).isEmpty()&&open.getCollisionShape(f.l,gate,worker).isEmpty(),
-                    "gate blocked an admitted animal or the worker");
-            h.succeed();
-        });
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+        h.startSequence().thenWaitUntil(() -> check(ButcherWork.recordedAnimalCount(f.s) == 2, "test pen not full"))
+            .thenExecute(() -> {
+                var outsider=net.minecraft.world.phys.shapes.CollisionContext.of(outside);
+                var resident=net.minecraft.world.phys.shapes.CollisionContext.of(first);
+                var worker=net.minecraft.world.phys.shapes.CollisionContext.of(f.v);
+                check(!open.getCollisionShape(f.l,gate,outsider).isEmpty(),"extra animal could enter an occupied pen");
+                check(open.getCollisionShape(f.l,gate,resident).isEmpty()&&open.getCollisionShape(f.l,gate,worker).isEmpty(),
+                        "gate blocked an admitted animal or the worker");
+            }).thenSucceed();
     }
 
     // Preparing and placing forty pieces alone needs 1,600 ticks. This

@@ -535,7 +535,7 @@ public final class IndustrialWork {
             sheep.setSheared(true);
             result.setCount(result.getCount() * ProfessionalToolOutput.goldMultiplier(tool, level.getRandom()));
             insert(station, result, true);
-            IndustrialRules.wear(level, station, tool);
+            IndustrialRules.wear(level, station, station.getItem(slot));
             IndustrialRules.progress(level, station);
             return true;
         }
