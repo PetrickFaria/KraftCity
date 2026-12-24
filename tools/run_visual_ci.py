@@ -290,6 +290,14 @@ if 'INDUSTRY_SIX_JOBS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Six industrial jobs did not survive process restart.')
 if 'APIARY_STORED_WILD_HARVEST_BLOCKED' not in text or 'APIARY_STORED_WILD_RESTART_PASSED' not in restored_text:
     fail('Apiary did not preserve the wild occupant and unharvested honey.')
+for profession in ('butcher', 'breeder'):
+    if f'HERD_{profession.upper()}_PAGES_PASSED' not in text:
+        fail(f'{profession} animal administration pages were not exercised.')
+    if f'HERD_{profession.upper()}_PAGES_WORLD_RESTART_PASSED' not in restored_text:
+        fail(f'{profession} animal administration settings were not restored.')
+    for page in ('workplace', 'animals', 'worker'):
+        if not (Path('build/screenshots')/f'visual-herd-{profession}-{page}.png').is_file():
+            fail(f'Missing {profession} {page} screenshot.')
 if 'BUTCHER_HERD_WORLD_RESTART_PASSED' not in restored_text:fail('Butcher herd did not survive JVM restart.')
 if 'APIARY_WORLD_RESTART_PASSED' not in restored_text:fail('Apiary bonds did not survive JVM restart.')
 if 'MILITARY_WORLD_RESTART_PASSED' not in restored_text:fail('Military did not survive JVM restart.')

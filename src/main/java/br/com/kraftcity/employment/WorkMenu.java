@@ -37,7 +37,10 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(profession==Profession.SHEPHERD||profession==Profession.BREEDER)return 100+slot*90;
         return profession==Profession.BUTCHER?35+slot*73:farmAuxX(slot);
     }
-    public final boolean farmer, fieldLayout, bakerLayout, aquaristLayout;
+    public final boolean farmer, fieldLayout, bakerLayout, aquaristLayout, herdLayout;
+    public static final int HERD_PAGE_BUTTON = 43;
+    public enum HerdPage { WORKPLACE, ANIMALS, WORKER }
+    private HerdPage herdPage = HerdPage.WORKPLACE;
     public boolean settingsPage, recoveryPage;
     private final int ownSlots;
     public final BlockPos pos;
@@ -81,6 +84,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 if(getItem(slot).getCount()!=count)getItem(slot).setCount(count);
             }
         }:container;
+        herdLayout = !hiring && br.com.kraftcity.industry.HerdQuotas.applies(this.profession);
         farmer=!hiring&&this.profession==Profession.FARMER;
         aquaristLayout=!hiring&&this.profession==Profession.AQUARIST;
         bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
@@ -115,8 +119,10 @@ public final class WorkMenu extends AbstractContainerMenu {
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:(this.profession==Profession.LUMBERJACK||this.profession==Profession.SHEPHERD)?2:inputs.length);i++){
                     int inputIndex=i;
                     addSlot(new Slot(inventory,inputs[i],auxX(i),FARM_AUX_Y){
-                        @Override public boolean isActive(){return !settingsPage;}
+                        @Override public boolean isActive(){return herdLayout ? herdPage == HerdPage.WORKER : !settingsPage;}
+                        @Override public boolean mayPickup(Player player) { return !herdLayout || isActive(); }
                         @Override public boolean mayPlace(ItemStack stack){
+                            if (herdLayout && !isActive()) return false;
                             if(WorkMenu.this.profession==Profession.LUMBERJACK)return inputIndex==0?br.com.kraftcity.industry.LumberjackWork.cutTicks(stack)>0:br.com.kraftcity.industry.LumberjackWork.sapling(stack);
                             if(husbandry)return br.com.kraftcity.industry.IndustrialWork.husbandryInput(WorkMenu.this.profession,inputs[inputIndex],stack);
                             if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(inputIndex,stack);
@@ -253,7 +259,20 @@ public final class WorkMenu extends AbstractContainerMenu {
         recoveryPage = page == 2;
     }
 
+    public HerdPage herdPage() { return herdPage; }
+
+    public boolean setHerdPage(HerdPage page) {
+        if (!herdLayout || !getCarried().isEmpty()) return false;
+        herdPage = page;
+        return true;
+    }
+
     @Override public boolean clickMenuButton(Player player, int id) {
+        if (herdLayout) {
+            int page = id - HERD_PAGE_BUTTON;
+            var pages = HerdPage.values();
+            return page >= 0 && page < pages.length && stillValid(player) && setHerdPage(pages[page]);
+        }
         if (!bakerLayout || id < 40 || id > 42 || !stillValid(player) || !getCarried().isEmpty()) return false;
         setBakerPage(id-40);
         return true;
@@ -261,9 +280,13 @@ public final class WorkMenu extends AbstractContainerMenu {
 
     private Slot pageSlot(Container container,int index,int x,int y){
         return new Slot(container,index,x,y){
-            @Override public boolean isActive(){return !settingsPage&&(!bakerLayout||!recoveryPage||container!=inventory);}
-            @Override public boolean mayPlace(ItemStack stack){return !bakerLayout||isActive();}
-            @Override public boolean mayPickup(Player player){return !bakerLayout||isActive();}
+            @Override public boolean isActive(){
+                if (herdLayout) return herdPage != HerdPage.ANIMALS
+                        && (container != inventory || herdPage == HerdPage.WORKPLACE);
+                return !settingsPage&&(!bakerLayout||!recoveryPage||container!=inventory);
+            }
+            @Override public boolean mayPlace(ItemStack stack){return !(bakerLayout||herdLayout)||isActive();}
+            @Override public boolean mayPickup(Player player){return !(bakerLayout||herdLayout)||isActive();}
         };
     }
     public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
@@ -375,7 +398,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
-        if((bakerLayout||aquaristLayout) && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
+        if((bakerLayout||aquaristLayout||herdLayout) && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
         if (aquaristLayout && !settingsPage && p instanceof ServerPlayer server) {
             if (slot >= 0 && slot < AquaristWork.MAX_ANIMALS && aquariumLinked(slot)) {
                 if (type == ClickType.QUICK_MOVE) quickMoveStack(p, slot);
@@ -440,7 +463,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 return true;
             }) ? before : ItemStack.EMPTY;
         }
-        Slot slot=slots.get(index);if(!slot.hasItem()||(bakerLayout||aquaristLayout)&&(!slot.isActive()||!slot.mayPickup(p)))return ItemStack.EMPTY;
+        Slot slot=slots.get(index);if(!slot.hasItem()||(bakerLayout||aquaristLayout||herdLayout)&&(!slot.isActive()||!slot.mayPickup(p)))return ItemStack.EMPTY;
         ItemStack item=slot.getItem(),before=item.copy();int own=ownSlots;
         if(index<own){if(!moveItemStackTo(item,own,slots.size(),true))return ItemStack.EMPTY;}
         else if(bakerLayout){
@@ -454,6 +477,12 @@ public final class WorkMenu extends AbstractContainerMenu {
             if(AquaristWork.feedItem(item))slots.get(AquaristWork.KELP).safeInsert(item);
             else if(aquariumAccepts(item))moveItemStackTo(item,0,aquaristCapacity(),false);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
+        }
+        else if (herdLayout) {
+            boolean moved = herdPage == HerdPage.WORKER
+                    ? moveItemStackTo(item, EmploymentData.COMMON, own, false)
+                    : moveItemStackTo(item, 0, EmploymentData.COMMON, false);
+            if (!moved) return ItemStack.EMPTY;
         }
         else if(!fieldLayout&&item.is(Items.EMERALD)){
             slots.get(own-1).safeInsert(item);

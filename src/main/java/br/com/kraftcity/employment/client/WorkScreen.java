@@ -5,6 +5,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 import br.com.kraftcity.employment.*;
+import br.com.kraftcity.employment.WorkMenu.HerdPage;
 import br.com.kraftcity.client.gui.*;
 import br.com.kraftcity.industry.IndustrialRules;
 import br.com.kraftcity.industry.HerdQuotas;
@@ -15,6 +16,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
@@ -246,9 +249,22 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     private void farmerButtons(){
         var state=menu.snapshot;
-        pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
+        if (menu.herdLayout) {
+            herdNavigation();
+            if (menu.herdPage() == HerdPage.ANIMALS) {
+                if (state != null) addHerdButtons(state);
+                return;
+            }
+            if (menu.herdPage() == HerdPage.WORKER) {
+                contractedWorkerButtons(state);
+                return;
+            }
+            addLimits(22, 35, 128);
+            if (state != null) addDiscardButton(156, 35, 128, state.discardLinked());
+        } else {
+            pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
+        }
         if(!menu.settingsPage){
-            if(state!=null&&state.employed())addHerdButtons(state);
             boolean centered=IndustrialRules.centeredArea(menu.profession);
             boolean apiary=menu.profession==Profession.BEEKEEPER;
             boolean trainer=menu.profession==Profession.WOLF_TRAINER;
@@ -288,41 +304,109 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
 
-    private static final int HERD_ROWS = 3;
-    private int herdPage;
+    private static final int HERD_COLUMNS = 3, HERD_VISIBLE_ROWS = 5;
+    private static final int HERD_ROW_STEP = 28, HERD_TOP = 62;
+    private static final int HERD_SCROLL_X = 284, HERD_SCROLL_HEIGHT = HERD_VISIBLE_ROWS * HERD_ROW_STEP - 4;
+    private static final int HERD_SCROLL_WIDTH = 10;
+    private int herdRow;
+    private boolean draggingHerdScroll;
+    private double herdScrollGrab;
 
-    private void addHerdButtons(WorkNetwork.Snapshot state){
-        var speciesList = HerdQuotas.species(menu.profession);
-        int pages = (speciesList.size() + HERD_ROWS - 1) / HERD_ROWS;
-        if (pages == 0) return;
-        if (pages > 1) {
-            var previous = addRenderableWidget(new KraftButton(leftPos+5, topPos+47, 16, 16,
-                    Component.literal("‹"), button -> { herdPage--; buttons(); }));
-            var next = addRenderableWidget(new KraftButton(leftPos+49, topPos+47, 16, 16,
-                    Component.literal("›"), button -> { herdPage++; buttons(); }));
-            previous.active = herdPage > 0;
-            next.active = herdPage + 1 < pages;
+    private void herdNavigation() {
+        int pageX = imageWidth - KraftGui.PAGE_RIGHT - KraftGui.PAGE_WIDTH;
+        switch (menu.herdPage()) {
+            case WORKPLACE -> herdPageButton(pageX, false, HerdPage.ANIMALS, "Administração dos animais");
+            case ANIMALS -> {
+                herdPageButton(pageX - KraftGui.PAGE_WIDTH - 4, true, HerdPage.WORKPLACE, "Estabelecimento");
+                herdPageButton(pageX, false, HerdPage.WORKER, "Contratado");
+            }
+            case WORKER -> herdPageButton(pageX - KraftGui.PAGE_WIDTH - 4, true, HerdPage.ANIMALS, "Administração dos animais");
         }
-        int first = herdPage * HERD_ROWS;
-        for (int index = first; index < Math.min(first + HERD_ROWS, speciesList.size()); index++) {
+    }
+
+    private void herdPageButton(int x, boolean previous, HerdPage page, String label) {
+        var button = addRenderableWidget(new KraftButton(leftPos + x, topPos + KraftGui.PAGE_TOP,
+                KraftGui.PAGE_WIDTH, KraftGui.PAGE_HEIGHT, Component.literal(previous ? "‹" : "›"), pressed -> {
+                    if (minecraft.gameMode == null || !menu.setHerdPage(page)) return;
+                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId, WorkMenu.HERD_PAGE_BUTTON + page.ordinal());
+                    draggingHerdScroll = false;
+                    buttons();
+                }, Tooltip.create(Component.literal(label))));
+        button.active = menu.getCarried().isEmpty();
+    }
+
+    private void contractedWorkerButtons(WorkNetwork.Snapshot state) {
+        if (state == null) return;
+        int centered = (imageWidth - 152) / 2;
+        if (state.employed()) {
+            addUpgrade(22, 76, 128, state.level());
+            addAppearance(156, 76, 128);
+            addDismiss(centered, 102, 152, state);
+        } else {
+            addRenderableWidget(new KraftButton(leftPos + centered, topPos + 102, 152, 18,
+                    Component.literal("Contratar"), button -> hireAction(-2)));
+        }
+        if (state.paymentBalance()) {
+            addRenderableWidget(new KraftButton(leftPos + centered, topPos + 126, 152, 18,
+                    Component.literal("Saldo"), button -> hireAction(-3),
+                    Tooltip.create(Component.literal("Receber esmeraldas do pagamento anterior"))));
+        }
+    }
+
+    private int herdRows() {
+        return (HerdQuotas.species(menu.profession).size() + HERD_COLUMNS - 1) / HERD_COLUMNS;
+    }
+
+    private int herdScrollLimit() { return Math.max(0, herdRows() - HERD_VISIBLE_ROWS); }
+
+    private int herdThumbHeight() {
+        return Math.max(14, HERD_SCROLL_HEIGHT * HERD_VISIBLE_ROWS / herdRows());
+    }
+
+    private int herdThumbTop() {
+        return HERD_TOP + (HERD_SCROLL_HEIGHT - herdThumbHeight()) * herdRow / herdScrollLimit();
+    }
+
+    private void scrollHerdTo(int row) {
+        int next = Math.clamp(row, 0, herdScrollLimit());
+        if (herdRow != next) {
+            herdRow = next;
+            buttons();
+        }
+    }
+
+    private void addHerdButtons(WorkNetwork.Snapshot state) {
+        var speciesList = HerdQuotas.species(menu.profession);
+        herdRow = Math.min(herdRow, herdScrollLimit());
+        int first = herdRow * HERD_COLUMNS;
+        int end = Math.min(speciesList.size(), first + HERD_VISIBLE_ROWS * HERD_COLUMNS);
+        int width = 82, gap = 6;
+        for (int index = first; index < end; index++) {
             var species = speciesList.get(index);
+            int row = (index - first) / HERD_COLUMNS;
+            int column = (index - first) % HERD_COLUMNS;
             int count = HerdQuotas.configured(state.herdQuotas(), species);
+            int inRow = Math.min(HERD_COLUMNS, end - first - row * HERD_COLUMNS);
+            int rowWidth = inRow * width + (inRow - 1) * gap;
+            int x = (imageWidth - rowWidth) / 2 + column * (width + gap);
             String suffix = " " + count;
-            var label = Component.literal(KraftGui.fit(font, species.label, 54 - font.width(suffix)) + suffix);
-            var help = Component.literal(species.label + " · Esquerdo: +1 • Direito: −1");
-            addRenderableWidget(new KraftButton(leftPos+5,topPos+67+(index-first)*18,60,16,label,
-                    button -> option(species.ordinal(),9), net.minecraft.client.gui.components.Tooltip.create(help)) {
-                @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+            var label = Component.literal(KraftGui.fit(font, species.label, width - 8 - font.width(suffix)) + suffix);
+            var button = addRenderableWidget(new KraftButton(leftPos + x, topPos + HERD_TOP + row * HERD_ROW_STEP,
+                    width, 22, label, pressed -> option(species.ordinal(), 9),
+                    Tooltip.create(Component.literal(species.label + " · Esquerdo: +1 • Direito: −1"))) {
+                @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
                     if (event.button() == 1 && active && visible && isMouseOver(event.x(), event.y())) {
                         playDownSound(minecraft.getSoundManager());
-                        if (count > 0) option(species.ordinal(),10);
+                        if (count > 0) option(species.ordinal(), 10);
                         return true;
                     }
                     return super.mouseClicked(event, doubled);
                 }
             });
+            button.active = state.employed();
         }
     }
+
     private void addCollectorChest(int x,int y,String label,boolean linked,int bind,int unlink) {
         var button=new KraftButton(leftPos+x,topPos+y,152,18,Component.literal(label+(linked?" ✓":"")),
             pressed->DiscardBindingButton.select(this,linked,label,()->option(0,bind),()->option(0,unlink)),
@@ -399,7 +483,17 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     @Override protected void renderBg(GuiGraphics pose,float partial,int mx,int my){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?29:23);
-        if(menu.fieldLayout)drawFarmerBackground(pose);
+        if (menu.herdLayout && menu.herdPage() == HerdPage.ANIMALS) {
+            KraftGui.well(pose, leftPos + 10, topPos + HERD_TOP - 4, imageWidth - 20, HERD_SCROLL_HEIGHT + 8);
+            if (herdScrollLimit() > 0) {
+                int x = leftPos + HERD_SCROLL_X;
+                KraftGui.well(pose, x, topPos + HERD_TOP, HERD_SCROLL_WIDTH, HERD_SCROLL_HEIGHT);
+                int y = topPos + herdThumbTop();
+                pose.fill(x + 2, y, x + HERD_SCROLL_WIDTH - 2, y + herdThumbHeight(), KraftGui.ACCENT);
+            }
+        } else if (menu.fieldLayout) {
+            drawFarmerBackground(pose);
+        }
         if(menu.bakerLayout||!menu.hiring&&!menu.fieldLayout)
             WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+(menu.bakerLayout||menu.aquaristLayout?XP_Y:17),farmerXpWidth());
         if(menu.hiring){
@@ -422,8 +516,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private void drawFarmerBackground(GuiGraphics pose){
         WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+XP_Y,farmerXpWidth());
         if(menu.settingsPage)return;
-        KraftGui.well(pose,leftPos+66,topPos+66,174,55);
         KraftGui.well(pose,leftPos+66,topPos+154,174,78);
+        if (menu.herdLayout && menu.herdPage() == HerdPage.WORKER) return;
+        KraftGui.well(pose,leftPos+66,topPos+66,174,55);
         var state=menu.snapshot;
         int minSize=IndustrialRules.minimumSize(menu.profession);
         if(state!=null&&state.size()>=minSize&&state.size()<=IndustrialRules.maximumSize(menu.profession,5)){
@@ -442,6 +537,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             drawAquariumLabels(pose);
             return;
         }
+        if (menu.herdLayout) {
+            drawHerdLabels(pose);
+            return;
+        }
         if(menu.fieldLayout){
             pose.drawCenteredString(font,farmerTitle(imageWidth-54),imageWidth/2,8,0xFFF6E8CC);
             if(menu.settingsPage)return;
@@ -458,16 +557,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             if(menu.snapshot!=null&&!menu.snapshot.operationStatus().isEmpty()){
                 String status=KraftGui.fit(font,menu.snapshot.operationStatus(),100);
                 pose.drawString(font, status,imageWidth-10-font.width(status),inventoryLabelY,KraftGui.SECONDARY);
-            }
-            if(menu.snapshot!=null&&HerdQuotas.applies(menu.profession)){
-                int pages = (HerdQuotas.species(menu.profession).size() + HERD_ROWS - 1) / HERD_ROWS;
-                if (menu.snapshot.employed() && pages > 1)
-                    pose.drawCenteredString(font, (herdPage + 1) + "/" + pages, 35, 52, KraftGui.SECONDARY);
-                int configured=HerdQuotas.species(menu.profession).stream()
-                    .mapToInt(species->HerdQuotas.configured(menu.snapshot.herdQuotas(),species)).sum();
-                pose.drawCenteredString(font,"Vagas",273,74,KraftGui.SECONDARY);
-                pose.drawCenteredString(font,configured+"/"+IndustrialRules.husbandryCapacity(menu.snapshot.size()),
-                    273,85,KraftGui.TEXT);
             }
             for(int i=0;i<inputs.length;i++)
                 pose.drawCenteredString(font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
@@ -525,6 +614,40 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
 
+    private void drawHerdLabels(GuiGraphics pose) {
+        var state = menu.snapshot;
+        var page = menu.herdPage();
+        String heading = page == HerdPage.ANIMALS ? "Administração dos animais" : farmerTitle(imageWidth - 100);
+        pose.drawCenteredString(font, heading, imageWidth / 2, 8, KraftGui.TEXT);
+        if (page == HerdPage.ANIMALS) {
+            if (state != null) {
+                int configured = HerdQuotas.species(menu.profession).stream()
+                        .mapToInt(species -> HerdQuotas.configured(state.herdQuotas(), species)).sum();
+                int capacity = IndustrialRules.husbandryCapacity(state.size());
+                pose.drawCenteredString(font, "Vagas configuradas " + configured + "/" + capacity,
+                        imageWidth / 2, 39, KraftGui.TEXT);
+                pose.drawCenteredString(font, state.employed() ? "Botão esquerdo +1 · botão direito −1" : "Contrate um residente para ajustar as vagas.",
+                        imageWidth / 2, 215, KraftGui.SECONDARY);
+            }
+            return;
+        }
+        pose.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, KraftGui.TEXT);
+        if (page == HerdPage.WORKPLACE) {
+            pose.drawCenteredString(font, "Inventário compartilhado", imageWidth / 2, 59, KraftGui.TEXT);
+            if (state != null && !state.operationStatus().isEmpty()) {
+                String status = KraftGui.fit(font, state.operationStatus(), 100);
+                pose.drawString(font, status, imageWidth - 10 - font.width(status), inventoryLabelY, KraftGui.SECONDARY);
+            }
+        } else {
+            String[] inputs = menu.profession == Profession.BUTCHER
+                    ? new String[]{"Machado", "Semente", "Trigo", "Cenoura"} : new String[]{"Sementes", "Trigo"};
+            for (int i = 0; i < inputs.length; i++)
+                pose.drawCenteredString(font, inputs[i], menu.auxX(i) + 8, 31, KraftGui.TEXT);
+            if (state != null && state.employed())
+                pose.drawCenteredString(font, workshopExperience(state), imageWidth / 2, 62, KraftGui.SECONDARY);
+        }
+    }
+
     private void drawAquariumLabels(GuiGraphics pose) {
         pose.drawCenteredString(font,farmerTitle(imageWidth-54),imageWidth/2,8,KraftGui.TEXT);
         var state=menu.snapshot;
@@ -572,7 +695,44 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(quotaOffset+visible<quotas.size())pose.drawString(font, "›",imageWidth-10,QUOTA_Y,0xFFFFCC66);
     }
 
+    @Override protected boolean panelClicked(MouseButtonEvent event, boolean doubled) {
+        if (menu.herdPage() == HerdPage.ANIMALS && herdScrollLimit() > 0 && event.button() == 0
+                && event.x() >= leftPos + HERD_SCROLL_X && event.x() < leftPos + HERD_SCROLL_X + HERD_SCROLL_WIDTH
+                && event.y() >= topPos + HERD_TOP && event.y() < topPos + HERD_TOP + HERD_SCROLL_HEIGHT) {
+            double offset = event.y() - topPos - herdThumbTop();
+            int thumbHeight = herdThumbHeight();
+            herdScrollGrab = offset >= 0 && offset < thumbHeight ? offset : thumbHeight / 2.0;
+            draggingHerdScroll = true;
+            dragHerdScroll(event.y());
+            return true;
+        }
+        return super.panelClicked(event, doubled);
+    }
+
+    private void dragHerdScroll(double y) {
+        double offset = y - topPos - HERD_TOP - herdScrollGrab;
+        scrollHerdTo((int) Math.round(offset * herdScrollLimit() / (HERD_SCROLL_HEIGHT - herdThumbHeight())));
+    }
+
+    @Override protected boolean panelDragged(MouseButtonEvent event, double dx, double dy) {
+        if (!draggingHerdScroll) return super.panelDragged(event, dx, dy);
+        dragHerdScroll(event.y());
+        return true;
+    }
+
+    @Override protected boolean panelReleased(MouseButtonEvent event) {
+        if (!draggingHerdScroll || event.button() != 0) return super.panelReleased(event);
+        draggingHerdScroll = false;
+        return true;
+    }
+
     @Override protected boolean panelScrolled(double mx,double my,double horizontal,double delta){
+        if (menu.herdPage() == HerdPage.ANIMALS && delta != 0
+                && mx >= leftPos + 10 && mx < leftPos + imageWidth - 10
+                && my >= topPos + HERD_TOP - 4 && my < topPos + HERD_TOP + HERD_SCROLL_HEIGHT + 4) {
+            scrollHerdTo(herdRow + (delta > 0 ? -1 : 1));
+            return true;
+        }
         if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&menu.snapshot!=null
                 &&menu.snapshot.quotas().size()>VISIBLE_QUOTAS&&mx>=leftPos&&mx<leftPos+imageWidth
                 &&my>=topPos+QUOTA_Y&&my<topPos+QUOTA_Y+10&&delta!=0){
@@ -618,6 +778,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     @Override protected void renderPanel(GuiGraphics pose,int mx,int my,float partial){
         super.renderPanel(pose,mx,my,partial);
+        if (menu.herdPage() == HerdPage.ANIMALS) return;
         if(menu.snapshot==null||!menu.snapshot.employed())return;
         int x=mx-leftPos,y=my-topPos;
         if (menu.aquaristLayout && !menu.settingsPage && x>=90 && x<imageWidth-8 && y>=33 && y<42

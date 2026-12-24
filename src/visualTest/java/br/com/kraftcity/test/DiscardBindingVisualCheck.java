@@ -133,7 +133,7 @@ final class DiscardBindingVisualCheck {
         var navigation=button(mc,"›");
         boolean settingsNeeded=mc.screen instanceof SoldierScreen
                 ||mc.player.containerMenu instanceof WorkMenu menu
-                    &&(menu.fieldLayout||menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN)
+                    &&((menu.fieldLayout&&!menu.herdLayout)||menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN)
                     &&!menu.settingsPage;
         if(settingsNeeded&&navigation!=null)navigation.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         return button(mc,label);

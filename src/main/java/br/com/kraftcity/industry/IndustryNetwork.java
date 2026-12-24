@@ -52,7 +52,8 @@ public final class IndustryNetwork {
                     }
                     if(command==9||command==10){
                         var species=HerdQuotas.Species.values();
-                        if(size>=0&&size<species.length&&s.worker!=null&&p.mayBuild()&&!p.isSpectator()
+                        if(m.herdLayout && m.herdPage() == WorkMenu.HerdPage.ANIMALS
+                                && size>=0&&size<species.length&&s.worker!=null&&p.mayBuild()&&!p.isSpectator()
                                 &&p.level().mayInteract(p,m.pos))
                             HerdQuotas.adjust(p.level(),s,species[size],command==9?1:-1);
                         m.sync(p);

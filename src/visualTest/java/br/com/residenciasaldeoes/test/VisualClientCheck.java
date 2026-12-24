@@ -103,6 +103,10 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (Boolean.getBoolean("kraftcity.herdPagesOnly")) {
+            br.com.kraftcity.test.IndustryVisualCheck.herdPagesOnly(mc, Boolean.getBoolean("residencias.visualRestore"));
+            return;
+        }
         if (Boolean.getBoolean("kraftcity.skinVisualOnly")) { skinOnly(mc); return; }
         if (Boolean.getBoolean("kraftcity.progressHudVisualOnly")) {
             br.com.kraftcity.test.ProgressHudVisualCheck.tick(mc);

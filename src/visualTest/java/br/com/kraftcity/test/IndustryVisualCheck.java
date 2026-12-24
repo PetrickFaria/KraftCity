@@ -11,6 +11,9 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import java.io.File;
 import java.util.*;
 import net.minecraft.client.*;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.world.inventory.Slot;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
@@ -205,7 +208,7 @@ public final class IndustryVisualCheck {
     }
     private static void toggle(Minecraft mc){
         var menu=(WorkMenu)mc.player.containerMenu;
-        if(menu.fieldLayout&&!menu.settingsPage)press(mc,"›");
+        if(menu.fieldLayout&&!menu.herdLayout&&!menu.settingsPage)press(mc,"›");
         PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
     }
     private static Block arcaneBlock(){
@@ -447,13 +450,190 @@ public final class IndustryVisualCheck {
     }
 
     private static void herdClick(WorkScreen screen, String label, int button) {
-        var widget=screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
-            .map(net.minecraft.client.gui.components.Button.class::cast)
-            .filter(candidate->candidate.getMessage().getString().startsWith(label)).findFirst().orElseThrow();
+        var widget = herdButtons(screen).stream()
+            .filter(candidate -> candidate.getMessage().getString().startsWith(label)).findFirst().orElseThrow();
         double x=screen.screenX(widget.getX()+widget.getWidth()/2.0);
         double y=screen.screenY(widget.getY()+widget.getHeight()/2.0);
         check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(x, y, button), false),"Herd control did not accept mouse button "+button);
         screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(x, y, button));
+    }
+
+    private static List<Button> herdButtons(WorkScreen screen) {
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
+    }
+
+    private static HerdQuotas.Species testSpecies(int fixture) {
+        return fixture == 1 ? HerdQuotas.Species.PARROT : HerdQuotas.Species.GOAT;
+    }
+
+    private static void herdArrow(Minecraft mc, WorkScreen screen, boolean next, WorkMenu.HerdPage expected) {
+        var clientWindow = mc.getWindow();
+        long window = clientWindow.handle();
+        GLFW.glfwSetCursorPos(window, clientWindow.getScreenWidth() * .23, clientWindow.getScreenHeight() * .31);
+        double[] x = new double[1], y = new double[1];
+        GLFW.glfwGetCursorPos(window, x, y);
+        double oldX = x[0], oldY = y[0];
+        check(Math.abs(oldX - clientWindow.getScreenWidth() / 2.0) > 1, "Cursor fixture remained centered");
+        herdClick(screen, next ? "›" : "‹", 0);
+        GLFW.glfwGetCursorPos(window, x, y);
+        check(mc.screen == screen && screen.getMenu().herdPage() == expected, "Herd page order or screen changed");
+        check(x[0] == oldX && y[0] == oldY, "Herd navigation moved the cursor");
+    }
+
+    private static boolean overlaps(int x, int y, int width, int height, Button button) {
+        return x < button.getX() + button.getWidth() && x + width > button.getX()
+            && y < button.getY() + button.getHeight() && y + height > button.getY();
+    }
+
+    private static void checkHerdLayout(WorkScreen screen, int activeSlots) {
+        var buttons = herdButtons(screen);
+        var slots = screen.getMenu().slots.stream().filter(Slot::isActive).toList();
+        check(slots.size() == activeSlots, "Unexpected active slots on " + screen.getMenu().herdPage());
+        int left = (screen.width - WorkMenu.FARM_WIDTH) / 2, top = (screen.height - WorkMenu.FARM_HEIGHT) / 2;
+        for (int i = 0; i < buttons.size(); i++) {
+            var button = buttons.get(i);
+            check(screen.screenX(button.getX()) >= 0 && screen.screenY(button.getY()) >= 0
+                && screen.screenX(button.getX() + button.getWidth()) <= screen.width
+                && screen.screenY(button.getY() + button.getHeight()) <= screen.height, "Herd button is off-screen");
+            for (int other = i + 1; other < buttons.size(); other++) {
+                check(!overlaps(button.getX(), button.getY(), button.getWidth(), button.getHeight(), buttons.get(other)),
+                    "Herd buttons overlap: " + button.getMessage().getString());
+            }
+            for (var slot : slots) {
+                check(!overlaps(left + slot.x, top + slot.y, 16, 16, button),
+                    "Herd button overlaps a slot: " + button.getMessage().getString());
+            }
+        }
+    }
+
+    private static final Set<String> seenSpecies = new HashSet<>();
+    private static int herdWait;
+    private static boolean herdPages(Minecraft mc, int fixture, int phase) {
+        if (phase < 21 || phase > 58) return true;
+        check(mc.screen instanceof WorkScreen, "Herd work screen missing");
+        var screen = (WorkScreen) mc.screen;
+        var menu = screen.getMenu();
+        if (menu.snapshot == null) {
+            check(++herdWait < 80, "Herd menu did not synchronize");
+            return false;
+        }
+        String capture = "visual-herd-" + menu.profession.path + "-";
+        switch (phase) {
+            case 21 -> {
+                check(menu.herdPage() == WorkMenu.HerdPage.WORKPLACE, "Establishment must open first");
+                checkHerdLayout(screen, EmploymentData.COMMON + 36);
+                check(herdButtons(screen).stream().noneMatch(b -> b.getMessage().getString().startsWith("Vaca ")),
+                    "Species are still on the establishment page");
+                return captureReady(capture + "workplace.png");
+            }
+            case 24 -> herdArrow(mc, screen, true, WorkMenu.HerdPage.ANIMALS);
+            case 26 -> {
+                checkHerdLayout(screen, 0);
+                return captureReady(capture + "animals.png");
+            }
+            case 27 -> {
+                seenSpecies.clear();
+                var allowed = HerdQuotas.species(menu.profession).stream().map(species -> species.label).toList();
+                collectHerdLabels(screen, seenSpecies);
+                double x = screen.screenX(screen.width / 2.0), y = screen.screenY(screen.height / 2.0);
+                while (!seenSpecies.containsAll(allowed) && screen.mouseScrolled(x, y, 0, -1)) {
+                    int count = seenSpecies.size();
+                    collectHerdLabels(screen, seenSpecies);
+                    check(seenSpecies.size() > count, "Herd scrollbar stopped before the last species");
+                    checkHerdLayout(screen, 0);
+                }
+                check(seenSpecies.equals(new HashSet<>(allowed)), "Species shown do not match " + menu.profession);
+                for (int i = 0; i < allowed.size(); i++) screen.mouseScrolled(x, y, 0, 1);
+            }
+            case 29 -> herdClick(screen, "Galinha", 0);
+            case 38 -> {
+                if (!awaitQuota(menu, HerdQuotas.Species.CHICKEN, 1)) return false;
+                herdClick(screen, "Galinha", 1);
+            }
+            case 49 -> {
+                if (!awaitQuota(menu, HerdQuotas.Species.CHICKEN, 0)) return false;
+                if (fixture == 1) screen.mouseScrolled(screen.screenX(screen.width / 2.0), screen.screenY(screen.height / 2.0), 0, -1);
+                herdClick(screen, testSpecies(fixture).label, 0);
+                System.out.println("HERD_" + menu.profession.name() + "_MOUSE_BUTTONS_PASSED");
+            }
+            case 52 -> {
+                if (!awaitQuota(menu, testSpecies(fixture), 1)) return false;
+                herdArrow(mc, screen, true, WorkMenu.HerdPage.WORKER);
+            }
+            case 54 -> {
+                checkHerdLayout(screen, 36 + (fixture == 1 ? 4 : 2));
+                check(herdButtons(screen).stream().anyMatch(b -> b.getMessage().getString().equals("Aparência")),
+                    "Contracted worker controls are missing");
+                if (!captureReady(capture + "worker.png")) return false;
+            }
+            case 57 -> herdArrow(mc, screen, false, WorkMenu.HerdPage.ANIMALS);
+            case 58 -> {
+                herdArrow(mc, screen, false, WorkMenu.HerdPage.WORKPLACE);
+                System.out.println("HERD_" + menu.profession.name() + "_PAGES_PASSED");
+            }
+        }
+        return true;
+    }
+
+    private static void collectHerdLabels(WorkScreen screen, Set<String> seen) {
+        for (var button : herdButtons(screen)) {
+            String label = button.getMessage().getString();
+            int lastSpace = label.lastIndexOf(' ');
+            if (lastSpace >= 0) seen.add(label.substring(0, lastSpace));
+        }
+    }
+
+    private static boolean awaitQuota(WorkMenu menu, HerdQuotas.Species species, int count) {
+        if (HerdQuotas.configured(menu.snapshot.herdQuotas(), species) == count) {
+            herdWait = 0;
+            return true;
+        }
+        check(++herdWait < 80, "Server did not synchronize the quota for " + species.label);
+        return false;
+    }
+
+    private static void verifyHerdSettings(ServerLevel level, int fixture) {
+        var saved = station(level, fixture);
+        check(saved.active && saved.profession == Profession.values()[fixture] && saved.worker != null
+            && ResidenceData.get(level).owner(saved.worker) != null, "Herd worker or residence was lost");
+        check(IndustrialRules.size(level, saved) == 7 && WorkforceData.get(level).progress(saved.worker, saved.profession.id()).level() == 1,
+            "Herd area or level was lost");
+        check(HerdQuotas.configured(saved, HerdQuotas.Species.COW) == 1
+            && HerdQuotas.configured(saved, HerdQuotas.Species.CHICKEN) == 0
+            && HerdQuotas.configured(saved, testSpecies(fixture)) == 1, "Saved herd controls were not restored");
+        System.out.println("HERD_" + saved.profession.name() + "_PAGES_WORLD_RESTART_PASSED");
+    }
+
+    private static int herdFixture = 1, herdPhase;
+    private static volatile boolean herdRestored;
+
+    public static void herdPagesOnly(Minecraft mc, boolean restore) {
+        if (restore) {
+            if (herdPhase++ == 0) {
+                var server = mc.getSingleplayerServer();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    for (int fixture : new int[]{1, 4}) {
+                        level.getChunkAt(post(fixture));
+                        verifyHerdSettings(level, fixture);
+                    }
+                    herdRestored = true;
+                });
+            }
+            if (herdRestored) mc.stop();
+            check(herdPhase < 200, "Herd checks did not finish after reopening");
+            return;
+        }
+        if (mc.screen != null && !(mc.screen instanceof WorkScreen)) return;
+        if (!prepareFixture(mc, herdFixture) || !herdPages(mc, herdFixture, herdPhase)) return;
+        if (++herdPhase > 60) {
+            mc.player.closeContainer();
+            if (herdFixture == 4) mc.stop();
+            else {
+                herdFixture = 4;
+                herdPhase = 0;
+            }
+        }
     }
 
     public static void tick(Minecraft mc,int ticks){
@@ -479,24 +659,9 @@ public final class IndustryVisualCheck {
                 };
                 check(menu.slots.size()==slots-9&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
             }
-            if(i==1||i==4){
-                if(phase==29)herdClick((WorkScreen)mc.screen,"Galinha",0);
-                if(phase==38){
-                    var screen=(WorkScreen)mc.screen;
-                    if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==1,
-                        "Left click did not update the server and client counters"))return;
-                    check(screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
-                        .map(net.minecraft.client.gui.components.Button.class::cast)
-                        .anyMatch(button->button.getMessage().getString().startsWith("Porco"))==(i==1),
-                        "Pig control did not match the profession");
-                    herdClick(screen,"Galinha",1);
-                }
-                if(phase==49){
-                    var screen=(WorkScreen)mc.screen;
-                    if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==0,
-                        "Right click did not decrement the server counter"))return;
-                    System.out.println("HERD_"+screen.getMenu().profession.name()+"_MOUSE_BUTTONS_PASSED");
-                }
+            if ((i == 1 || i == 4) && !herdPages(mc, i, phase)) {
+                bindingDelay++;
+                return;
             }
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
@@ -508,7 +673,7 @@ public final class IndustryVisualCheck {
                 check(seven.active,"Lv2 did not unlock 7×7");
                 seven.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }
-            if(phase==50)Screenshot.grab(new File("../build"),"visual-industry-"+Profession.values()[i].path+".png",mc.getMainRenderTarget(), 1, message->{});
+            if(phase==((i==1||i==4)?61:50))Screenshot.grab(new File("../build"),"visual-industry-"+Profession.values()[i].path+".png",mc.getMainRenderTarget(), 1, message->{});
             if(i==5&&phase==52){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.size()==11&&menu.snapshot.level()==1,"Apiary client did not receive its new initial area");
@@ -634,8 +799,7 @@ public final class IndustryVisualCheck {
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");
             if(i==4)check(count(s,Items.MILK_BUCKET)==1,"Breeder milk was lost");
-            if(i==1||i==4)check(HerdQuotas.configured(s,HerdQuotas.Species.COW)==1
-                &&HerdQuotas.configured(s,HerdQuotas.Species.CHICKEN)==0,"Saved herd controls were not restored");
+            if(i==1||i==4) verifyHerdSettings(l, i);
             if(i==5){
                 check(count(s,Items.HONEY_BOTTLE)>0,"Honey output lost");
                 check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");
