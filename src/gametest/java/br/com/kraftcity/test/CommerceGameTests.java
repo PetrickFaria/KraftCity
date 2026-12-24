@@ -1513,7 +1513,10 @@ public final class CommerceGameTests {
         h.startSequence()
             .thenWaitUntil(()->check(sources.get(0).isEmpty(),"First closed gate blocked supply: "+f.v.position()))
             .thenExecute(()->check(sources.get(1).countItem(Items.WHEAT)==7,"Second source visited before first"))
-            .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"Waiting for multi-source supply: "+f.v.position()))
+            .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"Waiting for multi-source supply: "+f.v.position()
+                    +" gathered="+BakerWork.collected(f.l,f.v)+" sources="+sources.stream().map(chest->chest.countItem(Items.WHEAT)).toList()
+                    +" intended="+f.v.getNavigation().getTargetPos()+" state="+f.s.commerce+" post="+f.p
+                    +" loaded="+sources.stream().map(chest->f.l.hasChunkAt(chest.getBlockPos())).toList()))
             .thenExecute(()->check(sources.get(1).isEmpty()&&sources.get(2).isEmpty(),"Incomplete multi-source withdrawal"))
             .thenWaitUntil(()->{
                 if (f.v.position().distanceToSqr(center)<.0009) work(f,1200);
