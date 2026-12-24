@@ -89,7 +89,7 @@ final class ApiaryHiveStock {
         var navigation=worker.getNavigation();
         var approach=HIVE_APPROACHES.get(worker);
         boolean ownsApproach=approach!=null&&approach.station().equals(station.id)&&approach.path()==navigation.getPath();
-        if(worker.getTags().contains("KraftDiagnosticApiary")&&now%10==0)System.out.println("APIARY_SCAN t="+now+" pos="+worker.position()
+        if(worker.getTags().contains("KraftDiagnosticApiary"))System.out.println("APIARY_SCAN t="+now+" pos="+worker.position()
             +" next="+NEXT_SCAN.getOrDefault(worker,0L)+" active="+active.size()
             +" own="+ownsApproach+" path="+navigation.getTargetPos()+" done="+navigation.isDone());
         if(!fetchingWood(worker)&&now<NEXT_SCAN.getOrDefault(worker,0L)){

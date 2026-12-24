@@ -7,6 +7,10 @@ jobs:
   apiary-diagnostic:
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        trace: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,5 +23,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: apiary-group-7-diagnostics
+          name: apiary-group-7-diagnostics-${{ matrix.trace }}
           path: build/gametest-part/

@@ -3818,6 +3818,7 @@ public final class IndustryGameTests {
             // The wider apiary can otherwise see fences and hives left by nearby batches.
             var f=fixture(h,Profession.BEEKEEPER,68,area.offset,post->{});
             f.v.addTag("KraftDiagnosticApiary");
+            System.out.println("APIARY_SCENARIO start t="+f.l.getGameTime()+" test="+h.getTick());
             f.l.setRainLevel(0);
             f.l.setThunderLevel(0);
             buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3839,6 +3840,7 @@ public final class IndustryGameTests {
                 check(f.l.isEmptyBlock(extra)&&count(f,Items.BEE_NEST)==1,"Waiting for occupied nest to reach stock");
                 check(f.l.getBlockState(active).is(Blocks.BEEHIVE),"The active hive was removed");
             }).thenExecute(()->{
+                System.out.println("APIARY_SCENARIO stocked t="+f.l.getGameTime()+" test="+h.getTick());
                 var saved=f.s.getItem(0);
                 check(saved.get(net.minecraft.core.component.DataComponents.BEES).bees().size()==1,"Nest occupant lost");
                 check(saved.get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("honey_level").equals("3"),"Nest honey lost");
