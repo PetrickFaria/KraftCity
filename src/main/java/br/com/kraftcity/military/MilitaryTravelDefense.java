@@ -86,7 +86,8 @@ final class MilitaryTravelDefense {
     private static boolean betweenHomeAndPost(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         var home = ResidenceData.get(level).owner(soldier.getUUID());
         if (home == null || !home.dimension.equals(level.dimension()) || soldier.isSleeping()
-                || ResidentialMeals.ownsNavigation(soldier) || Military.atStationaryGuard(station, soldier)) return false;
+                || ResidentialMeals.ownsNavigation(soldier) || VillagerResidenceEvents.deliveringFragments(soldier)
+                || station.military.getBooleanOr("wooden_weapon_trip", false) || Military.atStationaryGuard(station, soldier)) return false;
         if (VillagerResidenceEvents.returningFromWork(soldier) && !home.contains(soldier.blockPosition())) return true;
         if (ResidentialLadderRoute.marchingToDuty(soldier)) return true;
         var navigation = soldier.getNavigation();

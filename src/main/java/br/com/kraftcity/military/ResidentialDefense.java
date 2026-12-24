@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 /** Shares the survey of loaded residences across soldiers, including those off duty. */
 final class ResidentialDefense {
     private static final long SCAN_INTERVAL = 5;
+    private static final String INTERRUPTED_MEAL = "KCResidentialDefenseMeal";
     private static final Map<ServerLevel, Survey> SURVEYS = new WeakHashMap<>();
     private static final Map<Villager, Response> RESPONSES = new WeakHashMap<>();
 
@@ -76,14 +77,20 @@ final class ResidentialDefense {
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         var previous = RESPONSES.get(soldier);
         var incursion = find(level, station, soldier);
+        var data = soldier.getPersistentData();
         if (incursion == null) {
             if (previous != null) {
                 RESPONSES.remove(soldier);
                 Military.finishTravelDefense(level, station, soldier);
             }
+            if (data.getBooleanOr(INTERRUPTED_MEAL, false)) {
+                data.remove(INTERRUPTED_MEAL);
+                ResidentialMeals.resumeInterruptedMeal(level, soldier);
+            }
             return false;
         }
         if (previous == null || !previous.incursion().equals(incursion)) {
+            if (ResidentialMeals.mealInProgress(level, soldier)) data.putBoolean(INTERRUPTED_MEAL, true);
             ResidentialMeals.pause(soldier);
             VillagerResidenceEvents.interruptFragmentDelivery(level, soldier);
             if (soldier.isSleeping()) soldier.stopSleeping();
@@ -116,6 +123,11 @@ final class ResidentialDefense {
     }
 
     static void remove(Villager soldier) { RESPONSES.remove(soldier); }
+
+    static void release(Villager soldier) {
+        remove(soldier);
+        soldier.getPersistentData().remove(INTERRUPTED_MEAL);
+    }
 
     static void unload(ServerLevel level) {
         SURVEYS.remove(level);

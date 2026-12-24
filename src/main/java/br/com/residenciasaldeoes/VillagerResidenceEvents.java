@@ -1419,7 +1419,10 @@ public class VillagerResidenceEvents {
         }
         var previous=SLEEP_PROGRESS.get(villager);
         int ticks=previous!=null&&previous.bed.equals(bed)?previous.ticks+1:1;
-        if(ticks==600){
+        boolean integralRecovery = br.com.kraftcity.military.Military.recovering(br.com.kraftcity.military.Military.station(villager), villager);
+        int interval = integralRecovery
+            ? Math.clamp(br.com.kraftcity.military.MilitaryModule.HEAL_TICKS.get() / 2, 1, 600) : 600;
+        if(ticks>=interval){
             villager.heal(1);
             resetSleepProgress(villager);
         }else SLEEP_PROGRESS.put(villager,new SleepProgress(bed,ticks));

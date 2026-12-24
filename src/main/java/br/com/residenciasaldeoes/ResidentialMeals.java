@@ -1363,6 +1363,16 @@ public final class ResidentialMeals {
         stopEating(resident);
     }
 
+    public static boolean mealInProgress(ServerLevel level, Villager resident) {
+        return eating(resident) || resident.getPersistentData().getLongOr(PARTIAL_MEAL_UNTIL, 0L) > level.getGameTime();
+    }
+
+    public static void resumeInterruptedMeal(ServerLevel level, Villager resident) {
+        if (ResidenceData.get(level).residentHunger(resident.getUUID()) >= ResidentHunger.MAX) return;
+        resident.getPersistentData().putLong(PARTIAL_MEAL_UNTIL, level.getGameTime() + 3 * SEARCH_INTERVAL);
+        NEXT_EAT_SEARCH.remove(resident);
+    }
+
     public static void cancel(ServerLevel level, Villager resident) {
         var job = resident.getPersistentData().getCompoundOrEmpty(DELIVERY);
         saveCargo(resident,job);

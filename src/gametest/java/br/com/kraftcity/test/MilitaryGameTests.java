@@ -123,7 +123,7 @@ public final class MilitaryGameTests {
         });
     }
 
-    @GameTest(structure="residenciasaldeoes:empty", maxTicks=5650, environment="residenciasaldeoes:batch/kc129_integral_recovery")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=2000, environment="residenciasaldeoes:batch/kc129_integral_recovery")
     public static void integral_soldier_works_across_shifts_and_sleeps_until_full_health(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h, new BlockPos(322560, 0, 263168));
         isolated.whenReady(h, () -> {
@@ -138,6 +138,8 @@ public final class MilitaryGameTests {
             var restored = EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
             check(restored.military.getStringOr("shift", "").equals("INTEGRAL"), "Integral selection did not survive station serialization");
             var bed = protectionBed(f);
+            long[] sleepingAt = {0};
+            final int awakeInterval = MilitaryModule.HEAL_TICKS.get();
             f.v.setHealth(f.v.getMaxHealth()/2);
             f.v.setNoAi(false);
             ForgeFixtures.setDayTime(f.l, 14000);
@@ -149,6 +151,10 @@ public final class MilitaryGameTests {
                     f.v.setHealth(f.v.getMaxHealth()/2 - 1);
                 })
                 .thenWaitUntil(() -> check(f.v.getSleepingPos().filter(bed::equals).isPresent(), "Guard did not walk to bed in daylight"))
+                .thenExecute(() -> sleepingAt[0] = f.l.getGameTime())
+                .thenWaitUntil(() -> check(f.v.getHealth() >= f.v.getMaxHealth()/2, "Bed did not heal the first health point"))
+                .thenExecute(() -> check(f.l.getGameTime() - sleepingAt[0] < awakeInterval,
+                    "Sleeping Integral recovery was not faster than an awake soldier"))
                 .thenWaitUntil(() -> check(f.v.getHealth() > f.v.getMaxHealth()/2, "Bed did not heal past half health"))
                 .thenExecute(() -> check(Military.recovering(f.s, f.v) && f.v.isSleeping(), "Guard abandoned recovery above half health"))
                 .thenWaitUntil(() -> check(f.v.getHealth() == f.v.getMaxHealth() && !f.v.isSleeping()
@@ -210,6 +216,52 @@ public final class MilitaryGameTests {
                     for (var f : List.of(day, night, integral, outside)) f.v.discard();
                     isolated.release();
                 }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=850, environment="residenciasaldeoes:batch/kc129_interrupted_meal")
+    public static void residential_invasion_pauses_a_meal_and_resumes_it_above_the_hunger_threshold(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(324608, 0, 263168));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, 38, isolated.offset);
+            protectionFloor(f, -9, 10);
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.military.putString("shift", "INTEGRAL");
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+            var data = ResidenceData.get(f.l);
+            data.setResidentHunger(f.v.getUUID(), 6);
+            var plate = f.home.east(2).above();
+            f.l.setBlockAndUpdate(plate, ResidenciasDosAldeoes.BREAD_PLATE.get().defaultBlockState());
+            f.v.setPos(Vec3.atBottomCenterOf(plate.west()));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            var invader = new Mob[1];
+            h.startSequence().thenWaitUntil(() -> check(data.residentHunger(f.v.getUUID()) == 8
+                && br.com.residenciasaldeoes.ResidentialMeals.seated(f.v), "Guard did not eat the first portion"))
+                .thenExecute(() -> {
+                    var zombie = mob(f, EntityType.ZOMBIE, 0);
+                    zombie.setPos(Vec3.atBottomCenterOf(f.home.east(4).above()));
+                    zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+                    zombie.setHealth(200);
+                    invader[0] = zombie;
+                })
+                .thenWaitUntil(() -> check(Military.defendingResidence(f.v)
+                    && !br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(f.v), "Invasion did not release the meal navigation"))
+                .thenIdle(240)
+                .thenExecute(() -> {
+                    var state = f.l.getBlockState(plate);
+                    check(invader[0].isAlive() && invader[0].getHealth() < 200 && data.residentHunger(f.v.getUUID()) == 8
+                        && state.is(ResidenciasDosAldeoes.BREAD_PLATE.get())
+                        && state.getValue(br.com.residenciasaldeoes.block.SharedPlateBlock.BITES) == 1,
+                        "Combat did not preempt consumption or preserve its remaining portions");
+                    invader[0].discard();
+                })
+                .thenWaitUntil(() -> check(data.residentHunger(f.v.getUUID()) == 16
+                    && !br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(f.v)
+                    && f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .04,
+                    "Interrupted meal did not finish above the normal threshold or the soldier did not return to the post"))
+                .thenExecute(() -> { f.v.discard(); isolated.release(); }).thenSucceed();
         });
     }
 

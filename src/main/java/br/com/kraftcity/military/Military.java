@@ -214,7 +214,14 @@ public final class Military {
             v.setItemSlot(GEAR[i],s.equipment.getItem(i));
         }v.setDropChance(GEAR[i],0);}v.setCanPickUpLoot(false);v.setLeftHanded(false);}
     public static void release(ServerLevel l,UUID worker){var s=EmploymentData.get(l).assigned(worker);if(!military(s))return;s.military.remove("target");
-        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){v.stopUsingItem();for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");}
+        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){
+            v.stopUsingItem();
+            for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);
+            v.getPersistentData().remove("KCSoldier");
+            v.getPersistentData().remove(INTEGRAL_RECOVERY);
+            MilitaryTravelDefense.remove(v);
+            ResidentialDefense.release(v);
+        }
         s.setChanged();
     }
     public static boolean selected(EmploymentData.Station s,EntityType<?> type){
@@ -521,7 +528,7 @@ public final class Military {
 
     public static void returnFromMeal(ServerLevel level, Villager soldier) {
         var station = station(soldier);
-        if(!military(station)||!onDuty(level,station))return;
+        if(!military(station)||!onDuty(level,station)||recovering(station,soldier))return;
         if(mode(station)==Mode.GUARD){
             clearTask(soldier,station);
             soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
