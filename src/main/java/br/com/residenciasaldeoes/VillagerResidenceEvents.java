@@ -106,6 +106,7 @@ public class VillagerResidenceEvents {
     private static final Map<ServerLevel,Map<String,Long>> NIGHT_DOOR_NIGHTS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<Long,Long>> RESIDENTIAL_DOOR_COOLDOWNS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<Long,Long>> PENDING_OPEN_DOORS=new WeakHashMap<>();
+    private static final Map<ServerLevel,Map<Long,Map<UUID,Long>>> FAILED_DOOR_CLOSERS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<String,Long>> LAST_PERIODIC_DOOR_SCAN=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<String,Boolean>> RESIDENTIAL_CLOSURE_STATE=new WeakHashMap<>();
     /** Doors found inside loaded residential bounds while closure is required. */
@@ -313,6 +314,14 @@ public class VillagerResidenceEvents {
     private static void scanLoadedResidentialDoors(ServerLevel level){
         long now=level.getGameTime();
         if(now%DOOR_SCAN_INTERVAL!=0L)return;
+        var failed=FAILED_DOOR_CLOSERS.get(level);
+        if(failed!=null){
+            failed.values().removeIf(attempts->{
+                attempts.values().removeIf(until->until<=now);
+                return attempts.isEmpty();
+            });
+            if(failed.isEmpty())FAILED_DOOR_CLOSERS.remove(level);
+        }
         ResidenceData data=ResidenceData.get(level);
         Map<String,Long> scans=LAST_PERIODIC_DOOR_SCAN.computeIfAbsent(level,ignored->new HashMap<>());
         for(ResidenceData.Home home:new ArrayList<>(data.homes())){
@@ -466,6 +475,24 @@ public class VillagerResidenceEvents {
         }
     }
 
+    private static boolean doorCloserFailed(ServerLevel level,BlockPos door,UUID resident,long now){
+        var doors=FAILED_DOOR_CLOSERS.get(level);
+        if(doors==null)return false;
+        var attempts=doors.get(door.asLong());
+        if(attempts==null)return false;
+        return attempts.getOrDefault(resident,Long.MIN_VALUE)>now;
+    }
+
+    private static void deferDoorRoute(ServerLevel level,BlockPos door,Villager resident,boolean opening,long now){
+        RESIDENTIAL_DOOR_COOLDOWNS.computeIfAbsent(level,ignored->new HashMap<>())
+                .put(door.asLong(),now+DOOR_RETRY_COOLDOWN);
+        if(opening)return;
+        FAILED_DOOR_CLOSERS.computeIfAbsent(level,ignored->new HashMap<>())
+                .computeIfAbsent(door.asLong(),ignored->new HashMap<>())
+                .put(resident.getUUID(),now+4*DOOR_RETRY_COOLDOWN);
+        PENDING_OPEN_DOORS.computeIfAbsent(level,ignored->new HashMap<>()).putIfAbsent(door.asLong(),now);
+    }
+
     private void queueResidentialDoorTask(ServerLevel level,ResidenceData.Home home,List<BlockPos> candidates,long period){
         queueResidentialDoorTask(level,home,candidates,period,false);
     }
@@ -489,7 +516,9 @@ public class VillagerResidenceEvents {
             if(task.getBooleanOr("open", false)!=open){finishNightDoorClosure(active);continue;}
             ListTag doors=task.getListOrEmpty("doors");
             Set<Long> already=new HashSet<>();for(int i=0;i<doors.size();i++)already.add(((net.minecraft.nbt.LongTag)doors.get(i)).longValue());
-            for(BlockPos pos:candidates)if(already.add(pos.asLong()))doors.add(net.minecraft.nbt.LongTag.valueOf(pos.asLong()));
+            for(BlockPos pos:candidates)
+                if((open||!doorCloserFailed(level,pos,id,now))&&already.add(pos.asLong()))
+                    doors.add(net.minecraft.nbt.LongTag.valueOf(pos.asLong()));
             return;
         }
 
@@ -514,6 +543,7 @@ public class VillagerResidenceEvents {
         long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         boolean duringWork=phase<NIGHT_START||phase>=NIGHT_END;
         List<Villager> active=new ArrayList<>();Villager leader=null;
+        List<BlockPos> inspectedDoors=candidates;
         for(UUID id:home.residents){
             if(!(level.getEntity(id) instanceof Villager villager)||!villager.isAlive()||villager.isBaby()||villager.isNoAi()
                     ||br.com.kraftcity.military.Military.isSoldier(villager)||villager.isTrading()||villager.getPersistentData().contains(EMERALD_TRANSFER)
@@ -521,6 +551,7 @@ public class VillagerResidenceEvents {
                     ||br.com.kraftcity.employment.Employment.fleeing(villager)
                     ||level.isThundering()&&!home.contains(villager.blockPosition())
                     ||duringWork&&!level.isThundering()&&br.com.kraftcity.employment.Employment.active(villager))continue;
+            if(!open&&inspectedDoors.stream().allMatch(door->doorCloserFailed(level,door,id,now)))continue;
             if(leader==null)leader=villager;
             active.add(villager);
         }
@@ -576,6 +607,7 @@ public class VillagerResidenceEvents {
         }
         Villager taskOwner=chosen;
         candidates=new ArrayList<>(candidates);
+        if(!open)candidates.removeIf(door->doorCloserFailed(level,door,taskOwner.getUUID(),now));
         // Start with the farthest door so the resident closes doors behind itself
         // after passing through them, instead of reopening a nearer door to reach
         // the next assignment.
@@ -721,8 +753,8 @@ public class VillagerResidenceEvents {
                 villager.getNavigation().stop();
                 int attempts=task.getIntOr("attempts", 0)+1;task.putInt("attempts",attempts);
                 task.putLong("last_progress",now);task.remove("route_door");
-                if(attempts>=3){RESIDENTIAL_DOOR_COOLDOWNS.computeIfAbsent(level,ignored->new HashMap<>())
-                        .put(doorPos.asLong(),now+DOOR_RETRY_COOLDOWN);index++;task.putInt("index",index);task.putInt("attempts",0);continue;}
+                if(attempts>=3){deferDoorRoute(level,doorPos,villager,opening,now);
+                    index++;task.putInt("index",index);task.putInt("attempts",0);continue;}
             }
 
             long routeAttempt=task.getLongOr("last_route_attempt", 0L);
@@ -738,8 +770,8 @@ public class VillagerResidenceEvents {
             Path path=approach==null?null:br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,approach);
             if(path==null||!path.canReach()||path.getNodeCount()<=1){
                 int attempts=task.getIntOr("attempts", 0)+1;task.putInt("attempts",attempts);
-                if(attempts>=3){RESIDENTIAL_DOOR_COOLDOWNS.computeIfAbsent(level,ignored->new HashMap<>())
-                        .put(doorPos.asLong(),now+DOOR_RETRY_COOLDOWN);index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");}
+                if(attempts>=3){deferDoorRoute(level,doorPos,villager,opening,now);
+                    index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");}
                 return true;
             }
             task.putLong("route_door",doorPos.asLong());

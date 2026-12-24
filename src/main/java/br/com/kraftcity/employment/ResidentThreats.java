@@ -3,6 +3,7 @@ package br.com.kraftcity.employment;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.Comparator;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
@@ -33,8 +34,11 @@ public final class ResidentThreats {
         if (!(mob instanceof Enemy) || !mob.isAlive() || mob.isAlliedTo(resident)) return false;
         double distance = resident.distanceToSqr(mob);
         if (distance > NOTICE_RANGE * NOTICE_RANGE) return false;
-        if (mob.getTarget() == resident || resident.getLastHurtByMob() == mob
-                && resident.tickCount - resident.getLastHurtByMobTimestamp() < 60) return true;
+        boolean pursuit = mob.getTarget() == resident || resident.getLastHurtByMob() == mob
+                && resident.tickCount - resident.getLastHurtByMobTimestamp() < 60;
+        if (mob.getType() == EntityType.SLIME)
+            return distance <= 9 && (pursuit || resident.hasLineOfSight(mob));
+        if (pursuit) return true;
         if (mob instanceof Creeper creeper) {
             return (creeper.isIgnited() || creeper.getSwellDir() > 0) && resident.hasLineOfSight(mob);
         }

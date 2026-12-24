@@ -4,6 +4,7 @@ import br.com.kraftcity.builder.BuilderWork;
 import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentTraffic;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.ResidentialMeals;
@@ -32,8 +33,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class WorkerWaypointNavigationMixin {
     @Shadow @Final protected Mob mob;
     @Shadow protected Path path;
+    @Shadow protected double speedModifier;
     @Shadow protected float maxDistanceToWaypoint;
     @Unique private boolean kraftcity$centeredWaypoint;
+
+    @Inject(method="tick",at=@At("HEAD"))
+    private void kraftcity$retryOccupiedPassage(CallbackInfo callback) {
+        if (mob instanceof Villager resident && resident.level() instanceof ServerLevel level)
+            ResidentTraffic.retry(level, resident, (PathNavigation)(Object)this, path, speedModifier);
+    }
 
     @Inject(method="followThePath",at=@At(value="FIELD",
             target="Lnet/minecraft/world/entity/ai/navigation/PathNavigation;maxDistanceToWaypoint:F",

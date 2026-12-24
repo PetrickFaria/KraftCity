@@ -48,6 +48,10 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
             at=@At("RETURN"),cancellable=true)
     private void kraftcity$closedGate(PathfindingContext context,int x,int y,int z,CallbackInfoReturnable<PathType> callback){
         var level=context.level();
+        if (br.com.kraftcity.employment.ResidentTraffic.blocks(mob, x, y, z)) {
+            callback.setReturnValue(PathType.BLOCKED);
+            return;
+        }
         if(WolfTerritory.blocksStep(mob,x,y,z)){
             callback.setReturnValue(PathType.BLOCKED);
             return;

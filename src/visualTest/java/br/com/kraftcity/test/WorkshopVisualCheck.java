@@ -178,7 +178,10 @@ public final class WorkshopVisualCheck {
                     next();
                 }
             }
-            case 9 -> {if(RegistrationVisualCheck.tick(mc))return true;}
+            case 9 -> {
+                // Registration supervises each acknowledged UI step with its own stall limit.
+                return RegistrationVisualCheck.tick(mc);
+            }
             default -> {return true;}
         }
         require(age<430,"Workshop visual phase "+phase+" timed out");
