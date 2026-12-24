@@ -81,6 +81,14 @@ public final class IndustrialWork {
         if(!s.active||!l.hasChunkAt(s.pos))return;
         ButcherFence.retire(l,s);
         if(!industrial(s)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
+        if(v.getTags().contains("KraftDiagnosticApiary")&&l.getGameTime()%10==0){
+            System.out.println("APIARY_OUTER t="+l.getGameTime()+" day="+l.getDayTime()+" pos="+v.position()
+                +" target="+v.getNavigation().getTargetPos()+" ground="+v.onGround()+" flee="+Employment.fleeing(v)
+                +" sleeping="+v.isSleeping()+" returning="+v.getPersistentData().getBooleanOr("KCIndustrialReturnToPost",false)
+                +" owns="+ownsNavigation(v)+" weather="+l.isThundering()
+                +" grief="+l.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING)
+                +" busy="+v.getPersistentData());
+        }
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)){
             if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             return;

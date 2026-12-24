@@ -3817,6 +3817,7 @@ public final class IndustryGameTests {
         area.whenReady(h,()->{
             // The wider apiary can otherwise see fences and hives left by nearby batches.
             var f=fixture(h,Profession.BEEKEEPER,68,area.offset,post->{});
+            f.v.addTag("KraftDiagnosticApiary");
             f.l.setRainLevel(0);
             f.l.setThunderLevel(0);
             buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3851,6 +3852,8 @@ public final class IndustryGameTests {
             }).thenIdle(30).thenExecute(()->{
                 check(f.l.isEmptyBlock(fence.above())&&f.l.isEmptyBlock(fence.east().above()),"A connected fence was used");
                 f.l.removeBlock(fence.east(),false);
+                System.out.println("APIARY_SCENARIO isolated t=" + f.l.getGameTime() + " post=" + f.p
+                    + " fence=" + fence + " state=" + f.l.getBlockState(fence));
             }).thenWaitUntil(()->{
                 check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement"
                     +" worker="+f.v.position()+" stock="+count(f,Items.BEE_NEST)

@@ -89,6 +89,9 @@ final class ApiaryHiveStock {
         var navigation=worker.getNavigation();
         var approach=HIVE_APPROACHES.get(worker);
         boolean ownsApproach=approach!=null&&approach.station().equals(station.id)&&approach.path()==navigation.getPath();
+        if(worker.getTags().contains("KraftDiagnosticApiary")&&now%10==0)System.out.println("APIARY_SCAN t="+now+" pos="+worker.position()
+            +" next="+NEXT_SCAN.getOrDefault(worker,0L)+" active="+active.size()
+            +" own="+ownsApproach+" path="+navigation.getTargetPos()+" done="+navigation.isDone());
         if(!fetchingWood(worker)&&now<NEXT_SCAN.getOrDefault(worker,0L)){
             if(!ownsApproach){
                 HIVE_APPROACHES.remove(worker);
@@ -146,6 +149,13 @@ final class ApiaryHiveStock {
                         &&belongsHere(level,station,pos)&&facing(level,station,pos,area)!=null
                         &&level.getEntities(worker,new AABB(pos)).isEmpty())sites.add(pos);
             }
+            if(worker.getTags().contains("KraftDiagnosticApiary")){
+                var fence=station.pos.south(2).above();
+                System.out.println("APIARY_SITES t="+now+" pos="+worker.position()+" sites="+sites
+                    +" fenceState="+level.getBlockState(fence)+" targetState="+level.getBlockState(fence.above())
+                    +" entities="+level.getEntities(worker,new AABB(fence.above()))
+                    +" facing="+facing(level,station,fence.above(),area));
+            }
             sites.sort(Comparator.comparingDouble(pos->worker.distanceToSqr(Vec3.atCenterOf(pos))));
             for(var pos:sites)if(place(level,station,worker,pos,slot,area)){
                 rememberApproach(station,worker);
@@ -190,8 +200,12 @@ final class ApiaryHiveStock {
     private static boolean place(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,int slot,AABB area){
         var support=pos.below();
         var hit=new BlockHitResult(Vec3.atBottomCenterOf(pos),Direction.UP,support,false);
-        if(!ApiaryWork.visible(level,worker,hit.getLocation(),support))
-            return ApiaryWork.approachHiveInteraction(level,station,worker,pos,hit.getLocation(),support);
+        if(!ApiaryWork.visible(level,worker,hit.getLocation(),support)){
+            boolean routed=ApiaryWork.approachHiveInteraction(level,station,worker,pos,hit.getLocation(),support);
+            if(worker.getTags().contains("KraftDiagnosticApiary"))System.out.println("APIARY_APPROACH t="+level.getGameTime()+" eye="+worker.getEyePosition()
+                +" destination="+hit.getLocation()+" route="+routed+" path="+worker.getNavigation().getTargetPos());
+            return routed;
+        }
         var direction=facing(level,station,pos,area);
         var item=station.getItem(slot);
         if(direction==null||!isHive(item)||!IndustrialWork.allowed(level,station,worker,pos,null,"apiary_hive_place")
@@ -213,6 +227,8 @@ final class ApiaryHiveStock {
             actor.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
             if(!success)station.setItem(slot,backup);
         }
+        if(worker.getTags().contains("KraftDiagnosticApiary"))System.out.println("APIARY_PLACE t="+level.getGameTime()+" actor="+actor.position()
+            +" target="+pos+" success="+success);
         if(!success)return false;
         station.setChanged();
         worker.getNavigation().stop();
