@@ -3820,11 +3820,11 @@ public final class IndustryGameTests {
             f.l.setRainLevel(0);
             f.l.setThunderLevel(0);
             buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-            var start=Vec3.atBottomCenterOf(f.p.above());
-            f.v.setPos(start);
-            // Work from the apiary floor rather than letting the hive blocks serve as steps.
+            // The active hive hides the extra nest from the post. Start on the floor
+            // beside the nest so collection does not spend the placement test's route budget.
             var active=f.p.east().above(2);
             var extra=f.p.east(2).above(2);
+            f.v.setPos(Vec3.atBottomCenterOf(extra.north().below()));
             for(var support:List.of(active.below(),extra.below()))
                 f.l.setBlockAndUpdate(support,Blocks.STONE.defaultBlockState());
             var fence=f.p.south(2).above();
