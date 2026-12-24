@@ -736,7 +736,8 @@ public class VillagerResidenceEvents {
                 index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");continue;
             }
             if(villager.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(doorPos))<=2.25D){
-                if(!opening&&transferRouteUsesDoor(level,data,doorPos))return true;
+                if(!opening&&(transferRouteUsesDoor(level,data,doorPos)
+                        || br.com.kraftcity.employment.WorkerGates.residentCrossingDoor(level, doorPos, villager))) return true;
                 villager.getNavigation().stop();
                 villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
                 villager.getBrain().eraseMemory(MemoryModuleType.PATH);
@@ -1394,6 +1395,14 @@ public class VillagerResidenceEvents {
         var home=ResidenceData.get(level).owner(villager.getUUID());
         return home!=null&&home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)
             &&level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity;
+    }
+
+    public static boolean returningThroughHomeDoor(ServerLevel level, Villager resident, BlockPos door) {
+        var tag = resident.getPersistentData();
+        if (!tag.getBooleanOr(RETURN_ACTIVE, false) || tag.contains(NIGHT_DOOR_TASK)) return false;
+        var home = ResidenceData.get(level).owner(resident.getUUID());
+        return home != null && home.dimension.equals(level.dimension()) && withinDoorBounds(door, home)
+            && homeKey(home).equals(tag.getStringOr(RETURN_HOME, ""));
     }
 
     public static boolean returningFromWork(Villager resident){

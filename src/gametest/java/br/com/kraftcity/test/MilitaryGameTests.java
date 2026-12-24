@@ -1444,6 +1444,61 @@ public final class MilitaryGameTests {
             }).thenSucceed();
         });
     }
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=630, environment="residenciasaldeoes:batch/guard_room_ladder_departure")
+    public static void integral_archer_uses_ground_landing_when_the_door_leads_to_a_ladder(GameTestHelper h) {
+        var f = fixture(h, 36);
+        clearTestHostiles(f);
+        var upper = f.home.above(3);
+        var doorway = upper.north(2);
+        var shaft = doorway.north(2);
+        var landing = shaft.below(5);
+        for (var floor : BlockPos.betweenClosed(f.home.offset(-6, -3, -7), f.p.offset(7, -3, 5)))
+            f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        for (var floor : BlockPos.betweenClosed(upper.offset(-3, -1, -3), upper.offset(3, -1, 2)))
+            f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        for (var cell : BlockPos.betweenClosed(upper.offset(-3, 0, -2), upper.offset(3, 2, 2))) {
+            boolean wall = Math.abs(cell.getX() - upper.getX()) == 3 || Math.abs(cell.getZ() - upper.getZ()) == 2;
+            if ((wall || cell.getY() == upper.getY() + 2) && !cell.equals(doorway) && !cell.equals(doorway.above()))
+                f.l.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+        }
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH);
+        f.l.setBlockAndUpdate(doorway, door);
+        f.l.setBlockAndUpdate(doorway.above(), door.setValue(DoorBlock.HALF,
+            net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST);
+        for (var cell : BlockPos.betweenClosed(landing, shaft)) {
+            f.l.setBlockAndUpdate(cell.east(), Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(cell, ladder);
+        }
+        f.l.setBlockAndUpdate(f.p.east(5).below(2), Blocks.STONE.defaultBlockState());
+        var post = Vec3.atBottomCenterOf(f.p.above());
+        mode(f, Military.Mode.GUARD);
+        f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+        f.s.military.putString("shift", "INTEGRAL");
+        f.s.military.putBoolean("guard_order", true);
+        f.v.setPos(Vec3.atBottomCenterOf(upper.north()));
+        f.v.setOnGround(true);
+        ForgeFixtures.setDayTime(f.l, 14000);
+        f.v.setNoAi(false);
+        var descended = new boolean[1];
+        h.onEachTick(() -> {
+            var feet = f.v.blockPosition();
+            descended[0] |= feet.getX() == shaft.getX() && feet.getZ() == shaft.getZ()
+                && feet.getY() > landing.getY() && feet.getY() < shaft.getY();
+        });
+        h.startSequence().thenWaitUntil(() -> check(f.v.distanceToSqr(post) < .01 && descended[0],
+            "Integral archer did not descend through the home ladder and reach its post: "
+                + f.v.position() + " -> " + f.v.getNavigation().getTargetPos() + " post=" + post
+                + " doorway=" + doorway + " " + f.l.getBlockState(doorway) + " shaft=" + shaft
+                + " descended=" + descended[0] + " active=" + ResidentialLadderRoute.active(f.v)
+                + " navigation=" + f.v.getNavigation().getPath() + " state=" + f.s.military))
+            .thenIdle(12).thenExecute(() -> {
+                check(f.v.distanceToSqr(post) < .01 && f.v.getUUID().equals(f.s.worker),
+                    "Archer did not maintain guard with its original station");
+                f.v.discard();
+            }).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/military_elevated_archer")
     public static void archer_opens_door_climbs_and_only_fires_from_the_guard_post(GameTestHelper h){
         verifyRaisedArcher(h,3,false,true);
@@ -1982,6 +2037,15 @@ public final class MilitaryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/military_guard_rainy_dawn")
     public static void guard_leaves_a_rain_closed_residence_and_reaches_post_on_two_shifts(GameTestHelper h) {
+        exerciseGuardDoorTransitions(h, false);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=500,environment="residenciasaldeoes:batch/integral_guard_rest_shift_switch")
+    public static void integral_archer_wakes_after_either_rest_shift_and_returns_to_guard(GameTestHelper h) {
+        exerciseGuardDoorTransitions(h, true);
+    }
+
+    private static void exerciseGuardDoorTransitions(GameTestHelper h, boolean integralArcher) {
         var f=fixture(h,24);
         clearTestHostiles(f);
         for(var cell:BlockPos.betweenClosed(f.home.offset(-2,0,-2),f.p.offset(3,0,3)))
@@ -2002,20 +2066,29 @@ public final class MilitaryGameTests {
             net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         f.l.setWeatherParameters(0,12000,true,false);
         mode(f,Military.Mode.GUARD);
+        if (integralArcher) f.s.equipment.setItem(0, new ItemStack(Items.BOW));
         f.v.setNoAi(false);
         var sequence=h.startSequence();
         for(int day=0;day<2;day++){
             long start=24000L*day;
+            boolean daytimeRest = integralArcher && day == 1;
             sequence.thenExecute(()->{
-                br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, start+14000);
+                if (integralArcher) f.s.military.putString("shift", daytimeRest ? "NIGHT" : "DAY");
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, start+(daytimeRest ? 1000 : 14000));
                 f.v.startSleeping(bed);
             }).thenIdle(5).thenExecute(()->{
                 check(f.v.isSleeping(),"Guard was awake before dawn");
-                br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, start+22999);
+                if (integralArcher) {
+                    check(!Military.onDuty(f.l, f.s), "The old shift did not enter rest");
+                    f.s.military.putString("shift", "INTEGRAL");
+                } else br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, start+22999);
             }).thenWaitUntil(()->check(!f.v.isSleeping()&&f.v.getX()>door.getX()+1,
                 "Guard did not cross the closed residential door: position="+f.v.position()+" path="+f.v.getNavigation().getTargetPos()))
               .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
                 "Guard did not reach the post after crossing the door"));
+            if (integralArcher) sequence.thenExecute(() ->
+                check(Military.mode(f.s) == Military.Mode.GUARD && Military.shift(f.s) == Military.Shift.INTEGRAL
+                    && f.v.getUUID().equals(f.s.worker), "Archer lost the saved order or worker identity"));
         }
         sequence.thenExecute(()->{f.l.setWeatherParameters(10000,0,false,false);f.v.discard();}).thenSucceed();
     }

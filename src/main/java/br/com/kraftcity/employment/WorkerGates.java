@@ -115,6 +115,7 @@ public final class WorkerGates {
                 &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
                     ||br.com.kraftcity.military.Military.guardReturning(level,worker)
                     ||VillagerResidenceEvents.returningFromWork(worker)
+                    ||VillagerResidenceEvents.returningThroughHomeDoor(level,worker,pos)
                     ||VillagerResidenceEvents.approachingResidentialBed(level,worker)
                     ||br.com.residenciasaldeoes.ResidentialMeals.eating(worker)
                     ||workingInOrdinaryRain(level,worker));
@@ -137,24 +138,30 @@ public final class WorkerGates {
         if(path==null||path.isDone())return;
         long now=level.getGameTime();
         if(NEXT_OPEN.getOrDefault(worker,Long.MIN_VALUE)>now)return;
-        for(int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+4);i++){
-            var pos=path.getNode(i).asBlockPos();
-            if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>6.25)continue;
-            var state=level.getBlockState(pos);
-            boolean door=state.is(BlockTags.WOODEN_DOORS)&&state.getBlock() instanceof DoorBlock
-                &&!worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
-                &&!worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer");
-            if(!door&&!(state.getBlock() instanceof FenceGateBlock))continue;
-            if(!passable(level,worker,pos))continue;
-            if(door&&state.getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER){
-                pos=pos.below();
-                state=level.getBlockState(pos);
-                if(!(state.getBlock() instanceof DoorBlock))continue;
-            }
-            if(state.getValue(BlockStateProperties.OPEN))continue;
-            open(level,worker,station,pos,state,door);
-            return;
+        // The pathfinder may start inside the threshold, then advance past its
+        // first node while the closed leaf is still in front of the villager.
+        if (openWalkingPassage(level, worker, station, worker.blockPosition())) return;
+        for (int i = path.getNextNodeIndex(); i < Math.min(path.getNodeCount(), path.getNextNodeIndex() + 4); i++) {
+            if (openWalkingPassage(level, worker, station, path.getNode(i).asBlockPos())) return;
         }
+    }
+
+    private static boolean openWalkingPassage(ServerLevel level, Villager worker, EmploymentData.Station station,
+                                              BlockPos pos) {
+        if (!level.hasChunkAt(pos) || worker.distanceToSqr(Vec3.atCenterOf(pos)) > 6.25) return false;
+        var state = level.getBlockState(pos);
+        boolean door = state.is(BlockTags.WOODEN_DOORS) && state.getBlock() instanceof DoorBlock
+            && !worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
+            && !worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer");
+        if (!door && !(state.getBlock() instanceof FenceGateBlock)) return false;
+        if (door && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {
+            pos = pos.below();
+            state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof DoorBlock)) return false;
+        }
+        if (state.getValue(BlockStateProperties.OPEN) || !passable(level, worker, pos)) return false;
+        open(level, worker, station, pos, state, door);
+        return true;
     }
 
     public static boolean openFenceGate(ServerLevel level,Villager worker,BlockPos pos){
@@ -336,6 +343,20 @@ public final class WorkerGates {
         data.setDirty();
         if(station!=null&&station.worker!=null&&station.profession==Profession.BREEDER)
             IndustrialWork.alert(level,station,"gate_close","O fechamento do portão foi impedido. Nova tentativa em instantes.");
+        return false;
+    }
+
+    public static boolean residentCrossingDoor(ServerLevel level, BlockPos door, Villager closer) {
+        var opening = new AABB(door).expandTowards(0, 1, 0).inflate(.55, 0, .55);
+        for (var resident : level.getEntitiesOfClass(Villager.class, opening,
+                candidate -> candidate != closer && !candidate.isSleeping() && !candidate.isNoAi())) {
+            var path = resident.getNavigation().getPath();
+            if (path == null || path.isDone()) continue;
+            if (resident.blockPosition().equals(door)) return true;
+            for (int i = path.getNextNodeIndex(); i < Math.min(path.getNodeCount(), path.getNextNodeIndex() + 2); i++) {
+                if (path.getNode(i).asBlockPos().equals(door) && passable(level, resident, door)) return true;
+            }
+        }
         return false;
     }
 

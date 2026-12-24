@@ -169,7 +169,10 @@ final class MilitaryArea {
         }
         // A passage in the preview can belong to a different floor or enclosure.
         // Try a physical route to the same post before retrying inaccessible gates.
-        if(exits.isEmpty()||returnFromMeal(soldier,station.pos.above(),CHASE)){
+        var post = station.pos.above();
+        if (returnFromMeal(soldier, post, CHASE)
+                || br.com.kraftcity.employment.ResidentialLadderRoute.leaveForMilitaryDuty(level, soldier, post, CHASE)
+                || exits.isEmpty()) {
             finishResidenceExit(station);
             return false;
         }
@@ -235,7 +238,8 @@ final class MilitaryArea {
 
     boolean returnFromMeal(Villager soldier,BlockPos post,double speed){
         var navigation=soldier.getNavigation();
-        if(!navigation.isDone()&&post.equals(navigation.getTargetPos())&&loaded(soldier,navigation.getPath()))return true;
+        var current = navigation.getPath();
+        if (!navigation.isDone() && post.equals(navigation.getTargetPos()) && current.canReach() && loaded(soldier, current)) return true;
         if(!soldier.level().hasChunkAt(post))return false;
         ensureGroundContact(soldier);
         var path=route(soldier,post);
@@ -246,9 +250,12 @@ final class MilitaryArea {
 
     boolean returnToGuard(Villager soldier,BlockPos post,double speed){
         var navigation=soldier.getNavigation();
-        if(!navigation.isDone()&&post.equals(navigation.getTargetPos()))return true;
         long now=soldier.level().getGameTime();
+        var current = navigation.getPath();
+        if (!navigation.isDone() && post.equals(navigation.getTargetPos()) && current.canReach() && loaded(soldier, current)) return true;
         if(now<GUARD_RETRY.getOrDefault(soldier,Long.MIN_VALUE))return false;
+        // Vanilla can retain the intended target on a partial route whose end is a wall.
+        if (!navigation.isDone() && post.equals(navigation.getTargetPos())) navigation.stop();
         if(move(soldier,Vec3.atBottomCenterOf(post),speed)){
             GUARD_RETRY.remove(soldier);
             return true;

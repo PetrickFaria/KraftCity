@@ -79,6 +79,7 @@
     "WorkerLandStrollMixin",
     "HusbandryGateCollisionMixin",
     "WorkerWaypointNavigationMixin",
+    "ResidentPassagePushMixin",
     "MealSeatingCollisionMixin",
     "MealLookControlAccessor",
     "MilitaryEquipmentMixin",

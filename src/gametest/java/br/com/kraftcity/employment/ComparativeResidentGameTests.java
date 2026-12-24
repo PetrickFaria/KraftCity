@@ -20,6 +20,114 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class ComparativeResidentGameTests {
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/door_after_saved_waypoint", maxTicks=210)
+    public static void resident_reopens_its_occupied_threshold_after_route_restarts(GameTestHelper helper) {
+        var level = helper.getLevel();
+        ForgeFixtures.setDayTime(level, 1000);
+        var home = new BlockPos(11, 1, 2);
+        helper.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get());
+        for (int x = 3; x <= 11; x++) for (int z = 5; z <= 9; z++)
+            helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        var door = helper.absolutePos(new BlockPos(7, 2, 7));
+        setDoor(level, door, Direction.WEST);
+        var resident = helper.spawn(EntityType.VILLAGER, new BlockPos(7, 2, 7));
+        resident.setAge(0);
+        helper.assertTrue(ResidenceData.get(level).link(level, helper.absolutePos(home), resident).equals("ok"), "Resident not linked");
+        resident.getBrain().removeAllBehaviors();
+        var goal = door.east(2);
+        var sawOpening = new boolean[1];
+        helper.onEachTick(() -> sawOpening[0] |= level.getBlockState(door).getValue(DoorBlock.OPEN));
+        helper.startSequence().thenIdle(3).thenExecute(() -> {
+            resident.setPos(door.getX() + .51, door.getY(), door.getZ() + .5);
+            resident.setOnGround(true);
+            // This is the saved-world failure: the first usable waypoint is
+            // across the closed leaf, with the villager still in the door cell.
+            var route = new net.minecraft.world.level.pathfinder.Path(java.util.List.of(
+                new net.minecraft.world.level.pathfinder.Node(goal.getX(), goal.getY(), goal.getZ())), goal, true);
+            helper.assertTrue(resident.getNavigation().moveTo(route, .8), "Could not start the recovered route");
+        }).thenWaitUntil(() -> helper.assertTrue(sawOpening[0] && resident.getX() > door.getX() + 1.5,
+            "Resident still blocked by the door behind its next waypoint: " + resident.position()))
+          .thenWaitUntil(() -> helper.assertTrue(!level.getBlockState(door).getValue(DoorBlock.OPEN),
+            "Door did not close after the resident cleared the access"))
+          .thenExecute(resident::discard).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/three_residents_night_entrance", maxTicks=370)
+    public static void three_unemployed_residents_share_one_closed_entrance_at_night(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var home = new BlockPos(8, 1, 10);
+        helper.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get());
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(helper.absolutePos(home))).setDimensions(9, 5);
+        for (int x = 3; x <= 12; x++) for (int z = 2; z <= 13; z++) {
+            if (!new BlockPos(x, 1, z).equals(home)) helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            if (z <= 5 && (x == 7 || x == 9) || z == 5 && x != 8) {
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+                helper.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+            }
+        }
+        var entrance = helper.absolutePos(new BlockPos(8, 2, 5));
+        setDoor(level, entrance, Direction.SOUTH);
+        var residents = new java.util.ArrayList<Villager>();
+        for (int i = 0; i < 3; i++) {
+            var villager = helper.spawn(EntityType.VILLAGER, new BlockPos(8, 2, 2 + i));
+            villager.setAge(0);
+            helper.assertTrue(ResidenceData.get(level).link(level, helper.absolutePos(home), villager).equals("ok"),
+                "Night resident not linked");
+            residents.add(villager);
+            var bed = helper.absolutePos(new BlockPos(6 + 2 * i, 2, 11));
+            var head = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+            level.setBlockAndUpdate(bed.north(), head);
+            level.setBlockAndUpdate(bed, head.setValue(BedBlock.PART, BedPart.HEAD));
+        }
+        ForgeFixtures.setDayTime(level, 14500);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(
+            residents.stream().allMatch(v -> v.getZ() > entrance.getZ() + 1 && v.isSleeping()),
+            "Three residents did not make it from the queue to their own beds: " + residents.stream().map(Villager::position).toList()))
+            .thenWaitUntil(() -> helper.assertTrue(!level.getBlockState(entrance).getValue(DoorBlock.OPEN),
+                "The entrance stayed open after all residents crossed"))
+            .thenExecute(() -> residents.forEach(Villager::discard)).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/opposed_residents_one_block_stair", maxTicks=400)
+    public static void residents_pass_in_opposite_directions_on_one_block_stairs(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var home = new BlockPos(7, 2, 4);
+        helper.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get());
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(helper.absolutePos(home))).setDimensions(9, 5);
+        for (int x = 2; x <= 12; x++) {
+            int y = x <= 6 ? 1 : 2;
+            helper.setBlock(new BlockPos(x, y, 7), Blocks.STONE);
+            for (int z : new int[]{6, 8}) for (int wy = y; wy <= y + 3; wy++)
+                helper.setBlock(new BlockPos(x, wy, z), Blocks.STONE);
+        }
+        level.setBlockAndUpdate(helper.absolutePos(new BlockPos(7, 2, 7)), Blocks.STONE_STAIRS.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.EAST));
+        var eastbound = helper.spawn(EntityType.VILLAGER, new BlockPos(4, 2, 7));
+        var westbound = helper.spawn(EntityType.VILLAGER, new BlockPos(10, 3, 7));
+        for (var resident : java.util.List.of(eastbound, westbound)) {
+            resident.setAge(0);
+            helper.assertTrue(ResidenceData.get(level).link(level, helper.absolutePos(home), resident).equals("ok"), "Stair walker not linked");
+            resident.getBrain().removeAllBehaviors();
+        }
+        var eastGoal = helper.absolutePos(new BlockPos(11, 3, 7));
+        var westGoal = helper.absolutePos(new BlockPos(3, 2, 7));
+        helper.startSequence().thenIdle(3).thenExecute(() -> {
+            helper.assertTrue(eastbound.getNavigation().moveTo(eastGoal.getX() + .5, eastGoal.getY(), eastGoal.getZ() + .5, .8),
+                "Ascending route unavailable");
+            helper.assertTrue(westbound.getNavigation().moveTo(westGoal.getX() + .5, westGoal.getY(), westGoal.getZ() + .5, .8),
+                "Descending route unavailable");
+        }).thenWaitUntil(() -> helper.assertTrue(eastbound.blockPosition().distSqr(eastGoal) <= 1
+                && westbound.blockPosition().distSqr(westGoal) <= 1,
+                "Opposite stair traffic did not finish: " + eastbound.position() + ", " + westbound.position()))
+          .thenExecute(() -> { eastbound.discard(); westbound.discard(); }).thenSucceed();
+    }
+
+    private static void setDoor(net.minecraft.server.level.ServerLevel level, BlockPos door, Direction facing) {
+        var closed = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, facing);
+        level.setBlockAndUpdate(door, closed);
+        level.setBlockAndUpdate(door.above(), closed.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/slime_close_flight", maxTicks=260)
     public static void resident_flees_only_when_slime_reaches_three_blocks(GameTestHelper helper) {
         var level=helper.getLevel();

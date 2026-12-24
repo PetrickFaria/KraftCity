@@ -69,6 +69,11 @@ abstract class WorkerWaypointNavigationMixin {
             return false;
         }
         if (!(mob instanceof Villager worker)) return false;
+        for (int i = Math.max(0, next - 1); i < Math.min(path.getNodeCount(), next + 2); i++) {
+            var cell = path.getNode(i).asBlockPos();
+            if ((kraftcity$isDoorway(level, cell) || kraftcity$isDoorway(level, cell.below()))
+                    && br.com.kraftcity.employment.WorkerGates.manages(level, worker)) return true;
+        }
         if (VillagerResidenceEvents.returningFromWork(worker)) {
             int y = path.getNode(next).y;
             if (y != worker.getBlockY() || next + 1 < path.getNodeCount() && path.getNode(next + 1).y != y) {

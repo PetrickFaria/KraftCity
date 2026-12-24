@@ -735,7 +735,9 @@ public final class Military {
                         &&Math.abs(workFeet.getY()-home.pos.getY()-1)>=3;
                 if(availableForCommute&&otherFloor
                         &&ResidentialLadderRoute.leaveForMilitaryDuty(l,v,workFeet,MilitaryArea.CHASE))return;
-                approachGuardPost(l,v,workFeet,area,MilitaryArea.CHASE);
+                if (!approachGuardPost(l,v,workFeet,area,MilitaryArea.CHASE) && availableForCommute
+                        && home!=null && home.dimension.equals(l.dimension()) && home.contains(v.blockPosition()))
+                    ResidentialLadderRoute.leaveForMilitaryDuty(l,v,workFeet,MilitaryArea.CHASE);
                 return;
             }
             s.military.remove("guard_order");
