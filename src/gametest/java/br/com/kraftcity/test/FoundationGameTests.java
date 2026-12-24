@@ -201,7 +201,12 @@ public final class FoundationGameTests {
         KraftCity.CREATIVE_TAB.get().buildContents(new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(
             h.getLevel().enabledFeatures(), true, h.getLevel().registryAccess()));
         var items = List.copyOf(KraftCity.CREATIVE_TAB.get().getDisplayItems());
-        check(items.size() == 11 && items.get(0).is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
+        check(items.size() == 14 && items.getFirst().is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
+        for (var bucket : List.of(br.com.kraftcity.aquarium.AquariumBuckets.SQUID,
+                br.com.kraftcity.aquarium.AquariumBuckets.GLOW_SQUID, br.com.kraftcity.aquarium.AquariumBuckets.NAUTILUS)) {
+            check(items.stream().filter(stack -> stack.is(bucket.get())).count() == 1,
+                    "The aquatic bucket must appear once in the creative tab: " + bucket.getId());
+        }
         check(BuiltInRegistries.BLOCK.getKey(ResidenciasDosAldeoes.ANCHOR.get())
                 .equals(Identifier.fromNamespaceAndPath("residenciasaldeoes", "ancora_residencial")), "Residential ID changed");
         check(BuiltInRegistries.BLOCK.keySet().stream().noneMatch(id -> id.getNamespace().equals("kraftcity")), "Placeholder blocks registered");

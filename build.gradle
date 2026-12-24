@@ -140,7 +140,7 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
             if (name == 'aquarist_five_births') {
                 settings.add([type: 'minecraft:game_rules', rules: ['minecraft:advance_time': false, 'minecraft:advance_weather': false]])
             }
-            if (name == 'farmer_replant_preflight') {
+            if (name in ['farmer_replant_preflight', 'farmer_area_hoe']) {
                 // The neighboring crop and soil are intentionally compared by exact state.
                 settings.add([type: 'minecraft:game_rules', rules: ['minecraft:random_tick_speed': 0]])
             }

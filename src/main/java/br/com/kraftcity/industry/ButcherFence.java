@@ -399,7 +399,10 @@ final class ButcherFence {
                     return guide(level,worker,animal);
                 }
             }
+            var lane = animalCrossingLane(animal, landing, exit);
             if(worker.distanceToSqr(animal)>9&&worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25){
+                if (animal.distanceToSqr(Vec3.atBottomCenterOf(landing)) <= 2.25
+                        && approachClearGateSide(level, worker, gate, landing, approach, lane)) return guide(level, worker, animal);
                 if(FarmerLogistics.approachLivestock(level,worker,animal)==0)return guide(level,worker,animal);
                 if(returning&&FarmerLogistics.approachWalkableCell(level,worker,gate.relative(inside))==0)
                     return guide(level,worker,animal);
@@ -415,7 +418,6 @@ final class ButcherFence {
                 }
                 continue;
             }
-            var lane=animalCrossingLane(animal,landing,exit);
             if(worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25||worker.getBoundingBox().intersects(lane)){
                 if(approachClearGateSide(level,worker,gate,landing,approach,lane))return guide(level,worker,animal);
                 continue;
@@ -477,8 +479,11 @@ final class ButcherFence {
             landing = passageEnd(level, gate.relative(approach), approach);
             if (landing == null) return false;
         }
-        var stands=List.of(landing.relative(approach.getCounterClockWise()),
-            landing.relative(approach.getClockWise()),landing.relative(approach));
+        var left = approach.getCounterClockWise();
+        var right = approach.getClockWise();
+        var stands = new ArrayList<>(List.of(landing.relative(left), landing.relative(right), landing.relative(approach),
+                landing.relative(left, 2), landing.relative(right, 2)));
+        stands.sort(Comparator.comparingDouble(stand -> stand.distToCenterSqr(worker.position())));
         for(var stand:stands){
             var feet=Vec3.atBottomCenterOf(stand);
             if(feet.distanceToSqr(Vec3.atCenterOf(gate))>6.25
@@ -493,7 +498,7 @@ final class ButcherFence {
                         IndustrialWork.professionalSpeed(level, worker));
                 return true;
             }
-            if(gateLanding(level,worker,stand)==0)return true;
+            if (FarmerLogistics.approachGateSide(level, worker, stand) == 0) return true;
         }
         return false;
     }

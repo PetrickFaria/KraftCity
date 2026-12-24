@@ -515,7 +515,8 @@ public final class IndustrialWork {
         return false;
     }
     private static boolean shear(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> animals) {
-        int slot = find(station, stack -> stack.is(Items.SHEARS), 0, EmploymentData.PAYMENT);
+        int slot = station.profession == Profession.SHEPHERD ? EmploymentData.TOOL
+                : find(station, stack -> stack.is(Items.SHEARS), 0, EmploymentData.PAYMENT);
         if (slot < 0) return false;
         var tool = station.getItem(slot);
         for (var animal : animals) {

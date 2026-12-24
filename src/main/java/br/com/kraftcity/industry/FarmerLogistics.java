@@ -114,6 +114,11 @@ public final class FarmerLogistics {
         return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
     }
 
+    static int approachGateSide(ServerLevel level, Villager worker, BlockPos pos) {
+        return approach(level, worker, pos, .42, 0, path -> walkableRoute(level, worker, path)
+                && clearOfNearbyLivestock(level, worker, path));
+    }
+
     static int approachDockCell(ServerLevel level,Villager worker,BlockPos pos) {
         return withDryDockSearch(worker,()->approach(level,worker,pos,.68,0,
                 path->dockPathWalkable(level,worker,path)));

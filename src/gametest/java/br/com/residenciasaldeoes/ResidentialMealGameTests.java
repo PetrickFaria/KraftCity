@@ -1611,7 +1611,8 @@ public final class ResidentialMealGameTests {
         var level=h.getLevel();
         var meal=apartmentMeal(h,20,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,25,false);
         // Same horizontal detection area, one block outside the vertical limit.
-        var excluded=supplier(level,meal.home.east(13).below(26),Profession.BAKER,new ItemStack(Items.BREAD,7));
+        var excluded=supplier(level,meal.home.east(13).below(27),Profession.BAKER,new ItemStack(Items.BREAD,7));
+        check(excluded.getBlockPos().getY() == meal.home.getY() - 26, "fixture missed the Y-26 exclusion");
         var data=ResidenceData.get(level);
         h.startSequence().thenWaitUntil(()->{
             checkApartmentMeal(level,meal,Food.ROAST);

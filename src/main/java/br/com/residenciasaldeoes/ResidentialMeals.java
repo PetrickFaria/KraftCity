@@ -371,11 +371,11 @@ public final class ResidentialMeals {
                         pos -> Optional.ofNullable(sourceApproach(level, resident, pos))).isPresent()).findFirst();
                 if (reachable.isEmpty()) continue;
                 var source = reachable.orElseThrow();
-                boolean singlePlate = hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies);
+                boolean singlePlate = hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies, chestApproaches);
                 return new Order(food, source, plate, chestApproaches.get(source.chest).orElseThrow(), singlePlate);
             }
             return new Order(food, null, plate, null,
-                    hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies));
+                    hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies, chestApproaches));
         }
         return null;
     }
@@ -383,14 +383,18 @@ public final class ResidentialMeals {
     private static boolean hasCompetingFood(ServerLevel level, ResidenceData.Home home, Villager resident,
                                            Food food, List<BlockPos> plates,
                                            Supplier<List<ProfessionalSupply.Source>> suppliers, CompoundTag stock,
-                                           Map<Food, List<Source>> supplies) {
+                                           Map<Food, List<Source>> supplies, Map<BlockPos, Optional<BlockPos>> chestApproaches) {
         // With no empty plates left, the remaining deliveries just replenish existing food.
         if (plates.stream().noneMatch(pos -> isPlate(level, home, pos)
                 && IronPlateBlock.food(level.getBlockState(pos)) == Food.EMPTY)) return false;
         for (var alternative : MENU) {
             if (alternative == food || deliveryPlates(level, home, resident, alternative, null, plates).isEmpty()) continue;
-            if (count(stock.getListOrEmpty(alternative.name())) > 0 || !supplies.computeIfAbsent(alternative,
-                    kind -> sources(level, resident, kind, suppliers.get())).isEmpty()) return true;
+            if (count(stock.getListOrEmpty(alternative.name())) > 0) return true;
+            var sources = supplies.computeIfAbsent(alternative, kind -> sources(level, resident, kind, suppliers.get()));
+            for (var source : sources) {
+                if (chestApproaches.computeIfAbsent(source.chest,
+                        pos -> Optional.ofNullable(sourceApproach(level, resident, pos))).isPresent()) return true;
+            }
         }
         return false;
     }
