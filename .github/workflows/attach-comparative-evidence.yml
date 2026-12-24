@@ -1,0 +1,37 @@
+name: Attach comparative worlds to KraftCity 1.2.28
+
+on:
+  push:
+    branches: [audit/comparative-assets-1.2.28]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach-worlds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the audited release and attach its worlds and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=neoforge-1.21.11-v1.2.28
+          commit=0e2d2ba4b78a15ff3e625ae06be4ffe1912f0ab2
+          official_validation=51485859869
+          official_publication=51489310679
+          for run in "$official_validation" "$official_publication"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg commit "$commit" \
+              '.head_sha == $commit and .conclusion == "success"'
+          done
+          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" == "$commit" ]]
+          cd comparative-assets
+          sha256sum --check SHA256SUMS.txt
+          for asset in *.zip; do
+            unzip -tq "$asset"
+            gh release upload "$tag" "$asset" --repo "$GITHUB_REPOSITORY"
+          done
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | [.name, .size, .url] | @tsv'

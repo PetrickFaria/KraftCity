@@ -1,0 +1,4 @@
+d13ab5a2be70f4d820d3b136826b846aaa6528aa4b843f7787e649080506945f  KraftCity-Cidade-Comparativa-Forge-1.2.24.zip
+325909fe9952881880501ed23b365911d29de733ed9a255ef21f280adf98db5e  KraftCity-Cidade-Comparativa-NeoForge-1.2.27.zip
+1b58c410f1fd12f9448f1aaf6a648f986cd93acf42c73ed004939f9d553c126c  KraftCity-Cidade-Comparativa-NeoForge-1.2.28.zip
+6ffc2841af40604bb9478a9bdba0053bd66e9bcba95b0ad22e7458b7d02f5c36  KraftCity-Evidencias-Comparativas-1.2.28.zip
