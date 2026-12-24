@@ -77,6 +77,11 @@ if not recipe_shot.is_file() or recipe_shot.stat().st_mtime<started or 'FIVE_MAI
 for marker in ("RESIDENT_PROFESSION_NAME_TAG_PASSED", "BUILDER_WORLD_LABEL_AND_BAR_PASSED"):
     if marker not in text:
         fail("Missing real-client regression evidence: "+marker)
+for marker in ("RESIDENT_CUSTOM_SKIN_NEUTRAL_PREVIEW_PASSED", "MILITARY_INTEGRAL_SHIFT_CLIENT_SYNC_PASSED",
+               "BUILDER_CURSOR_RETAINED library-to-editor", "BUILDER_CURSOR_RETAINED builder-to-payment",
+               "BUILDER_CURSOR_RETAINED payment-to-builder"):
+    if marker not in text:
+        fail("Missing current visual evidence: " + marker)
 if "IRON_PLATE_MODELS_PASSED" not in text:
     fail("Iron plate states did not reach the first Forge client.")
 if "IRON_PLATE_SERVING_PROGRESSION_PASSED" not in text:

@@ -112,6 +112,8 @@ public final class BuilderMenu extends AbstractContainerMenu {
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal,int page){
         var active=BuilderData.get(p.level()).activeJob(s);
+        // Replace the previous menu without exposing the game view between two GUI screens.
+        if (p.containerMenu != p.inventoryMenu) p.doCloseContainer();
         p.openMenu(new SimpleMenuProvider((id,inv,x)->{
             var menu=new BuilderMenu(id,inv,s.id,s.pos,via,selected,personal,s);
             menu.page=page;

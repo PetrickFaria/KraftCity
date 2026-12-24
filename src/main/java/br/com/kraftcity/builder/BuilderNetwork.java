@@ -71,7 +71,7 @@ void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyB
         case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
         case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.level().getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
         case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())&&(value.isEmpty()||j.id.toString().equals(value))){var level=p.level().getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
-        case 8->{var s=m.station();if(s.canHire()&&p.distanceToSqr(Vec3.atCenterOf(s.pos))<64){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
+        case 8->{var s=m.station();if(s.canHire()&&p.distanceToSqr(Vec3.atCenterOf(s.pos))<64){WorkBlock.open(p,s,null,true);return;}}
         case 9->{
             m.planMaterials=value.equals("plan");
             m.sentMaterials=new CompoundTag();
@@ -104,7 +104,6 @@ void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyB
             var post=m.station();
             UUID selected=value.isEmpty()?m.selectedWorker:UUID.fromString(value);
             if(!post.hasWorker(selected))return;
-            p.closeContainer();
             BuilderMenu.open(p,post,m.viaWorker(),selected,!value.isEmpty(),BuilderMenu.PROJECTS);
             return;
         }
@@ -140,7 +139,7 @@ void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyB
         var origin=hit instanceof net.minecraft.world.phys.BlockHitResult block&&hit.getType()==HitResult.Type.BLOCK
             ?block.getBlockPos().relative(block.getDirection()):p.blockPosition();
         var adapted=plank==null?blueprint:blueprint.withReplacement(plank,blueprint.unknownPositions());
-        p.closeContainer();
+        p.doCloseContainer();
         BuilderDrafts.open(p,adapted,null,menu.stationId,origin);
     }
 

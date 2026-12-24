@@ -271,7 +271,7 @@ public final class IndustrialWork {
         switch(s.profession){
             case FARMER->{restoreFarmerInput(s);move(s,27,FarmerWork::usableHoe);move(s,28,x->x.is(Items.BONE_MEAL));move(s,30,x->x.is(Items.WATER_BUCKET));}
             case BUTCHER, BREEDER, WOLF_TRAINER->normalizeHusbandryInputs(s);
-            case SHEPHERD->{for(int i=29;i<=30;i++){var legacy=s.getItem(i); if(!legacy.isEmpty()&&insert(s,legacy.copy(),true))s.setItem(i,ItemStack.EMPTY);}move(s,27,x->x.getItem() instanceof ShearsItem);move(s,28,x->x.is(Items.WHEAT));}
+            case SHEPHERD->{for(int i=29;i<=30;i++){var legacy=s.getItem(i); if(!legacy.isEmpty()&&insert(s,legacy.copy(),true))s.setItem(i,ItemStack.EMPTY);}move(s,27,x->x.is(Items.SHEARS));move(s,28,x->x.is(Items.WHEAT));}
             case LUMBERJACK->{move(s,27,x->LumberjackWork.cutTicks(x)>0);move(s,28,LumberjackWork::sapling);}
             case FISHERMAN->move(s,27,x->x.getItem() instanceof FishingRodItem);
             case BEEKEEPER->{
@@ -310,7 +310,7 @@ public final class IndustrialWork {
             };
             case BREEDER->slot==EmploymentData.INPUT_B&&seeds(stack)||slot==EmploymentData.INPUT_A&&stack.is(Items.WHEAT);
             case WOLF_TRAINER->slot==EmploymentData.INPUT_A&&stack.is(Items.BONE);
-            case SHEPHERD->slot==EmploymentData.TOOL&&stack.getItem() instanceof ShearsItem
+            case SHEPHERD->slot==EmploymentData.TOOL&&stack.is(Items.SHEARS)
                     ||slot==EmploymentData.INPUT_A&&stack.is(Items.WHEAT);
             default->false;
         };
@@ -498,7 +498,7 @@ public final class IndustrialWork {
                 if(animal instanceof Wolf wolf&&wolfCare(l,s,v,wolf))return true;
         }
         if(profession==Profession.SHEPHERD){
-            var tool=s.getItem(27);if(!(tool.getItem() instanceof ShearsItem)){alert(l,s,"tool","Faltam tesouras utilizáveis.");return false;}
+            var tool=s.getItem(27);if(!tool.is(Items.SHEARS)){alert(l,s,"tool","Faltam tesouras utilizáveis.");return false;}
             for(var animal:animals)if(animal instanceof Sheep sheep&&sheep.readyForShearing()){
                 if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
                 Item wool=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();

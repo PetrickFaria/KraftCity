@@ -161,7 +161,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         var post=station(p);
         if(action==1){
             boolean returnToPost=current()>0&&valid(p,post);
-            p.closeContainer();
+            if (!returnToPost || profession != Profession.BUILDER) p.closeContainer();
             if(returnToPost)openPost(p,post);
             return true;
         }
@@ -200,7 +200,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             return true;
         }
         resolved=true;
-        p.closeContainer();
+        if (profession != Profession.BUILDER) p.closeContainer();
         if(previous>0)openPost(p,post);else WorkBlock.open(p,post);
         return true;
     }
@@ -249,6 +249,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             if(current>0)probe.showUnavailable(player);
             return;
         }
+        if (profession == Profession.BUILDER && player.containerMenu != player.inventoryMenu)
+            player.doCloseContainer();
         player.openMenu(new SimpleMenuProvider((id,inventory,p)->
                 new LevelPaymentMenu(id,inventory,post.id,worker,profession,current,epoch,label,viaWorker),Component.literal(
                 current==0?"Confirmar Contratação":"Aumentar Nível")),buffer->{

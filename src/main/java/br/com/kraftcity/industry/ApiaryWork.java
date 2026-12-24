@@ -42,7 +42,6 @@ import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent;
@@ -71,7 +70,7 @@ public final class ApiaryWork {
 
     public static boolean validInput(int slot,ItemStack stack){
         return switch(slot){
-            case 0->stack.canPerformAction(ItemAbilities.SHEARS_HARVEST);
+            case 0->stack.is(Items.SHEARS);
             case 1->stack.is(Items.GLASS_BOTTLE)||stack.is(EMPTY_BOTTLES);
             case 2->stack.is(ItemTags.BEE_FOOD);
             default->false;

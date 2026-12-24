@@ -96,7 +96,11 @@ public final class BuilderClient {
             if(t.getStringOr("mode", "").equals("close_placement")){
                 observing=false;
                 if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
-            }else mc.setScreen(new BlueprintEditorScreen());
+            } else {
+                if (mc.player != null && mc.screen instanceof BuilderScreen)
+                    mc.player.containerMenu = mc.player.inventoryMenu;
+                mc.setScreen(new BlueprintEditorScreen());
+            }
         }
         case "engineer_selection","engineer_name","engineer_result"->EngineerPaperClient.receive(mc,t);
         case "paper_unavailable"->PaperProjectionClient.unavailable(mc,t);

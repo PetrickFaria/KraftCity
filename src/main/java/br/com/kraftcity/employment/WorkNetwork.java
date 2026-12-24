@@ -170,9 +170,9 @@ public final class WorkNetwork {
             case 21->{
                 if(Employment.dismissWorker(player,post,epoch,menu.viaWorker(),worker)
                         &&!menu.stillValid(player)){
-                    player.closeContainer();
                     if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64)
                         br.com.kraftcity.builder.BuilderMenu.open(player,post,null,post.worker,false,menu.page);
+                    else player.closeContainer();
                 }
             }
             default->{}

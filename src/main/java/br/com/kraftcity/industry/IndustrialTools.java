@@ -14,7 +14,7 @@ import net.minecraft.tags.ItemTags;
 import net.neoforged.neoforge.registries.*;
 import net.neoforged.bus.api.IEventBus;
 
-/** Explicit custom variants: vanilla iron shears and wooden rod retain their identities. */
+/** Tools by material, with vanilla shears and the original wooden rod. */
 public final class IndustrialTools {
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM,KraftCity.MOD_ID);
     private static final DeferredRegister<CreativeModeTab> TABS=DeferredRegister.create(Registries.CREATIVE_MODE_TAB,KraftCity.MOD_ID);
@@ -35,15 +35,16 @@ public final class IndustrialTools {
     public static final DeferredHolder<Item, Item> SWORD=ITEMS.register("emerald_sword",
         () -> new Item(properties("emerald_sword").sword(EMERALD, 3, -2.4F)));
 
-    public static final Map<Integer,DeferredHolder<Item, Item>> SHEARS=new LinkedHashMap<>(),RODS=new LinkedHashMap<>();
+    public static final Map<Integer,DeferredHolder<Item, Item>> RODS=new LinkedHashMap<>();
     public static final int STONE=6; // Keep the legacy numeric tiers stable.
     private static final List<Integer> MATERIAL_ORDER=List.of(0,STONE,1,2,3,4,5);
     public static final String[] NAMES={"wood","iron","gold","emerald","diamond","netherite","stone"};
     public static final int[] USES={59,238,ToolMaterial.STONE.durability(),1024,1561,2031,ToolMaterial.STONE.durability()};
     static {
         for(int tier:MATERIAL_ORDER){
-            String shears=NAMES[tier]+"_shears", rod=NAMES[tier]+"_fishing_rod";
-            if(tier!=1)SHEARS.put(tier,ITEMS.register(shears,()->new TierShears(shears,tier)));
+            String rod=NAMES[tier]+"_fishing_rod";
+            if (tier != 1) ITEMS.addAlias(net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                "residenciasaldeoes", NAMES[tier] + "_shears"), net.minecraft.resources.Identifier.withDefaultNamespace("shears"));
             if(tier!=0)RODS.put(tier,ITEMS.register(rod,()->new TierRod(rod,tier)));
         }
     }
@@ -61,9 +62,15 @@ public final class IndustrialTools {
         }
         return tier==5?result.fireResistant():result;
     }
-    public static final class TierShears extends ShearsItem {
-        public final int tier;
-        TierShears(String id,int tier){super(properties(id,tier,USES[tier]));this.tier=tier;}
+    public static int legacyShearsDurability(String id) {
+        return switch (id) {
+            case "residenciasaldeoes:wood_shears" -> USES[0];
+            case "residenciasaldeoes:gold_shears", "residenciasaldeoes:stone_shears" -> USES[STONE];
+            case "residenciasaldeoes:emerald_shears" -> USES[3];
+            case "residenciasaldeoes:diamond_shears" -> USES[4];
+            case "residenciasaldeoes:netherite_shears" -> USES[5];
+            default -> 0;
+        };
     }
     public static final class TierRod extends FishingRodItem {
         public final int tier;
@@ -87,14 +94,14 @@ public final class IndustrialTools {
             List.of(Items.WOODEN_SWORD,Items.STONE_SWORD,Items.IRON_SWORD,Items.GOLDEN_SWORD,SWORD.get(),Items.DIAMOND_SWORD,Items.NETHERITE_SWORD),
             List.of(Items.WOODEN_AXE,Items.STONE_AXE,Items.IRON_AXE,Items.GOLDEN_AXE,AXE.get(),Items.DIAMOND_AXE,Items.NETHERITE_AXE),
             List.of(Items.WOODEN_HOE,Items.STONE_HOE,Items.IRON_HOE,Items.GOLDEN_HOE,HOE.get(),Items.DIAMOND_HOE,Items.NETHERITE_HOE),
-            MATERIAL_ORDER.stream().map(tier->tier==1?Items.SHEARS:SHEARS.get(tier).get()).toList(),
+            List.of(Items.SHEARS),
             MATERIAL_ORDER.stream().map(tier->tier==0?Items.FISHING_ROD:RODS.get(tier).get()).toList()
         );
     }
 
     public static int tier(ItemStack stack){
-        Item item=stack.getItem();if(item instanceof TierShears t)return t.tier;if(item instanceof TierRod t)return t.tier;
-        if(item instanceof ShearsItem)return 1;if(item instanceof FishingRodItem)return 0;
+        Item item=stack.getItem();if(item instanceof TierRod t)return t.tier;
+        if(stack.is(Items.SHEARS))return 1;if(item instanceof FishingRodItem)return 0;
         if(item==HOE.get()||item==AXE.get()||item==PICKAXE.get()||item==SWORD.get())return 3;
         if(!tieredTool(stack)) return 0;
         var key=BuiltInRegistries.ITEM.getKey(item);

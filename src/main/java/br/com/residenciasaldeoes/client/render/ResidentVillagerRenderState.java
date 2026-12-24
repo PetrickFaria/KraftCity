@@ -26,9 +26,9 @@ public final class ResidentVillagerRenderState extends VillagerRenderState {
         this.villager = villager;
         alignSleepingRender(villager);
         var id = villager.getUUID();
-        skin = VillagerSkinTextures.get(id);
-        completeSkin = skin != null && VillagerSkinTextures.isComplete(id);
         steve = ResidentAppearanceModels.usesSteve(villager);
+        skin = VillagerSkinTextures.get(id, !steve);
+        completeSkin = skin != null && VillagerSkinTextures.isComplete(id);
         building = BuilderClient.working(villager);
         workArms = WorkerPose.usesWorkArms(villager);
         soldier = WorkerPose.soldier(villager);

@@ -72,10 +72,10 @@ public final class MaterialEquipmentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void gold_uses_stone_durability_and_preserves_existing_item_data(GameTestHelper test) {
         var gold = List.of(Items.GOLDEN_AXE, Items.GOLDEN_PICKAXE, Items.GOLDEN_HOE, Items.GOLDEN_SHOVEL,
-            Items.GOLDEN_SWORD, IndustrialTools.SHEARS.get(2).get(), IndustrialTools.RODS.get(2).get(),
+            Items.GOLDEN_SWORD, IndustrialTools.RODS.get(2).get(),
             Items.GOLDEN_HELMET, Items.GOLDEN_CHESTPLATE, Items.GOLDEN_LEGGINGS, Items.GOLDEN_BOOTS);
         var stone = List.of(Items.STONE_AXE, Items.STONE_PICKAXE, Items.STONE_HOE, Items.STONE_SHOVEL,
-            Items.STONE_SWORD, IndustrialTools.SHEARS.get(IndustrialTools.STONE).get(),
+            Items.STONE_SWORD,
             IndustrialTools.RODS.get(IndustrialTools.STONE).get(), MaterialEquipment.STONE_ARMOR.get(0).get(),
             MaterialEquipment.STONE_ARMOR.get(1).get(), MaterialEquipment.STONE_ARMOR.get(2).get(),
             MaterialEquipment.STONE_ARMOR.get(3).get());

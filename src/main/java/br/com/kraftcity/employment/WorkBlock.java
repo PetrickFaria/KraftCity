@@ -80,6 +80,8 @@ public class WorkBlock extends BaseEntityBlock {
     static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker,boolean hiring,boolean settings){
         if(s.sector==Profession.Sector.BUILDER&&!hiring){br.com.kraftcity.builder.BuilderMenu.open(player,s,viaWorker);return;}
         if(s.sector==Profession.Sector.MILITARY&&s.profession!=null&&!hiring){br.com.kraftcity.military.SoldierMenu.open(player,s,viaWorker);return;}
+        if (s.sector == Profession.Sector.BUILDER && player.containerMenu != player.inventoryMenu)
+            player.doCloseContainer();
         var provider=new SimpleMenuProvider((id,inventory,p)->{
             var menu=new WorkMenu(id,inventory,s,hiring,viaWorker);
             if(settings&&menu.bakerLayout)menu.setBakerPage(1);

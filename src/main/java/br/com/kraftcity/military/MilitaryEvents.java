@@ -46,6 +46,7 @@ public final class MilitaryEvents {
             MilitaryCombatMovement.clear(soldier);
             MilitaryMelee.clear(soldier);
             MilitaryTravelDefense.remove(soldier);
+            ResidentialDefense.remove(soldier);
             return;
         }
         if(!(e.getEntity() instanceof SoldierZombie z)||z.getRemovalReason()==null||!z.getRemovalReason().shouldDestroy())return;
@@ -61,6 +62,10 @@ public final class MilitaryEvents {
         if(!s.military.getBooleanOr("zombie", false))return;
         Employment.release(l,z.getUUID());s.military.remove("zombie");s.military.remove("villager");s.setChanged();br.com.residenciasaldeoes.data.ResidenceData.get(l).unlink(l,z.getUUID());
     }
+    @SubscribeEvent public void unload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) ResidentialDefense.unload(level);
+    }
+
     @SubscribeEvent public void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         for(var s:EmploymentData.get(server.overworld()).stations())if(s.active&&s.worker!=null&&Military.military(s)){

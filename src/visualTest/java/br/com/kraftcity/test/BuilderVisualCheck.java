@@ -80,6 +80,29 @@ public final class BuilderVisualCheck {
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(BASE.east(i*10))).station();}
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),"visual-builder-"+name+".png",mc.getMainRenderTarget(), 1, m->{});}
     private static void click(Minecraft mc,String text){var b=mc.screen.children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Builder button missing "+text));check(b.active,"Disabled "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
+    private static double[] transitionCursor;
+
+    private static void markCursor(Minecraft mc) {
+        var window = mc.getWindow();
+        org.lwjgl.glfw.GLFW.glfwSetCursorPos(window.handle(), window.getScreenWidth() * .23, window.getScreenHeight() * .31);
+        transitionCursor = cursor(mc);
+    }
+
+    private static double[] cursor(Minecraft mc) {
+        double[] x = new double[1], y = new double[1];
+        org.lwjgl.glfw.GLFW.glfwGetCursorPos(mc.getWindow().handle(), x, y);
+        return new double[]{x[0], y[0]};
+    }
+
+    private static void retainedCursor(Minecraft mc, String transition) {
+        var current = cursor(mc);
+        check(transitionCursor != null && Math.abs(current[0] - transitionCursor[0]) < 1
+            && Math.abs(current[1] - transitionCursor[1]) < 1,
+            "Cursor moved during " + transition + ": " + java.util.Arrays.toString(current));
+        transitionCursor = null;
+        System.out.println("BUILDER_CURSOR_RETAINED " + transition);
+    }
+
     private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){mc.getSingleplayerServer().execute(()->action.accept(player(mc)));}
     private static void use(Minecraft mc,BlockPos pos){mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));}
     private static void next(){phase++;age=0;}
@@ -225,9 +248,10 @@ public final class BuilderVisualCheck {
     private static void inspectionPreview(Minecraft mc){
         if(age==8&&!preparation(mc)){age=7;return;}
         if(age==15)click(mc,"Casa de Inspeção");
-        if(age==24)click(mc,"Projetar");
+        if(age==24){markCursor(mc);click(mc,"Projetar");}
         if(age==32){
             if(!(mc.screen instanceof BlueprintEditorScreen)||BuilderClient.previewCells()!=15){age=31;return;}
+            retainedCursor(mc, "library-to-editor");
             for(int i=0;i<5;i++)click(mc,"Z+");
             click(mc,"Alt.+");
         }
@@ -474,12 +498,14 @@ public final class BuilderVisualCheck {
                 click(mc,"›");
                 return false;
             }
+            markCursor(mc);
             GuiRefinementCheck.click(mc.screen,"Aumentar Nível");
             paymentStage++;
             return false;
         }
         if(paymentStage==4){
             if(!(mc.screen instanceof BuilderScreen))return false;
+            retainedCursor(mc, "payment-to-builder");
             server(mc,p->{
                 WorkforceData.get(p.level()).setProgress(resident,Profession.BUILDER.id(),1,0);
                 BuilderData.get(p.level()).stock.setItem(26,new ItemStack(Items.DIAMOND));
@@ -489,6 +515,7 @@ public final class BuilderVisualCheck {
         }
         if(!(mc.player.containerMenu instanceof LevelPaymentMenu menu)||!menu.builderLevel())return false;
         if(paymentStage==1){
+            if (transitionCursor != null) retainedCursor(mc, "builder-to-payment");
             check(menu.current()==1&&menu.builtBlocks()==0&&!menu.canConfirm(),"Builder checkout below goal");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-below-goal.png"))return false;
             server(mc,p->{
@@ -508,6 +535,7 @@ public final class BuilderVisualCheck {
             if(menu.current()!=2)return false;
             check(menu.builtBlocks()==0&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-next-goal.png"))return false;
+            markCursor(mc);
             GuiRefinementCheck.click(mc.screen,"Cancelar");
             paymentStage++;
         }

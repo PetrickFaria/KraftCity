@@ -19,6 +19,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class MilitaryTravelDefense {
+    private static final int DIRECT_RANGE_SQUARED = 9 * 9;
     private static final String SHOT_TARGET = "KraftCityTravelDefenseTarget";
     private static final Map<Villager, Incident> INCIDENTS = new WeakHashMap<>();
     private static final Map<Villager, Rejected> REJECTED = new WeakHashMap<>();
@@ -29,6 +30,7 @@ final class MilitaryTravelDefense {
         final Mob attacker;
         final MilitaryArea localArea;
         final boolean skeletonRetreat;
+        final boolean direct;
         long lastHit;
         long lastSeen;
         long lastProgress;
@@ -36,9 +38,10 @@ final class MilitaryTravelDefense {
         boolean started;
         long nextRoute;
 
-        Incident(Villager soldier, Mob attacker, long now, boolean skeletonRetreat) {
+        Incident(Villager soldier, Mob attacker, long now, boolean skeletonRetreat, boolean direct) {
             this.attacker = attacker;
             this.skeletonRetreat=skeletonRetreat;
+            this.direct=direct;
             localArea = new MilitaryArea(new AABB(soldier.position(), soldier.position()).inflate(22, 10, 22));
             lastHit = lastSeen = lastProgress = now;
             nearestDistance = soldier.distanceToSqr(attacker);
@@ -54,7 +57,11 @@ final class MilitaryTravelDefense {
     static void attacked(ServerLevel level, EmploymentData.Station station, Villager soldier, Mob attacker,
                          boolean skeletonShot) {
         if (!Military.military(station) || soldier.isNoAi() || soldier.isSleeping() || soldier.isPassenger()
-                || !skeletonShot&&!Military.defenseAttacker(level, station, soldier, attacker)) return;
+                || ResidentialDefense.active(soldier)) return;
+        boolean eligible = Military.defenseAttacker(level, station, soldier, attacker);
+        boolean direct = eligible && directThreat(soldier, attacker) && betweenHomeAndPost(level, station, soldier);
+        if (!skeletonShot && !eligible) return;
+        if (direct) skeletonShot = false;
         var incident = INCIDENTS.get(soldier);
         long now = level.getGameTime();
         if (!skeletonShot&&rejects(soldier,attacker)) return;
@@ -67,13 +74,49 @@ final class MilitaryTravelDefense {
         if(skeletonShot&&station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&Military.onDuty(level,station)
                 &&Military.insideArea(station,soldier.position())&&!station.military.getBooleanOr("guard_order", false)
                 &&!ResidentialLadderRoute.active(soldier)&&!ResidentialMeals.ownsNavigation(soldier))return;
-        INCIDENTS.put(soldier, new Incident(soldier, attacker, now,skeletonShot));
+        INCIDENTS.put(soldier, new Incident(soldier, attacker, now, skeletonShot, direct));
     }
 
     private static boolean travelling(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         return !soldier.getNavigation().isDone() || ResidentialLadderRoute.active(soldier)
                 || ResidentialMeals.ownsNavigation(soldier) || !Military.onDuty(level, station)
                 || !Military.insideArea(station, soldier.position()) || station.military.getBooleanOr("guard_order", false);
+    }
+
+    private static boolean betweenHomeAndPost(ServerLevel level, EmploymentData.Station station, Villager soldier) {
+        var home = ResidenceData.get(level).owner(soldier.getUUID());
+        if (home == null || !home.dimension.equals(level.dimension()) || soldier.isSleeping()
+                || ResidentialMeals.ownsNavigation(soldier) || Military.atStationaryGuard(station, soldier)) return false;
+        if (VillagerResidenceEvents.returningFromWork(soldier) && !home.contains(soldier.blockPosition())) return true;
+        if (ResidentialLadderRoute.marchingToDuty(soldier)) return true;
+        var navigation = soldier.getNavigation();
+        var destination = navigation.getTargetPos();
+        if (navigation.isDone() || destination == null) return false;
+        if (!Military.onDuty(level, station) || Military.recovering(station, soldier))
+            return home.contains(destination) && !home.contains(soldier.blockPosition());
+        return !station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+            && (destination.distManhattan(station.pos.above()) <= 2
+                || station.military.getBooleanOr("guard_order", false));
+    }
+
+    private static boolean directThreat(Villager soldier, Mob candidate) {
+        return candidate.getTarget() == soldier && soldier.distanceToSqr(candidate) <= DIRECT_RANGE_SQUARED;
+    }
+
+    private static Incident nearby(ServerLevel level, EmploymentData.Station station, Villager soldier) {
+        if (soldier.tickCount % 5 != 0 || !betweenHomeAndPost(level, station, soldier)) return null;
+        Mob nearest = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (var mob : level.getEntitiesOfClass(Mob.class, soldier.getBoundingBox().inflate(9),
+                candidate -> directThreat(soldier, candidate) && Military.defenseAttacker(level, station, soldier, candidate)
+                    && !rejects(soldier, candidate))) {
+            double next = soldier.distanceToSqr(mob);
+            if (next < distance) {
+                distance = next;
+                nearest = mob;
+            }
+        }
+        return nearest == null ? null : new Incident(soldier, nearest, level.getGameTime(), false, true);
     }
 
     private static boolean valid(ServerLevel level, EmploymentData.Station station, Villager soldier, Incident incident) {
@@ -83,13 +126,18 @@ final class MilitaryTravelDefense {
         return soldier.isAlive() && !soldier.isSleeping() && !soldier.isPassenger()
                 && Military.defenseAttacker(level, station, soldier, incident.attacker)
                 && incident.localArea.contains(soldier.position()) && incident.localArea.contains(incident.attacker.position())
-                && soldier.distanceToSqr(incident.attacker) <= 19 * 19
-                && now - incident.lastHit <= 200 && now - incident.lastSeen <= 55;
+                && (incident.direct ? directThreat(soldier, incident.attacker)
+                    : soldier.distanceToSqr(incident.attacker) <= 19 * 19 && now - incident.lastHit <= 200)
+                && now - incident.lastSeen <= 55;
     }
 
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         var incident = INCIDENTS.get(soldier);
-        if (incident == null) return false;
+        if (incident == null) {
+            incident = nearby(level, station, soldier);
+            if (incident == null) return false;
+            INCIDENTS.put(soldier, incident);
+        }
         long now = level.getGameTime();
         var distance = soldier.distanceToSqr(incident.attacker);
         if (distance + 1 < incident.nearestDistance) {
@@ -186,8 +234,10 @@ final class MilitaryTravelDefense {
     }
 
     static void markShot(Villager soldier, Projectile projectile) {
+        LivingEntity target = ResidentialDefense.target(soldier);
         var incident = INCIDENTS.get(soldier);
-        if (incident != null && incident.started) projectile.getPersistentData().store(SHOT_TARGET, net.minecraft.core.UUIDUtil.CODEC, incident.attacker.getUUID());
+        if (target == null && incident != null && incident.started) target = incident.attacker;
+        if (target != null) projectile.getPersistentData().store(SHOT_TARGET, net.minecraft.core.UUIDUtil.CODEC, target.getUUID());
     }
 
     static boolean isDefensiveShot(Projectile projectile) {

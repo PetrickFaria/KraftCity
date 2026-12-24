@@ -118,7 +118,7 @@ public final class IndustryVisualCheck {
                 s.industry.store("visual_herd_cow", net.minecraft.core.UUIDUtil.CODEC,cow.getUUID());
                 v.setNoAi(false);
             }
-            case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,net.minecraft.world.entity.EntityType.SHEEP);}
+            case SHEPHERD->{s.setItem(27,new ItemStack(Items.SHEARS));animal(l,s,net.minecraft.world.entity.EntityType.SHEEP);}
             case FISHERMAN->{
                 s.setItem(EmploymentData.TOOL,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));
                 var water=pos.below(2);
@@ -142,7 +142,7 @@ public final class IndustryVisualCheck {
             }
             case BEEKEEPER->{
                 s.setItem(0,new ItemStack(Items.GLASS_BOTTLE,2));
-                s.setItem(1,new ItemStack(IndustrialTools.SHEARS.get(3).get()));
+                s.setItem(1,new ItemStack(Items.SHEARS));
                 s.setItem(29,new ItemStack(Items.DANDELION));
                 v.setPos(pos.getX()+.5,pos.getY()+1,pos.getZ()+1.5);
                 var bee=net.minecraft.world.entity.EntityType.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -629,8 +629,8 @@ public final class IndustryVisualCheck {
                     "Butcher herd registration lost");
                 System.out.println("BUTCHER_HERD_WORLD_RESTART_PASSED");
             }
-            if(i==2)check(count(s,br.com.kraftcity.test.ForgeFixtures.wool(net.minecraft.world.item.DyeColor.WHITE).asItem())>0&&s.getItem(27).is(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get())
-                &&s.getItem(27).getDamageValue()>0,"Shepherd output or worn stone shears lost");
+            if(i==2)check(count(s,br.com.kraftcity.test.ForgeFixtures.wool(net.minecraft.world.item.DyeColor.WHITE).asItem())>0&&s.getItem(27).is(Items.SHEARS)
+                &&s.getItem(27).getDamageValue()>0,"Shepherd output or worn vanilla shears lost");
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");
             if(i==4)check(count(s,Items.MILK_BUCKET)==1,"Breeder milk was lost");

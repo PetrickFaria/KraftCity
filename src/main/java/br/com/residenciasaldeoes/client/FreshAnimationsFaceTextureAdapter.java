@@ -14,9 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Supplies the facial atlas used by Fresh Animations 1.8 to complete custom skins
- * whose corresponding UV island is transparent. The imported PNG is never changed:
- * this creates a render-only texture copy for Skin Completa.
+ * Builds the facial atlas for supported Fresh Animations villager models.
+ * The source PNG and the texture used by the Steve model remain unchanged.
  */
 final class FreshAnimationsFaceTextureAdapter {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -40,17 +39,18 @@ final class FreshAnimationsFaceTextureAdapter {
     private static final int VANILLA_BROW_V = 13;
     private static final int VANILLA_EYES_V = 14;
 
+    private enum Layout { LEGACY, CURRENT }
+
     private FreshAnimationsFaceTextureAdapter() {}
 
-    static NativeImage adaptIfAvailable(NativeImage skin, boolean completeSkin) {
-        if (!completeSkin || skin.getWidth() != skin.getHeight()
-                || skin.getWidth() < 64 || skin.getWidth() > 1024
-                || skin.getWidth() % 64 != 0 || !freshAnimations18IsActive()) {
-            return skin;
-        }
+    static NativeImage adaptIfAvailable(NativeImage skin) {
+        if (skin.getWidth() != skin.getHeight() || skin.getWidth() < 64 || skin.getWidth() > 1024
+                || skin.getWidth() % 64 != 0) return skin;
+        var layout = activeLayout();
+        if (layout == null) return skin;
 
         int scale = skin.getWidth() / 64;
-        if (!faceIslandIsEmpty(skin, scale)) return skin;
+        if (layout == Layout.LEGACY && !faceIslandIsEmpty(skin, scale)) return skin;
 
         NativeImage template = null;
         NativeImage adapted = null;
@@ -63,6 +63,7 @@ final class FreshAnimationsFaceTextureAdapter {
                 template = NativeImage.read(stream);
             }
             if (template.getWidth() != 64 || template.getHeight() != 64) return skin;
+            if (layout == Layout.CURRENT) return adaptCurrent(skin, template, scale);
 
             List<Integer> facePalette = collectFacePalette(skin, scale);
             if (facePalette.isEmpty()) return skin;
@@ -90,7 +91,6 @@ final class FreshAnimationsFaceTextureAdapter {
                 }
             }
 
-            LOGGER.info("Adapted the empty Fresh Animations 1.8 face UV island for a complete resident skin.");
             NativeImage result = adapted;
             adapted = null;
             return result;
@@ -110,24 +110,71 @@ final class FreshAnimationsFaceTextureAdapter {
         };
     }
 
-    private static boolean freshAnimations18IsActive() {
+    private static Layout activeLayout() {
         if (!ModList.get().isLoaded("entity_model_features")
-                || !ModList.get().isLoaded("entity_texture_features")) return false;
+                || !ModList.get().isLoaded("entity_texture_features")) return null;
         try {
             Resource model = Minecraft.getInstance().getResourceManager()
                     .getResource(VILLAGER_MODEL).orElse(null);
-            if (model == null) return false;
+            if (model == null) return null;
             String json;
             try (InputStream stream = model.open()) {
                 json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             }
-            return json.contains("\"right_eye_white\"")
-                    && json.contains("\"right_blink\"")
-                    && json.contains("\"right_brow\"")
-                    && json.contains("\"textureSize\":[256,256]");
+            if (json.contains("\"r_eye_white\"") && json.contains("\"l_pupil\"")
+                    && json.contains("\"villager_animations.jpm\"") && json.contains("\"textureSize\":[64,64]"))
+                return Layout.CURRENT;
+            if (json.contains("\"right_eye_white\"") && json.contains("\"right_blink\"")
+                    && json.contains("\"right_brow\"") && json.contains("\"textureSize\":[256,256]"))
+                return Layout.LEGACY;
         } catch (Exception ignored) {
-            return false;
+            return null;
         }
+        return null;
+    }
+
+    private static NativeImage adaptCurrent(NativeImage skin, NativeImage template, int scale) {
+        // Respect skins that already supply the face atlas, and partial skins with no painted face.
+        for (int v = 20; v <= 23; v++) {
+            for (int u = 14; u <= 19; u++) {
+                if (alpha(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(template, u, v)) == 0) continue;
+                for (int dy = 0; dy < scale; dy++) for (int dx = 0; dx < scale; dx++)
+                    if (alpha(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(skin, u * scale + dx, v * scale + dy)) != 0) return skin;
+            }
+        }
+        var palette = collectFacePalette(skin, scale);
+        if (palette.isEmpty() || !paintedEyes(skin, scale)) return skin;
+
+        var adapted = new NativeImage(NativeImage.Format.RGBA, skin.getWidth(), skin.getHeight(), false);
+        copyPixels(skin, adapted);
+        for (int u = 14; u <= 19; u++) copyCell(skin, adapted, u - 5, 13, u, 20, scale);
+        copyCell(skin, adapted, 10, 14, 15, 21, scale);
+        copyCell(skin, adapted, 13, 14, 18, 21, scale);
+        for (int u : new int[]{14, 15, 18, 19})
+            copyCell(skin, adapted, u <= 15 ? 9 : 14, 14, u, 22, scale);
+        for (int u = 15; u <= 18; u++) {
+            int color = 0xFF000000 | nearestFaceColor(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(template, u, 23), palette);
+            for (int dy = 0; dy < scale; dy++) for (int dx = 0; dx < scale; dx++)
+                adapted.setPixelABGR(u * scale + dx, 23 * scale + dy, color);
+        }
+
+        // The face rig now draws these features. Keep the static ones from showing through during a blink.
+        for (int u = 9; u <= 14; u++) copyCell(skin, adapted, u, 12, u, 13, scale);
+        for (int u : new int[]{9, 10, 13, 14}) copyCell(skin, adapted, u, 12, u, 14, scale);
+        return adapted;
+    }
+
+    private static boolean paintedEyes(NativeImage skin, int scale) {
+        for (int u : new int[]{9, 10, 13, 14})
+            for (int dy = 0; dy < scale; dy++) for (int dx = 0; dx < scale; dx++)
+                if (alpha(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(skin, u * scale + dx, 14 * scale + dy)) != 0) return true;
+        return false;
+    }
+
+    private static void copyCell(NativeImage from, NativeImage to, int fromU, int fromV, int toU, int toV, int scale) {
+        for (int dy = 0; dy < scale; dy++) for (int dx = 0; dx < scale; dx++)
+            to.setPixelABGR(toU * scale + dx, toV * scale + dy,
+                br.com.kraftcity.client.GeneratedTextures.pixelAbgr(from, fromU * scale + dx, fromV * scale + dy));
     }
 
     private static boolean faceIslandIsEmpty(NativeImage skin, int scale) {

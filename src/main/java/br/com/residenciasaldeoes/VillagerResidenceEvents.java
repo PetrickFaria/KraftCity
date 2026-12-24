@@ -1386,8 +1386,10 @@ public class VillagerResidenceEvents {
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         if(station==null)return false;
         if(br.com.kraftcity.military.Military.military(station)){
-            if(br.com.kraftcity.military.Military.onDuty(level,station)
-                    ||br.com.kraftcity.military.Military.defendingDuringRest(level,station,villager))return false;
+            if (br.com.kraftcity.military.Military.onDuty(level,station)
+                    && !br.com.kraftcity.military.Military.recovering(station,villager)
+                || br.com.kraftcity.military.Military.interruptsResidentialRoutine(level,station,villager)
+                || br.com.kraftcity.military.Military.defendingDuringRest(level,station,villager)) return false;
         }else if(civilianWorkHours(phase)&&!level.isThundering())return false;
         var home=ResidenceData.get(level).owner(villager.getUUID());
         return home!=null&&home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)
@@ -1471,6 +1473,7 @@ public class VillagerResidenceEvents {
             br.com.kraftcity.industry.ProfessionAppearance.update(level,
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
+        if (br.com.kraftcity.military.Military.interruptsResidentialRoutine(level, station, villager)) return;
         boolean storm=level.isThundering()&&!br.com.kraftcity.military.Military.military(station);
         if(ResidentialMeals.prioritizeHunger(level,villager,station!=null)){
             if(villager.getPersistentData().contains(NIGHT_DOOR_TASK))finishNightDoorClosure(villager);
@@ -1509,7 +1512,8 @@ public class VillagerResidenceEvents {
         if(villager.getPersistentData().contains(NIGHT_DOOR_TASK)){tickNightDoorClosure(level,villager);return;}
         if(!workerRest&&civilianWorkHours(time))br.com.kraftcity.industry.FarmerLogistics.beforeHome(level,villager);
         boolean employed=station!=null;
-        boolean militaryRest=military&&!br.com.kraftcity.military.Military.onDuty(level,station);
+        boolean militaryRest=military&&(!br.com.kraftcity.military.Military.onDuty(level,station)
+                ||br.com.kraftcity.military.Military.recovering(station,villager));
         boolean night=military?militaryRest&&!br.com.kraftcity.military.Military.restTransition(level,station)
                 :time>=NIGHT_START&&time<NIGHT_END;
         if(employed&&!night&&villager.isSleeping()){

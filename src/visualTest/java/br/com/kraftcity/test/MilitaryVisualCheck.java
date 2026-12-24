@@ -174,7 +174,15 @@ public final class MilitaryVisualCheck {
         if(t==145)click(mc,"‹");
         if(t==146)click(mc,"Seguir");
         if(t==149)capture(mc,"visual-military-follow.png");
-        if(t==150){click(mc,"Guarnecer");click(mc,"Noturno");}
+        if(t==150){click(mc,"Guarnecer");click(mc,"Integral");}
+        if(t==155){
+            if (!(mc.player.containerMenu instanceof SoldierMenu menu) || menu.state == null
+                || menu.state.shift() != Military.Shift.INTEGRAL) { paymentDelay++; return; }
+            check(button(mc,"Integral").getMessage().getString().startsWith("> "), "Integral selection not highlighted");
+            capture(mc,"visual-military-integral.png");
+            System.out.println("MILITARY_INTEGRAL_SHIFT_CLIENT_SYNC_PASSED");
+            click(mc,"Noturno");
+        }
         if(t==160)capture(mc,"visual-military-night.png");
         if(t==170)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);var v=(Villager)l.getEntity(worker);check(Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.NIGHT,"Guard/night packets");v.setNoAi(false);v.setPos(POST.getX()+.5,POST.getY()+1,POST.getZ()+.5);});
         if(t==190){capture(mc,"visual-military-guard.png");mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var v=(Villager)l.getEntity(worker);check(v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.3&&v.getNavigation().isDone(),"Guard left post without target");});}
@@ -281,7 +289,10 @@ public final class MilitaryVisualCheck {
             if(screen.children().stream().anyMatch(w->w instanceof Button b&&b.getMessage().getString().contains("Noturno"))){
                 var night=button(mc,"Noturno");
                 var day=button(mc,"Diurno");
-                check(Math.abs(night.getX()+day.getX()+day.getWidth()-(left*2+screen.getXSize()))<=1,"Shift buttons not centered");
+                var integral=button(mc,"Integral");
+                check(day.getX()+day.getWidth()<night.getX()&&night.getX()+night.getWidth()<integral.getX(),"Shift buttons overlap");
+                if (screen.children().stream().noneMatch(w->w instanceof Button b&&b.getMessage().getString().equals("Recuperar")))
+                    check(Math.abs(day.getX()+integral.getX()+integral.getWidth()-(left*2+screen.getXSize()))<=1,"Shift buttons not centered");
             }
             var top=screen.getGuiTop();
             check(left>=0&&top>=0&&left+screen.getXSize()<=screen.width&&top+screen.getYSize()<=screen.height,

@@ -339,7 +339,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(result.equals("ok")&&(job==Profession.FARMER||job==Profession.BEEKEEPER||job==Profession.LUMBERJACK||job==Profession.COLLECTOR||job==Profession.SOLDIER))returnBalance(p,station);
         status=switch(result){case "ok"->"Contratação concluída.";case "pending"->"Preço comercial pendente.";
             case "payment"->"Esmeraldas insuficientes.";case "ineligible"->"Morador indisponível.";default->"Seleção inválida.";};
-        if(result.equals("ok")){var s=station();p.closeContainer();WorkBlock.open(p,s);}else sync(p);
+        if(result.equals("ok")){var s=station();if(s.sector!=Profession.Sector.BUILDER)p.closeContainer();WorkBlock.open(p,s);}else sync(p);
     }
     private static boolean roomFor(Inventory inventory,ItemStack stack,int count){
         for(int index=0;index<36;index++){

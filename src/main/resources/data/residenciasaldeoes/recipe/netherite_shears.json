@@ -1,8 +1,0 @@
-{
-  "type": "minecraft:smithing_transform",
-  "base": "residenciasaldeoes:diamond_shears",
-  "addition": "minecraft:netherite_ingot",
-  "result": {
-    "id": "residenciasaldeoes:netherite_shears"
-  }
-}

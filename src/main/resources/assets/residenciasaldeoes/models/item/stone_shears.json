@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/shears",
-  "textures": {
-    "layer0": "residenciasaldeoes:item/stone_shears"
-  }
-}

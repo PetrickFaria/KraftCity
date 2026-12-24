@@ -90,8 +90,6 @@ public final class ToolVisualCheck extends Screen {
         }
         for(String tool:new String[]{"sword","axe","hoe"})compare(mc,"iron_"+tool,"emerald_"+tool,true);
         compare(mc,"iron_pickaxe","emerald_pickaxe",true);
-        for(var entry:IndustrialTools.SHEARS.entrySet())
-            compare(mc,"shears",IndustrialTools.NAMES[entry.getKey()]+"_shears",true);
         for(var entry:IndustrialTools.RODS.entrySet()){
             String material=IndustrialTools.NAMES[entry.getKey()];
             var rod=entry.getValue().get();
@@ -299,8 +297,8 @@ public final class ToolVisualCheck extends Screen {
         Villager worker=workers[0];
         ModelPart origin=new ModelPart(List.of(),Map.of());
         for(Item item:new Item[]{Items.IRON_HOE,IndustrialTools.HOE.get(),Items.IRON_AXE,Items.IRON_SWORD,
-            Items.SHEARS,IndustrialTools.SHEARS.get(3).get(),Items.FISHING_ROD,IndustrialTools.RODS.get(3).get(),
-            IndustrialTools.SHEARS.get(IndustrialTools.STONE).get(),IndustrialTools.RODS.get(IndustrialTools.STONE).get(),Items.IRON_PICKAXE,Items.BOW,Items.CROSSBOW,Items.TRIDENT}){
+            Items.SHEARS,Items.FISHING_ROD,IndustrialTools.RODS.get(3).get(),
+            IndustrialTools.RODS.get(IndustrialTools.STONE).get(),Items.IRON_PICKAXE,Items.BOW,Items.CROSSBOW,Items.TRIDENT}){
             var stack=new ItemStack(item);
             worker.setItemSlot(EquipmentSlot.MAINHAND,stack);
             var held=new Geometry();
@@ -698,12 +696,12 @@ public final class ToolVisualCheck extends Screen {
         graphics.drawCenteredString(font,Component.literal(label),width/2,height/2-105,0xFFFFFFFF);
         var green=emerald();
         Item[] stowed={IndustrialTools.HOE.get(),IndustrialTools.AXE.get(),IndustrialTools.SWORD.get(),
-            IndustrialTools.SHEARS.get(3).get(),IndustrialTools.RODS.get(3).get(),Items.IRON_PICKAXE};
+            Items.SHEARS,IndustrialTools.RODS.get(3).get(),Items.IRON_PICKAXE};
         if(phase<3){
             var view=phase==1?ItemDisplayContext.FIRST_PERSON_RIGHT_HAND:ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
-            var stoneShears=new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get());
+            var shears=new ItemStack(Items.SHEARS);
             var stoneRod=new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get());
-            renderTool(graphics, stoneShears, view, width/2-35,height/2+77);
+            renderTool(graphics, shears, view, width/2-35,height/2+77);
             renderTool(graphics, stoneRod, view, width/2+35,height/2+77);
         }
         for(int i=0;i<IRON.length;i++){

@@ -30,7 +30,18 @@ import net.minecraft.world.damagesource.DamageSource;
 /** Server authority. Existing worker UUID, residential claim and station inventory are retained. */
 public final class Military {
     public enum Mode { FREE, GUARD, FOLLOW }
-    public enum Shift { DAY, NIGHT }
+    public enum Shift {
+        DAY, NIGHT, INTEGRAL;
+
+        static Shift read(String name) {
+            return switch (name) {
+                case "NIGHT" -> NIGHT;
+                case "INTEGRAL" -> INTEGRAL;
+                default -> DAY;
+            };
+        }
+    }
+    private static final String INTEGRAL_RECOVERY = "KCIntegralRecovery";
     public static final EquipmentSlot[] GEAR={EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND,EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET};
     private static final Set<UUID> TRANSFERRING=new HashSet<>();
     private static final Map<Villager,BlockPos> WEAPON_ROUTES=new WeakHashMap<>();
@@ -40,7 +51,7 @@ public final class Military {
     public static boolean military(EmploymentData.Station s){return s!=null&&s.profession==Profession.SOLDIER;}
     public static boolean isSoldier(LivingEntity v){return military(station(v));}
     public static Mode mode(EmploymentData.Station s){String value=s.military.getStringOr("mode", "");if(value.equals("KEEP")||value.equals("MANTER"))return Mode.GUARD;try{return Mode.valueOf(value);}catch(Exception e){return Mode.FREE;}}
-    public static Shift shift(EmploymentData.Station s){return s.military.getStringOr("shift", "").equals("NIGHT")?Shift.NIGHT:Shift.DAY;}
+    public static Shift shift(EmploymentData.Station s){return Shift.read(s.military.getStringOr("shift", ""));}
     public static int level(long milliXp){return 1+(int)Math.min(4,milliXp/75000);}
     public static int level(ServerLevel l,UUID id){
         var data=WorkforceData.get(l);
@@ -60,6 +71,7 @@ public final class Military {
     }
 
     private static final int BOW_RANGE=19;
+    private static final int GUARD_BOW_RANGE=15;
 
     private static boolean bowGuard(EmploymentData.Station station){
         return mode(station)==Mode.GUARD&&station.equipment.getItem(0).getItem() instanceof BowItem;
@@ -67,7 +79,7 @@ public final class Military {
 
     private static boolean inTargetArea(EmploymentData.Station station,MilitaryArea area,Vec3 target){
         if(!bowGuard(station))return area.contains(target);
-        return guardPost(station).distanceToSqr(target)<=BOW_RANGE*BOW_RANGE;
+        return guardPost(station).distanceToSqr(target)<=GUARD_BOW_RANGE*GUARD_BOW_RANGE;
     }
 
     private static boolean inGuardRange(EmploymentData.Station station,Villager guard,LivingEntity target){
@@ -96,13 +108,15 @@ public final class Military {
         return MilitaryTravelDefense.active(soldier);
     }
 
+    public static boolean defendingResidence(Villager soldier) { return ResidentialDefense.active(soldier); }
+
     private static boolean withinWeaponRange(ItemStack weapon,double distanceSquared){
         double range=guardWeaponRange(weapon);
         return distanceSquared<=range*range;
     }
 
     private static int guardWeaponRange(ItemStack weapon){
-        if(weapon.getItem() instanceof BowItem)return BOW_RANGE;
+        if(weapon.getItem() instanceof BowItem)return GUARD_BOW_RANGE;
         return Math.max(0,Math.min(50,((ProjectileWeaponItem)weapon.getItem()).getDefaultProjectileRange()));
     }
 
@@ -126,17 +140,52 @@ public final class Military {
         var a=v.getAttribute(Attributes.MAX_HEALTH);if(a!=null)a.setBaseValue(health(level(l,v.getUUID())));if(v.getHealth()>v.getMaxHealth())v.setHealth(v.getMaxHealth());}
     public static boolean onDuty(ServerLevel l,EmploymentData.Station s){
         long t=Math.floorMod(l.getDayTime(),24000);
-        if(shift(s)==Shift.NIGHT)return t>=VillagerResidenceEvents.SUNSET&&t<VillagerResidenceEvents.NIGHT_END;
-        return VillagerResidenceEvents.civilianWorkHours(t);
+        return switch (shift(s)) {
+            case DAY -> VillagerResidenceEvents.civilianWorkHours(t);
+            case NIGHT -> t >= VillagerResidenceEvents.SUNSET && t < VillagerResidenceEvents.NIGHT_END;
+            case INTEGRAL -> true;
+        };
     }
 
     public static boolean restTransition(ServerLevel level,EmploymentData.Station station){
-        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getDayTime());
-        return Math.floorMod(level.getDayTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
+        return switch (shift(station)) {
+            case DAY -> VillagerResidenceEvents.sunsetHours(level.getDayTime());
+            case NIGHT -> Math.floorMod(level.getDayTime(), 24000) >= VillagerResidenceEvents.NIGHT_END;
+            case INTEGRAL -> false;
+        };
     }
 
     public static boolean preparingNightShift(ServerLevel level,EmploymentData.Station station){
         return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getDayTime());
+    }
+
+    public static boolean recovering(EmploymentData.Station station, Villager soldier) {
+        return military(station) && shift(station) == Shift.INTEGRAL
+            && soldier.getHealth() < soldier.getMaxHealth()
+            && (soldier.getHealth() * 2 < soldier.getMaxHealth()
+                || soldier.getPersistentData().getBooleanOr(INTEGRAL_RECOVERY, false));
+    }
+
+    public static boolean interruptsResidentialRoutine(ServerLevel level, EmploymentData.Station station, Villager soldier) {
+        return military(station) && (ResidentialDefense.active(soldier) || MilitaryTravelDefense.active(soldier)
+            || ResidentialDefense.find(level, station, soldier) != null);
+    }
+
+    private static boolean updateRecovery(EmploymentData.Station station, Villager soldier) {
+        var data = soldier.getPersistentData();
+        boolean recovering = recovering(station, soldier);
+        if (recovering == data.getBooleanOr(INTEGRAL_RECOVERY, false)) return recovering;
+        clearTask(soldier, station);
+        data.remove(INTEGRAL_RECOVERY);
+        if (recovering) {
+            data.putBoolean(INTEGRAL_RECOVERY, true);
+            ResidentialLadderRoute.cancelCommute(soldier);
+        } else {
+            if (soldier.isSleeping()) soldier.stopSleeping();
+            VillagerResidenceEvents.finishMilitaryRest(soldier);
+            resumeAfterMeal(station, soldier);
+        }
+        return recovering;
     }
 
     public static boolean canCarryResidentialSupplies(EmploymentData.Station station){
@@ -287,7 +336,8 @@ public final class Military {
     }
 
     public static boolean authorized(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity target){
-        if(military(s)&&MilitaryTravelDefense.authorizes(l,s,v,target))return Employment.valid(l,v.getUUID());
+        if (military(s) && (ResidentialDefense.authorizes(l, s, v, target)
+                || MilitaryTravelDefense.authorizes(l, s, v, target))) return Employment.valid(l, v.getUUID());
         var area=new MilitaryArea(s);
         return area.contains(v.position())&&onDuty(l,s)&&!v.isSleeping()&&Employment.valid(l,v.getUUID())
             &&priority(l,s,v,target,area)!=Integer.MAX_VALUE;
@@ -350,10 +400,13 @@ public final class Military {
     public static Vec3 limitMovement(Villager soldier,Vec3 movement){
         if(!(soldier.level() instanceof ServerLevel level)||!soldier.getPersistentData().getBooleanOr("KCSoldier", false))return movement;
         var station=station(soldier);
+        if (ResidentialDefense.active(soldier) && !Employment.fleeing(soldier)
+                && !br.com.kraftcity.employment.ResidentWaterEscape.active(soldier))
+            return ResidentialDefense.limit(soldier, movement);
         if(MilitaryTravelDefense.active(soldier)&&!Employment.fleeing(soldier)
                 &&!br.com.kraftcity.employment.ResidentWaterEscape.active(soldier))
             return MilitaryTravelDefense.limit(soldier,movement);
-        if(!military(station)||!onDuty(level,station)
+        if(!military(station)||!onDuty(level,station)||recovering(station,soldier)
                 ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier)||Employment.fleeing(soldier))return movement;
         if(!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 &&(br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(soldier,station.pos.above())
@@ -478,7 +531,7 @@ public final class Military {
     }
 
     private static void resumeAfterMeal(EmploymentData.Station station,Villager soldier){
-        if(mode(station)==Mode.GUARD||!insideArea(station,soldier.position()))
+        if(shift(station)==Shift.INTEGRAL||mode(station)==Mode.GUARD||!insideArea(station,soldier.position()))
             station.military.putBoolean("meal_return",true);
         if(mode(station)==Mode.GUARD)orderGuardReturn(station,soldier);
         station.setChanged();
@@ -515,7 +568,8 @@ public final class Military {
 
     static void finishTravelDefense(ServerLevel level,EmploymentData.Station station,Villager soldier){
         clearTask(soldier,station);
-        if(onDuty(level,station)&&mode(station)==Mode.GUARD)orderGuardReturn(station,soldier);
+        if (onDuty(level, station) && !recovering(station, soldier) && !soldier.isSleeping())
+            resumeAfterMeal(station, soldier);
     }
 
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
@@ -533,7 +587,9 @@ public final class Military {
             heal(l,v);
             return;
         }
-        if(MilitaryTravelDefense.tick(l,s,v))return;
+        if (ResidentialDefense.tick(l, s, v)) return;
+        if (MilitaryTravelDefense.tick(l,s,v)) return;
+        boolean recovering = updateRecovery(s, v);
         if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)){
             boolean eating=br.com.residenciasaldeoes.ResidentialMeals.eating(v);
             if(eating?mealIsSafe(l,s,v)
@@ -542,9 +598,10 @@ public final class Military {
             if(eating&&onDuty(l,s))resumeAfterMeal(s,v);
         }
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.deliveringFragments(v)){
-            if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
+            if(!recovering&&onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
             br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(l,v);
         }
+        if (recovering) return;
         if(!onDuty(l,s)){
             var immediateThreat=guardThreatAtRest(l,s,v);
             if(immediateThreat!=null){
@@ -588,7 +645,9 @@ public final class Military {
         if(availableForCommute&&s.military.getBooleanOr("meal_return", false)){
             if(br.com.kraftcity.employment.ResidentialLadderRoute.descendToWork(l,v,
                     s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
-            if(!area.contains(v.position())){
+            boolean stillReturning = !area.contains(v.position()) || shift(s) == Shift.INTEGRAL
+                && !s.pos.above().closerToCenterThan(v.position(), 1.5);
+            if(stillReturning){
                 if(area.returnFromMeal(v,s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
             }else{
                 s.military.remove("meal_return");
@@ -766,7 +825,8 @@ public final class Military {
     }
 
     private static void heal(ServerLevel level,Villager villager){
-        if(villager.isSleeping()||br.com.residenciasaldeoes.ResidentHunger.critical(level,villager))return;
+        if (villager.isSleeping() || recovering(station(villager), villager)
+                || br.com.residenciasaldeoes.ResidentHunger.critical(level, villager)) return;
         int interval=MilitaryModule.HEAL_TICKS.get();
         if(villager.tickCount%interval==0&&villager.getHealth()<villager.getMaxHealth())villager.heal(1);
     }
@@ -851,7 +911,7 @@ public final class Military {
     }
 
     private static void ranged(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t,ItemStack weapon,double distance,MilitaryArea area,boolean stationary){
-        boolean retreating=!stationary&&retreat(l,s,v,area);
+        boolean retreating=!stationary&&(!ResidentialDefense.active(v)||v.distanceToSqr(t)<=4)&&retreat(l,s,v,area);
         MilitaryCombatMovement.aim(v,t);
         boolean usesBow=weapon.getItem() instanceof BowItem;
         if(usesBow&&distance>BOW_RANGE*BOW_RANGE){

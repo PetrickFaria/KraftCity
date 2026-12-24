@@ -4255,7 +4255,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void custom_tool_recipes_tiers_and_variants_are_registered(GameTestHelper h){
         check(IndustrialTools.tier(new ItemStack(IndustrialTools.HOE.get()))==3,"emerald tier");
-        for(String id:List.of("emerald_hoe","emerald_axe","emerald_sword","wood_shears","gold_shears","emerald_shears","diamond_shears","netherite_shears","iron_fishing_rod","gold_fishing_rod","emerald_fishing_rod","diamond_fishing_rod","netherite_fishing_rod","stone_shears","stone_fishing_rod"))
+        for(String id:List.of("emerald_hoe","emerald_axe","emerald_sword","iron_fishing_rod","gold_fishing_rod","emerald_fishing_rod","diamond_fishing_rod","netherite_fishing_rod","stone_fishing_rod"))
             check(h.getLevel().getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",id))).isPresent(),"missing recipe "+id);
         check(Items.SHEARS.getDefaultInstance().getMaxDamage()==238&&Items.FISHING_ROD.getDefaultInstance().getMaxDamage()==64,"vanilla overwritten");h.succeed();
     }
@@ -4264,14 +4264,13 @@ public final class IndustryGameTests {
         var rows=IndustrialTools.matrix();
         var unique=new HashSet<Item>();
         for(var row:rows){
-            check(row.size()==7,"Incomplete material coverage");
+            check(row.size()==(row==rows.get(3)?1:7),"Incomplete material coverage");
             check(row.stream().allMatch(unique::add),"Duplicate item in tool matrix");
         }
-        check(rows.size()==5&&unique.size()==35&&rows.get(3).get(2)==Items.SHEARS
+        check(rows.size()==5&&unique.size()==29&&rows.get(3).equals(List.of(Items.SHEARS))
             &&rows.get(4).get(0)==Items.FISHING_ROD,"Missing tool or changed vanilla identity");
-        var shears=new ItemStack(rows.get(3).get(1));
         var rod=new ItemStack(rows.get(4).get(1));
-        for(var tool:List.of(shears,rod)){
+        for(var tool:List.of(rod)){
             check(tool.getMaxDamage()==Items.STONE_AXE.getDefaultInstance().getMaxDamage()&&tool.isValidRepairItem(new ItemStack(Items.COBBLESTONE)),
                 "Stone durability or repair material");
             tool.setDamageValue(10);
@@ -4283,11 +4282,46 @@ public final class IndustryGameTests {
         var grid=new net.minecraft.world.inventory.TransientCraftingContainer(menu,3,3);
         grid.setItem(1,new ItemStack(Items.COBBLESTONE));
         grid.setItem(3,new ItemStack(Items.COBBLESTONE));
-        checkStoneRecipe(h,grid,"stone_shears",shears.getItem());
+        check(h.getLevel().getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
+            grid.asCraftInput(), h.getLevel()).isEmpty(), "Stone shears can still be crafted");
         grid.clearContent();
         for(int index:new int[]{2,4,6})grid.setItem(index,new ItemStack(Items.COBBLESTONE));
         for(int index:new int[]{5,8})grid.setItem(index,new ItemStack(Items.STRING));
         checkStoneRecipe(h,grid,"stone_fishing_rod",rod.getItem());
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/kc129_shears_migration")
+    public static void legacy_shears_preserve_enchantments_wear_and_inventory_slots(GameTestHelper h) {
+        var f = fixture(h, Profession.SHEPHERD);
+        var ops = f.l.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+        var template = new ItemStack(Items.SHEARS);
+        template.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Tesoura original"));
+        template.enchant(ForgeFixtures.enchantment(f.l, net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), 2);
+        String[] removed = {"wood", "stone", "gold", "emerald", "diamond", "netherite"};
+        int[] durabilities = {59, 131, 131, 1024, 1561, 2031};
+        for (int i = 0; i < removed.length; i++) {
+            String id = "residenciasaldeoes:" + removed[i] + "_shears";
+            var oldId = net.minecraft.resources.Identifier.parse(id);
+            check(!net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet().contains(oldId), "A removed item is still registered: " + id);
+            var oldSave = br.com.kraftcity.persistence.ItemStackNbt.write(ops, template);
+            oldSave.putString("id", id);
+            oldSave.getCompoundOrEmpty("components").putInt("minecraft:damage", durabilities[i] / 2);
+            var migrated = ItemStack.OPTIONAL_CODEC.parse(ops, oldSave).getOrThrow();
+            check(migrated.is(Items.SHEARS) && migrated.getMaxDamage() == 238 && migrated.getDamageValue() >= 116
+                && migrated.getDamageValue() <= 119 && migrated.getHoverName().getString().equals("Tesoura original")
+                && net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
+                    ForgeFixtures.enchantment(f.l, net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), migrated) == 2,
+                "Legacy stack lost its wear, enchantment or name: " + id + " -> " + migrated.getDamageValue());
+            f.s.setItem(i, migrated);
+        }
+        var restored = EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        for (int i = 0; i < removed.length; i++) {
+            var retained = restored.getItem(i);
+            check(ItemStack.matches(f.s.getItem(i), retained), "Resaving changed stack in slot " + i);
+            check(br.com.kraftcity.persistence.ItemStackNbt.write(ops, retained).getStringOr("id", "").equals("minecraft:shears"),
+                "A converted stack was saved with its old id");
+        }
         h.succeed();
     }
 
@@ -4298,13 +4332,13 @@ public final class IndustryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
-    public static void shepherd_works_with_stone_shears(GameTestHelper h){
-        var shears=new ItemStack(IndustrialTools.matrix().get(3).get(1));
+    public static void shepherd_works_with_vanilla_shears(GameTestHelper h){
+        var shears=new ItemStack(Items.SHEARS);
         var shepherd=fixture(h,Profession.SHEPHERD);
         shepherd.s.setItem(27,shears);
         var sheep=animal(shepherd,net.minecraft.world.entity.EntityType.SHEEP,false);
         step(shepherd,1);
-        check(sheep.isSheared()&&sheep.isAlive()&&shears.getDamageValue()>0,"Stone shears failed professional work");
+        check(sheep.isSheared()&&sheep.isAlive()&&shears.getDamageValue()>0,"Vanilla shears failed professional work");
         h.succeed();
     }
 

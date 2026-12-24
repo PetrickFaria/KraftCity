@@ -21,6 +21,7 @@ public final class VillagerSkinTextures {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Set<Integer> SUPPORTED_SIZES = Set.of(64, 128, 256, 512, 1024);
     private static final Map<UUID, Identifier> TEXTURES = new HashMap<>();
+    private static final Map<UUID, Identifier> ANIMATED_TEXTURES = new HashMap<>();
     private static final Set<Identifier> FRACTIONAL_ALPHA = new HashSet<>();
     private static final Map<UUID, byte[]> PNGS = new HashMap<>();
     private static final Map<UUID, SkinApplicationMode> MODES = new HashMap<>();
@@ -51,14 +52,7 @@ public final class VillagerSkinTextures {
         NativeImage image = null;
         try {
             image = readSupportedPng(png);
-            boolean completeSkin = mode == null || mode == SkinApplicationMode.COMPLETE;
-            NativeImage renderImage = FreshAnimationsFaceTextureAdapter.adaptIfAvailable(image, completeSkin);
-            if (renderImage != image) {
-                image.close();
-                image = renderImage;
-            }
-            // VillagerModel uses normalized UVs based on a 64x64 atlas. The adapter,
-            // when applicable, only fills Fresh Animations' otherwise-empty facial UVs.
+            registerAnimatedAtlas(resident, image);
             Identifier location = textureLocation(resident);
             boolean fractional = containsFractionalAlpha(image);
             GeneratedTextures.register(location,image);
@@ -97,7 +91,7 @@ public final class VillagerSkinTextures {
             releaseExtras(id);
             Map<String, Identifier> textures = new HashMap<>();
             Map<String, Integer> scales = new HashMap<>();
-            RegisteredTexture base = registerPng(id, "base", pack.texture(pack.baseTexture()), mode == null || mode == SkinApplicationMode.COMPLETE);
+            RegisteredTexture base = registerPng(id, "base", pack.texture(pack.baseTexture()), true);
             for (String path : allTexturePaths(pack)) {
                 RegisteredTexture registered = registerPng(id, path, pack.texture(path));
                 textures.put(path, registered.location());
@@ -113,6 +107,25 @@ public final class VillagerSkinTextures {
             ACCESSORIES.put(id, prepare(pack.accessories(), scales));
         } catch (Exception error) {
             LOGGER.warn("Pacote de personalização inválido para o aldeão {}. A aparência anterior foi mantida.", id, error);
+        }
+    }
+
+    private static void registerAnimatedAtlas(UUID id, NativeImage original) {
+        NativeImage animated = FreshAnimationsFaceTextureAdapter.adaptIfAvailable(original);
+        releaseAnimatedAtlas(id);
+        if (animated == original) return;
+        var location = textureLocation(id, "animated_face");
+        boolean fractional = containsFractionalAlpha(animated);
+        GeneratedTextures.register(location, animated);
+        if (fractional) FRACTIONAL_ALPHA.add(location);
+        ANIMATED_TEXTURES.put(id, location);
+    }
+
+    private static void releaseAnimatedAtlas(UUID id) {
+        var location = ANIMATED_TEXTURES.remove(id);
+        if (location != null) {
+            FRACTIONAL_ALPHA.remove(location);
+            GeneratedTextures.release(location);
         }
     }
 
@@ -142,15 +155,11 @@ public final class VillagerSkinTextures {
         return registerPng(id, path, data, false);
     }
 
-    private static RegisteredTexture registerPng(UUID id, String path, byte[] data, boolean completeSkin) throws Exception {
+    private static RegisteredTexture registerPng(UUID id, String path, byte[] data, boolean skinBase) throws Exception {
         NativeImage image = readSupportedPng(data);
         int scale = image.getWidth() / 64;
         try {
-            NativeImage renderImage = FreshAnimationsFaceTextureAdapter.adaptIfAvailable(image, completeSkin);
-            if (renderImage != image) {
-                image.close();
-                image = renderImage;
-            }
+            if (skinBase) registerAnimatedAtlas(id, image);
             boolean fractional = containsFractionalAlpha(image);
             Identifier location = textureLocation(id, path);
             GeneratedTextures.register(location,image);
@@ -206,6 +215,9 @@ public final class VillagerSkinTextures {
     }
 
     public static Identifier get(UUID resident) { return TEXTURES.get(resident); }
+    public static Identifier get(UUID resident, boolean villagerModel) {
+        return villagerModel ? ANIMATED_TEXTURES.getOrDefault(resident, get(resident)) : get(resident);
+    }
     public static SkinApplicationMode mode(UUID resident) { return MODES.getOrDefault(resident, SkinApplicationMode.COMPLETE); }
     public static boolean isComplete(UUID resident) {
         return TEXTURES.containsKey(resident) && mode(resident) == SkinApplicationMode.COMPLETE;
@@ -223,6 +235,7 @@ public final class VillagerSkinTextures {
     public static List<PreparedPart> accessories(UUID id) { return ACCESSORIES.getOrDefault(id, List.of()); }
 
     public static void clear(UUID resident) {
+        releaseAnimatedAtlas(resident);
         Identifier texture = TEXTURES.remove(resident);
         if (texture != null) {
             FRACTIONAL_ALPHA.remove(texture);
@@ -237,6 +250,7 @@ public final class VillagerSkinTextures {
     }
 
     public static void clearAll() {
+        for (UUID id : new ArrayList<>(ANIMATED_TEXTURES.keySet())) releaseAnimatedAtlas(id);
         for (Identifier texture : TEXTURES.values()) GeneratedTextures.release(texture);
         TEXTURES.clear();
         for (UUID id : new ArrayList<>(EXTRA_TEXTURES.keySet())) releaseExtras(id);

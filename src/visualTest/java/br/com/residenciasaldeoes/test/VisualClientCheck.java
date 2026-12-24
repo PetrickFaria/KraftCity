@@ -61,6 +61,40 @@ public final class VisualClientCheck {
                 &&br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
     }
 
+    private static void skinOnly(Minecraft mc) {
+        if (!scene) {
+            scene = true;
+            ticks = 480;
+            var server = mc.getSingleplayerServer();
+            var id = mc.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                var level = player.level();
+                var home = new BlockPos(1,-58,8);
+                player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                player.teleportTo(level,1.5,-58,10.5,java.util.Set.of(),180F,20F,true);
+                level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+                var anchor = (br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home);
+                anchor.setDimensions(11, 11);
+                var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                villager.snapTo(2.5,-58,8.5,0F,0F);
+                villager.setAge(0);
+                level.addFreshEntity(villager);
+                var data = br.com.residenciasaldeoes.data.ResidenceData.get(level);
+                if (!"ok".equals(data.link(level,home,villager))) throw new IllegalStateException("Skin test resident could not be linked");
+                br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(home),level,home,player,
+                    net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.phys.BlockHitResult(
+                        net.minecraft.world.phys.Vec3.atCenterOf(home),Direction.UP,home,false));
+            });
+        }
+        if (!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen) || GuiRefinementCheck.waitingForFrame()) {
+            if (++clientTicks > 500) throw new IllegalStateException("Skin test did not obtain the expected screen");
+            return;
+        }
+        if (++ticks >= 500 && ticks <= 529) GuiRefinementCheck.appearance(mc, ticks);
+        if (ticks == 530) mc.stop();
+    }
+
     @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){
         if(!Boolean.getBoolean("residencias.visualCheck"))return;
         Minecraft mc=Minecraft.getInstance();
@@ -69,6 +103,7 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (Boolean.getBoolean("kraftcity.skinVisualOnly")) { skinOnly(mc); return; }
         if (Boolean.getBoolean("kraftcity.progressHudVisualOnly")) {
             br.com.kraftcity.test.ProgressHudVisualCheck.tick(mc);
             return;

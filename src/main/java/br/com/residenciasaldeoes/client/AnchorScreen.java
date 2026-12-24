@@ -577,9 +577,10 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             graphics.disableScissor();
         }
     }
-    private void renderRotatingPreview(GuiGraphics graphics,int x1,int y1,int x2,int y2,float scale,float modelHeight){
+    private net.minecraft.client.renderer.entity.state.EntityRenderState previewRenderState(){
         var renderer=minecraft.getEntityRenderDispatcher().getRenderer(skinPreviewVillager);
         var state=renderer.createRenderState(skinPreviewVillager,1F);
+        state.lightCoords = net.minecraft.client.renderer.LightTexture.FULL_BRIGHT;
         state.shadowPieces.clear();
         state.outlineColor=0;
         state.nameTag=null;
@@ -588,6 +589,10 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             living.xRot=0F;
             living.yRot=0F;
         }
+        return state;
+    }
+    private void renderRotatingPreview(GuiGraphics graphics,int x1,int y1,int x2,int y2,float scale,float modelHeight){
+        var state = previewRenderState();
         var pitch=new org.joml.Quaternionf().rotateX((float)Math.toRadians(skinPreviewPitch));
         var rotation=new org.joml.Quaternionf().rotateZ((float)Math.PI)
                 .rotateY((float)Math.toRadians(skinPreviewYaw)).mul(pitch);

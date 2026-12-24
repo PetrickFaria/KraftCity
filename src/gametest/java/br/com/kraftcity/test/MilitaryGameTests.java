@@ -54,6 +54,179 @@ public final class MilitaryGameTests {
         check(result.equals("ok"),"Military hire "+result+" tracked="+(l.getEntity(v.getUUID())==v));
         return new F(l,s,v,player,home,p);
     }
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=750, environment="residenciasaldeoes:batch/kc129_direct_archer")
+    public static void travelling_archer_reacts_to_a_target_at_nine_before_any_hit(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(320512, 0, 263168));
+        var origin = h.absolutePos(new BlockPos(8, 38, 8)).offset(isolated.offset);
+        isolated.include(origin.offset(-8, 0, -8), origin.offset(48, 0, 8));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, 38, isolated.offset);
+            protectionFloor(f, -8, 48);
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 12));
+            f.s.military.putBoolean("guard_order", true);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(29).above()));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            check(f.v.getNavigation().moveTo(f.p.getX()+.5, f.p.getY()+1, f.p.getZ()+.5, .5), "Archer has no route to its post");
+            var attacker = mob(f, EntityType.SKELETON, 38);
+            attacker.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            attacker.setTarget(f.v);
+            f.v.tickCount -= Math.floorMod(f.v.tickCount, 5);
+            attacker.setPos(f.v.position().add(9.05, 0, 0));
+            Military.tick(f.l, f.s, f.v);
+            check(!Military.defendingDuringTravel(f.v), "An aggressor beyond nine blocks stopped the commute");
+            attacker.setPos(f.v.position().add(9, 0, 0));
+            float health = attacker.getHealth();
+            Military.tick(f.l, f.s, f.v);
+            check(Military.defendingDuringTravel(f.v) && f.v.getLastHurtByMob() == null,
+                "An aggressor at exactly nine blocks was ignored until it struck");
+            ForgeFixtures.setDayTime(f.l, 12800);
+            h.startSequence().thenWaitUntil(() -> check(attacker.getHealth() < health && f.s.countItem(Items.ARROW) < 12,
+                    "The equipped archer stopped shooting after the shift boundary"))
+                .thenExecute(() -> {
+                    attacker.discard();
+                    ForgeFixtures.setDayTime(f.l, 1000);
+                })
+                .thenWaitUntil(() -> check(!Military.defendingDuringTravel(f.v)
+                    && f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .04, "Archer did not resume guard duty"))
+                .thenExecute(() -> { f.v.discard(); isolated.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=700, environment="residenciasaldeoes:batch/kc129_direct_sword")
+    public static void swordsman_reacts_to_a_pursuer_on_the_way_to_bed(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(321536, 0, 263168));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, 38, isolated.offset);
+            protectionFloor(f, -9, 12);
+            clearTestHostiles(f);
+            var bed = protectionBed(f);
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(6).above()));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            ForgeFixtures.setDayTime(f.l, 14500);
+            var pursuer = mob(f, EntityType.ZOMBIE, 10);
+            float initialHealth = pursuer.getHealth();
+            h.startSequence().thenWaitUntil(() -> check(br.com.residenciasaldeoes.VillagerResidenceEvents.returningFromWork(f.v), "Soldier did not start walking home"))
+                .thenExecute(() -> pursuer.setTarget(f.v))
+                .thenWaitUntil(() -> check(pursuer.getHealth() < initialHealth && f.s.equipment.getItem(0).getDamageValue() > 0,
+                    "Returning soldier did not use the equipped sword before the pursuer struck"))
+                .thenExecute(pursuer::discard)
+                .thenWaitUntil(() -> check(f.v.getSleepingPos().filter(bed::equals).isPresent()
+                    && ResidenceData.get(f.l).owner(f.v.getUUID()).pos.equals(f.home) && f.s.worker.equals(f.v.getUUID()),
+                    "Soldier lost its route to the bed or a persistent link"))
+                .thenExecute(() -> { f.v.discard(); isolated.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=5650, environment="residenciasaldeoes:batch/kc129_integral_recovery")
+    public static void integral_soldier_works_across_shifts_and_sleeps_until_full_health(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(322560, 0, 263168));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, 38, isolated.offset);
+            protectionFloor(f, -9, 10);
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+            var menu = new SoldierMenu(1, f.player.getInventory(), f.s, null);
+            f.player.containerMenu = menu;
+            MilitaryNetwork.apply(f.player, menu, 1, "INTEGRAL");
+            var restored = EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            check(restored.military.getStringOr("shift", "").equals("INTEGRAL"), "Integral selection did not survive station serialization");
+            var bed = protectionBed(f);
+            f.v.setHealth(f.v.getMaxHealth()/2);
+            f.v.setNoAi(false);
+            ForgeFixtures.setDayTime(f.l, 14000);
+            h.startSequence().thenExecuteFor(25, () -> check(Military.onDuty(f.l, f.s) && !f.v.isSleeping()
+                && !Military.recovering(f.s, f.v) && f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .04,
+                "At exactly half health, the Integral guard should stay on duty at night"))
+                .thenExecute(() -> {
+                    ForgeFixtures.setDayTime(f.l, 1100);
+                    f.v.setHealth(f.v.getMaxHealth()/2 - 1);
+                })
+                .thenWaitUntil(() -> check(f.v.getSleepingPos().filter(bed::equals).isPresent(), "Guard did not walk to bed in daylight"))
+                .thenWaitUntil(() -> check(f.v.getHealth() > f.v.getMaxHealth()/2, "Bed did not heal past half health"))
+                .thenExecute(() -> check(Military.recovering(f.s, f.v) && f.v.isSleeping(), "Guard abandoned recovery above half health"))
+                .thenWaitUntil(() -> check(f.v.getHealth() == f.v.getMaxHealth() && !f.v.isSleeping()
+                    && !Military.recovering(f.s, f.v) && f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .04,
+                    "Guard did not heal fully and return to its post; health="+f.v.getHealth()+" position="+f.v.position()))
+                .thenExecute(() -> { f.v.discard(); isolated.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1400, environment="residenciasaldeoes:batch/kc129_residential_invasion")
+    public static void residential_invasion_mobilizes_three_shifts_and_recovery_resumes(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(323584, 0, 263168));
+        var origin = h.absolutePos(new BlockPos(8, 38, 8)).offset(isolated.offset);
+        isolated.include(origin.offset(-12, 0, -12), origin.offset(97, 0, 8));
+        isolated.whenReady(h, () -> {
+            var day = fixture(h, 38, isolated.offset);
+            var night = fixture(h, 38, isolated.offset.east(18));
+            var integral = fixture(h, 38, isolated.offset.east(35));
+            var outside = fixture(h, 38, isolated.offset.east(85));
+            protectionFloor(day, -9, 96);
+            clearTestHostiles(day);
+            var dayBed = protectionBed(day);
+            var integralBed = protectionBed(integral);
+            for (var f : List.of(day, night, integral, outside)) {
+                mode(f, Military.Mode.GUARD);
+                f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+                f.v.setNoAi(false);
+            }
+            night.s.military.putString("shift", "NIGHT");
+            night.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            night.s.setItem(0, new ItemStack(Items.ARROW, 12));
+            integral.s.military.putString("shift", "INTEGRAL");
+            integral.v.setHealth(integral.v.getMaxHealth()/2 - 1);
+            ForgeFixtures.setDayTime(day.l, 14200);
+            var invader = new Mob[1];
+            h.startSequence().thenWaitUntil(() -> check(day.v.getSleepingPos().filter(dayBed::equals).isPresent()
+                && integral.v.getSleepingPos().filter(integralBed::equals).isPresent(), "Sleeping and recovering guards did not reach their beds"))
+                .thenExecute(() -> {
+                    var zombie = mob(day, EntityType.ZOMBIE, 0);
+                    zombie.setPos(Vec3.atBottomCenterOf(day.home.east(3).above()));
+                    zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(80);
+                    zombie.setHealth(80);
+                    invader[0] = zombie;
+                    check(ResidenceData.get(day.l).owner(day.v.getUUID()).bounds().contains(zombie.position()), "Invader missed the residential boundary");
+                }).thenWaitUntil(() -> check(Military.defendingResidence(day.v) && Military.defendingResidence(night.v)
+                    && Military.defendingResidence(integral.v) && !day.v.isSleeping() && !integral.v.isSleeping(),
+                    "An intersecting soldier ignored the invasion or stayed asleep"))
+                .thenWaitUntil(() -> check(night.s.countItem(Items.ARROW) < 12 && day.s.equipment.getItem(0).getDamageValue()>0,
+                    "Mobilized guards did not use their bow and sword"))
+                .thenExecute(() -> {
+                    check(!Military.defendingResidence(outside.v) && !Military.authorized(day.l, outside.s, outside.v, invader[0]), "A distant soldier joined an unrelated invasion");
+                    invader[0].discard();
+                })
+                .thenWaitUntil(() -> check(day.v.getSleepingPos().filter(dayBed::equals).isPresent()
+                    && integral.v.getSleepingPos().filter(integralBed::equals).isPresent() && Military.recovering(integral.s, integral.v)
+                    && night.v.distanceToSqr(Vec3.atBottomCenterOf(night.p.above())) < .04,
+                    "After the invasion, sleep, recovery or the original guard post failed to resume"))
+                .thenExecute(() -> {
+                    for (var f : List.of(day, night, integral, outside)) f.v.discard();
+                    isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    private static void protectionFloor(F fixture, int firstX, int lastX) {
+        for (var floor : BlockPos.betweenClosed(fixture.p.offset(firstX, 0, -9), fixture.p.offset(lastX, 0, 6))) {
+            if (fixture.l.getBlockEntity(floor) == null) fixture.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+    }
+
+    private static BlockPos protectionBed(F fixture) {
+        var bed = fixture.home.east().above();
+        var state = ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        fixture.l.setBlockAndUpdate(bed, state.setValue(BedBlock.PART, BedPart.HEAD));
+        fixture.l.setBlockAndUpdate(bed.south(), state.setValue(BedBlock.PART, BedPart.FOOT));
+        return bed;
+    }
+
     private static <T extends Mob>T mob(F f,EntityType<T> type,int dx){
         var mob=type.create(f.l,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         mob.setNoAi(true);
@@ -1086,13 +1259,13 @@ public final class MilitaryGameTests {
         Military.combat(f.l,f.s,f.v,enemy);
         check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&f.s.getItem(0).getCount()==3,
                 "Bow initiated a pursuit or a shot outside its range");
-        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(19).above()));
+        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(15).above()));
         for(int y=1;y<=3;y++)f.l.setBlockAndUpdate(f.p.east(2).above(y),Blocks.STONE.defaultBlockState());
         Military.combat(f.l,f.s,f.v,enemy);
         check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Bow pursued an enemy behind a wall");
         for(int y=1;y<=3;y++)f.l.removeBlock(f.p.east(2).above(y),false);
         h.startSequence().thenIdle(1).thenExecute(()->{
-            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target at 19 blocks did not enter bow range");
+            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target at 15 blocks did not enter bow range");
             Military.combat(f.l,f.s,f.v,enemy);
             check(f.v.isUsingItem()&&f.s.getItem(0).getCount()==3,"The bow skipped its draw");
         }).thenIdle(21).thenExecute(()->{
@@ -1130,7 +1303,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/military_creeper_range", maxTicks=350)
-    public static void archer_hits_a_creeper_at_nineteen_blocks_without_leaving_guard(GameTestHelper h) {
+    public static void archer_hits_a_creeper_at_fifteen_blocks_without_leaving_guard(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(166912, 0, 135168));
         var post = h.absolutePos(new BlockPos(8, 46, 8)).offset(area.offset);
         area.include(post.offset(-6,0,-6),post.offset(21,0,4));
@@ -1142,22 +1315,22 @@ public final class MilitaryGameTests {
             f.s.equipment.setItem(0, new ItemStack(Items.BOW));
             f.s.setItem(0, new ItemStack(Items.ARROW, 5));
             Military.bind(f.s, f.v);
-            var creeper = mob(f, net.minecraft.world.entity.EntityType.CREEPER, 20);
+            var creeper = mob(f, net.minecraft.world.entity.EntityType.CREEPER, 16);
             check(f.l.getEntity(creeper.getUUID())==creeper,"Guard target was not registered");
             var center = f.v.position();
             float health = creeper.getHealth();
             h.startSequence().thenExecuteFor(25, () -> {
-                check(Military.target(f.l, f.s, f.v) == null, "Guard acquired a Creeper at 20 blocks");
+                check(Military.target(f.l, f.s, f.v) == null, "Guard acquired a Creeper at 16 blocks");
                 Military.combat(f.l, f.s, f.v, creeper);
                 check(f.s.getItem(0).getCount() == 5, "Guard fired outside the bow radius");
-            }).thenExecute(() -> creeper.setPos(center.add(19, 0, 0)))
+            }).thenExecute(() -> creeper.setPos(center.add(15, 0, 0)))
                 .thenWaitUntil(() -> {
                     var selected=Military.target(f.l,f.s,f.v);
-                    check(selected==creeper,"Creeper at 19 blocks was not acquired: selected="+selected
+                    check(selected==creeper,"Creeper at 15 blocks was not acquired: selected="+selected
                         +" distance="+Math.sqrt(f.v.distanceToSqr(creeper))+" alive="+creeper.isAlive()
                         +" visible="+f.v.hasLineOfSight(creeper)+" duty="+Military.onDuty(f.l,f.s));
                     Military.combat(f.l, f.s, f.v, creeper);
-                    check(creeper.getHealth() < health, "Arrow has not hit the Creeper at 19 blocks");
+                    check(creeper.getHealth() < health, "Arrow has not hit the Creeper at 15 blocks");
                 }).thenExecute(() -> {
                     check(f.s.getItem(0).getCount() == 4, "The guard did not use exactly one arrow");
                     check(f.v.position().distanceToSqr(center) < .01 && f.v.getNavigation().isDone(), "Archer left the guard post");
@@ -1186,22 +1359,22 @@ public final class MilitaryGameTests {
             var enemy=mob(f,net.minecraft.world.entity.EntityType.COW,4);
             enemy.setNoGravity(true);
             Military.select(f.s,net.minecraft.world.entity.EntityType.COW,true);
-            for(var delta:List.of(new Vec3(19,0,0),new Vec3(-19,0,0),new Vec3(0,0,19),
-                    new Vec3(0,0,-19),new Vec3(12,0,-12),new Vec3(6,17,0),new Vec3(6,-17,0))){
+            for(var delta:List.of(new Vec3(15,0,0),new Vec3(-15,0,0),new Vec3(0,0,15),
+                    new Vec3(0,0,-15),new Vec3(10,0,-10),new Vec3(5,14,0),new Vec3(5,-14,0))){
                 enemy.setPos(center.add(delta));
                 check(Military.authorized(f.l,f.s,f.v,enemy),"Enemy inside the guard volume was excluded: "+delta);
             }
-            for(var delta:List.of(new Vec3(19.05,0,0),new Vec3(0,0,-20),new Vec3(0,20,0),new Vec3(0,-20,0),new Vec3(15,0,15))){
+            for(var delta:List.of(new Vec3(15.05,0,0),new Vec3(0,0,-16),new Vec3(0,16,0),new Vec3(0,-16,0),new Vec3(11,0,11))){
                 enemy.setPos(center.add(delta));
                 check(!Military.authorized(f.l,f.s,f.v,enemy),"Enemy outside the guard volume was authorized: "+delta);
             }
-            enemy.setPos(center.add(12,0,12));
+            enemy.setPos(center.add(10,0,10));
             var loot=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x+4,center.y,center.z,new ItemStack(Items.BONE,3));
             loot.setNoPickUpDelay();
             recordMobDrops(f.v,loot);
             check(f.l.addFreshEntity(loot),"Could not register enemy loot");
             h.startSequence().thenIdle(1).thenExecute(()->{
-                check(Military.target(f.l,f.s,f.v)==enemy,"Visible diagonal target inside the 19-block radius was dropped");
+                check(Military.target(f.l,f.s,f.v)==enemy,"Visible diagonal target inside the 15-block radius was dropped");
                 Military.combat(f.l,f.s,f.v,enemy);
             }).thenIdle(22).thenExecute(()->{
                 Military.combat(f.l,f.s,f.v,enemy);

@@ -277,16 +277,47 @@ public final class GuiRefinementCheck {
         return true;
     }
 
+    private static void verifySkinPreview(Minecraft mc, AnchorScreen screen) {
+        try {
+            var method = AnchorScreen.class.getDeclaredMethod("previewRenderState");
+            method.setAccessible(true);
+            var state = (br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState) method.invoke(screen);
+            check(state.lightCoords == net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, "Custom skin preview uses world lighting");
+            check(state.skin != null && state.completeSkin, "Custom skin did not reach the preview render state");
+            System.out.println("RESIDENT_CUSTOM_SKIN_NEUTRAL_PREVIEW_PASSED");
+            if (!net.neoforged.fml.ModList.get().isLoaded("entity_model_features")
+                || !net.neoforged.fml.ModList.get().isLoaded("entity_texture_features")) return;
+            var emfModel = mc.getResourceManager().getResource(Identifier.parse("optifine/cem/villager.jem"));
+            if (emfModel.isEmpty()) return;
+            var texture = (net.minecraft.client.renderer.texture.DynamicTexture) mc.getTextureManager().getTexture(state.skin);
+            check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(texture.getPixels(),15,21) == 0xFF357FF3,
+                "Fresh Animations pupil did not inherit the uploaded eye color");
+            check(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(texture.getPixels(),10,14) != 0xFF357FF3,
+                "Static pupil would still show through a blink");
+            var original = br.com.residenciasaldeoes.client.VillagerSkinTextures.get(state.villager.getUUID(), false);
+            check(!state.skin.equals(original), "The Steve model lost the original skin atlas");
+            var renderer = (net.minecraft.client.renderer.entity.VillagerRenderer) mc.getEntityRenderDispatcher().getRenderer(state.villager);
+            check(renderer.getModel().root().getClass().getName().startsWith("traben.entity_model_features"),
+                "The customized resident is not using the active Fresh Animations rig");
+            System.out.println("RESIDENT_CUSTOM_SKIN_FRESH_ANIMATIONS_RIG_AND_FACE_PASSED");
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Skin preview could not be inspected", failure);
+        }
+    }
+
     public static void appearance(Minecraft mc,int tick) {
         check(mc.screen instanceof AnchorScreen,"resident appearance screen did not open");
         var screen=(AnchorScreen)mc.screen;
         int dialogX=screen.getGuiLeft()+26, dialogY=screen.getGuiTop()+21;
         if(tick==500){
             var custom=SkinFiles.directory().resolve("Refinamento.png");
-            try(var input=mc.getResourceManager().open(Identifier.parse("textures/entity/villager/villager.png"));
+            try(var input=mc.getVanillaPackResources().getResource(net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
+                    Identifier.parse("textures/entity/villager/villager.png")).get();
                 var skin=NativeImage.read(input)){
                 Files.createDirectories(custom.getParent());
                 for(int y=0;y<12;y++)for(int x=40;x<48;x++)skin.setPixelABGR(x,y,0x80B588DC);
+                // Deliberately choose a distinct eye color and leave the Fresh Animations atlas empty.
+                skin.setPixelABGR(10,14,0xFF357FF3);
                 skin.writeToFile(custom);
             }catch(IOException error){throw new IllegalStateException("Could not prepare gallery skin",error);}
             check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(screen.getGuiLeft()+15, screen.getGuiTop()+79, 0), false),"resident selection");
@@ -312,7 +343,7 @@ public final class GuiRefinementCheck {
             check(screen.mouseDragged(VisualTestInput.mouse(dialogX+185, dialogY+68, 0), 7, 4),"preview drag was not consumed");
             screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+185, dialogY+68, 0));
         }
-        if(tick==518)capture("skin");
+        if(tick==518){verifySkinPreview(mc, screen);capture("skin");}
         if(tick==520)click(screen,button(screen,"Confirmar"));
         if(tick==522)click(screen,button(screen,"Modelo Steve"));
         if(tick==526)capture("model");

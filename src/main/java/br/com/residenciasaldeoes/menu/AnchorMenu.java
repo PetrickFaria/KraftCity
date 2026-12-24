@@ -117,6 +117,8 @@ public class AnchorMenu extends AbstractContainerMenu {
   long epoch=br.com.kraftcity.employment.Employment.epoch(station);
   var probe=new AnchorMenu(-1,player.getInventory(),station.pos,station.id,worker,viaWorker,epoch);
   if(!probe.canEditAppearance(player,worker))return;
+  if (station.profession == br.com.kraftcity.employment.Profession.BUILDER && player.containerMenu != player.inventoryMenu)
+      player.doCloseContainer();
   player.openMenu(new net.minecraft.world.SimpleMenuProvider(
       (id,inventory,p)->new AnchorMenu(id,inventory,station.pos,station.id,worker,viaWorker,epoch),
       net.minecraft.network.chat.Component.literal("Aparência do Trabalhador")),

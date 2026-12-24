@@ -114,8 +114,9 @@ public final class EmploymentEvents {
                         ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)
                         ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
                 boolean working=soldier
-                    ?br.com.kraftcity.military.Military.onDuty(level,s)
+                    ?br.com.kraftcity.military.Military.onDuty(level,s) && !br.com.kraftcity.military.Military.recovering(s,worker)
                         ||br.com.kraftcity.military.Military.defendingDuringTravel(worker)
+                        ||br.com.kraftcity.military.Military.defendingResidence(worker)
                         ||s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                     :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()
                         ||br.com.kraftcity.industry.FarmerLogistics.ending(worker);

@@ -72,8 +72,13 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
             var mode=modes[i];
             button(8+78*i,67,74,(state!=null&&state.mode()==mode.ordinal()?"> ":"")+names[i],()->send(0,mode.name()));
         }
-        button((imageWidth-107)/2,87,52,state!=null&&state.night()?"> Noturno":"Noturno",()->send(1,"NIGHT"));
-        button((imageWidth-107)/2+55,87,52,state!=null&&!state.night()?"> Diurno":"Diurno",()->send(1,"DAY"));
+        var shifts = Military.Shift.values();
+        String[] namesByShift = {"Diurno", "Noturno", "Integral"};
+        for (int i = 0; i < shifts.length; i++) {
+            var shift = shifts[i];
+            button((oldItems ? imageWidth - 171 : (imageWidth - 162) / 2) + 55 * i, 87, 52,
+                (state != null && state.shift() == shift ? "> " : "") + namesByShift[i], () -> send(1, shift.name()));
+        }
 
     }
     @Override protected void renderBg(GuiGraphics pose,float partial,int x,int y){
