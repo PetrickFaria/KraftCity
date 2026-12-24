@@ -30,12 +30,17 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class AquaristWork {
     public static final int MAX_ANIMALS = 15;
     public static final int KELP = 15;
+
+    public static boolean feedItem(ItemStack stack) {
+        return stack.is(Items.KELP) || stack.is(Items.PUFFERFISH);
+    }
     public static final int PHASE_TICKS = 3000;
     public static final int BREED_INTERVAL = 6000;
     public static final int MAX_QUEUE = 64;
@@ -357,7 +362,7 @@ public final class AquaristWork {
     }
 
     public static boolean canQueue(ServerLevel level, EmploymentData.Station post, AquaticSpecies species) {
-        return post.worker != null && AquariumAnimals.adults(level, post, species, false).size() >= 2;
+        return post.worker != null && breedingParents(level, post, species, false).size() >= 2;
     }
 
     public static boolean adjustQueue(ServerLevel level, EmploymentData.Station post, AquaticSpecies species, int change) {
@@ -402,13 +407,18 @@ public final class AquaristWork {
             var species = list[(cursor + offset) % list.length];
             int count = pending(post, species);
             if (count == 0) continue;
-            var parents = AquariumAnimals.adults(level, post, species, true);
+            var parents = breedingParents(level, post, species, true);
             if (parents.size() < 2 || level.getGameTime() < next.getLongOr(species.key, 0L)) {
                 status = "Fila de " + species.label + " aguardando reprodutores.";
                 continue;
             }
-            var kelp = post.getItem(KELP);
-            if (!kelp.is(Items.KELP)) return "Reprodução aguarda alga marinha.";
+            var feed = post.getItem(KELP);
+            var food = species == AquaticSpecies.NAUTILUS ? Items.PUFFERFISH : Items.KELP;
+            int required = species == AquaticSpecies.NAUTILUS ? 2 : 1;
+            if (!feed.is(food) || feed.getCount() < required) {
+                status = species == AquaticSpecies.NAUTILUS ? "Reprodução de náutilos aguarda dois baiacus." : "Reprodução aguarda alga marinha.";
+                continue;
+            }
             Mob first = parents.get(0), second = parents.get(1);
             var child = species.offspring(level, first, second);
             if (child == null) continue;
@@ -421,12 +431,12 @@ public final class AquaristWork {
             child.setPos(point);
             AquariumAnimals.protectNewborn(post, child, level.getGameTime());
             if (!level.addFreshEntity(child)) continue;
-            if (!current(level, post, worker) || post.getItem(KELP) != kelp || !kelp.is(Items.KELP)
+            if (!current(level, post, worker) || post.getItem(KELP) != feed || !feed.is(food) || feed.getCount() < required
                     || pending(post, species) != count || !parentsValid(level, post, species, first, second)) {
                 child.discard();
                 continue;
             }
-            post.removeItem(KELP, 1);
+            post.removeItem(KELP, required);
             setPending(post, species, count - 1);
             next.putLong(species.key, level.getGameTime() + BREED_INTERVAL);
             data.put("next_birth", next);
@@ -437,6 +447,19 @@ public final class AquaristWork {
             return species.label + " nasceu.";
         }
         return status;
+    }
+
+    private static java.util.List<Mob> breedingParents(ServerLevel level, EmploymentData.Station post, AquaticSpecies species, boolean ready) {
+        var adults = AquariumAnimals.adults(level, post, species, ready);
+        if (species != AquaticSpecies.NAUTILUS) return adults;
+        var owners = new java.util.HashMap<UUID, Mob>();
+        for (var adult : adults) {
+            if (!(adult instanceof net.minecraft.world.entity.animal.nautilus.Nautilus nautilus)
+                    || !nautilus.isTame() || nautilus.getOwnerReference() == null) continue;
+            var mate = owners.putIfAbsent(nautilus.getOwnerReference().getUUID(), adult);
+            if (mate != null) return java.util.List.of(mate, adult);
+        }
+        return java.util.List.of();
     }
 
     private static boolean parentsValid(ServerLevel level, EmploymentData.Station post, AquaticSpecies species, Mob first, Mob second) {

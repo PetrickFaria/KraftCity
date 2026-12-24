@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Bucketable;
+import net.minecraft.world.entity.animal.nautilus.Nautilus;
 import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.item.Item;
@@ -18,7 +19,8 @@ public enum AquaticSpecies {
     GLOW_SQUID("glow_squid", "Lula Brilhante", net.minecraft.world.entity.EntityType.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
     COD("cod", "Bacalhau", net.minecraft.world.entity.EntityType.COD, () -> Items.COD_BUCKET),
     SALMON("salmon", "Salmão", net.minecraft.world.entity.EntityType.SALMON, () -> Items.SALMON_BUCKET),
-    PUFFERFISH("pufferfish", "Baiacu", net.minecraft.world.entity.EntityType.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
+    PUFFERFISH("pufferfish", "Baiacu", net.minecraft.world.entity.EntityType.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET),
+    NAUTILUS("nautilus", "Náutilo", EntityType.NAUTILUS, () -> AquariumBuckets.NAUTILUS.get());
 
     final String key;
     public final String label;
@@ -52,7 +54,7 @@ public enum AquaticSpecies {
             AquariumBuckets.restoreVanillaBucketData(animal, vanilla, stack);
             vanilla.setFromBucket(true);
         } else if (animal != null) {
-            AquariumBuckets.loadSquid(animal, stack);
+            AquariumBuckets.loadCustomBucket(animal, stack);
         }
         if (animal != null) {
             AquariumBuckets.restoreIdentity(animal, stack);
@@ -65,6 +67,12 @@ public enum AquaticSpecies {
     Mob offspring(ServerLevel level, Mob first, Mob second) {
         if (first instanceof Axolotl axolotl && second instanceof Axolotl mate) {
             var child = axolotl.getBreedOffspring(level, mate);
+            if (child != null) child.setAge(-24000);
+            return child;
+        }
+        if (first instanceof Nautilus nautilus && second instanceof Nautilus mate) {
+            if (!nautilus.isTame() || !mate.isTame() || !java.util.Objects.equals(nautilus.getOwnerReference(), mate.getOwnerReference())) return null;
+            var child = nautilus.getBreedOffspring(level, mate);
             if (child != null) child.setAge(-24000);
             return child;
         }

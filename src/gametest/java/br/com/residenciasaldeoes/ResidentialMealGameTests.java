@@ -319,6 +319,51 @@ public final class ResidentialMealGameTests {
                 "cake at another profession was not served last")).thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_varied_abundant",maxTicks=2400)
+    public static void plentiful_bread_does_not_crowd_out_roast_and_cake(GameTestHelper h) {
+        verifyBalancedPlates(h, 7, 25, 25, 3, 3, 2, 2, false);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_varied_pair",maxTicks=1900)
+    public static void two_categories_share_five_residential_plates(GameTestHelper h) {
+        verifyBalancedPlates(h, 5, 25, 25, 0, 3, 2, 0, false);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_varied_partial",maxTicks=2100)
+    public static void residential_distribution_keeps_the_partial_plate_and_uses_available_stock(GameTestHelper h) {
+        verifyBalancedPlates(h, 5, 1, 25, 1, 1, 3, 1, true);
+    }
+
+    private static void verifyBalancedPlates(GameTestHelper h, int plateCount, int breadStock, int meatStock, int cakeStock,
+                                             int breadPlates, int roastPlates, int cakePlates, boolean partial) {
+        var level = h.getLevel();
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.setWeatherParameters(10000, 0, false, false);
+        var home = home(h);
+        resident(h, home, 0);
+        var spots = List.of(home.west(2).north(2), home.west(2).north(), home.west(2), home.west(2).south(),
+                home.west(2).south(2), home.east(2).north(2), home.east(2).south(2));
+        var plates = spots.subList(0, plateCount).stream().map(BlockPos::above).toList();
+        for (var pos : plates) level.setBlockAndUpdate(pos, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        if (partial) IronPlateBlock.add(level, plates.getFirst(), Food.BREAD, 2);
+        var bread = supplier(level, home.east(9), Profession.BAKER, new ItemStack(Items.BREAD, breadStock));
+        var roast = supplier(level, home.east(12), Profession.GRILL_COOK, new ItemStack(Items.COOKED_BEEF, meatStock));
+        var cakes = new ItemStack[cakeStock];
+        java.util.Arrays.setAll(cakes, index -> new ItemStack(Items.CAKE));
+        var cake = supplier(level, home.east(15), Profession.CONFECTIONER, cakes);
+        h.startSequence().thenWaitUntil(() -> {
+            var categories = plates.stream().map(pos -> IronPlateBlock.food(level.getBlockState(pos))).toList();
+            check(java.util.Collections.frequency(categories, Food.BREAD) == breadPlates
+                    && java.util.Collections.frequency(categories, Food.ROAST) == roastPlates
+                    && java.util.Collections.frequency(categories, Food.CAKE) == cakePlates, "Unexpected plate distribution " + categories);
+            check(bread.countItem(Items.BREAD) == (partial ? 0 : breadStock - breadPlates * Food.BREAD.itemsPerPlate())
+                    && roast.countItem(Items.COOKED_BEEF) == meatStock - roastPlates * Food.ROAST.itemsPerPlate()
+                    && cake.countItem(Items.CAKE) == cakeStock - cakePlates, "Incorrect commercial stock after delivery");
+            if (partial) check(level.getBlockState(plates.getFirst()).getValue(IronPlateBlock.PORTIONS) == 3,
+                    "Partial bread was overwritten or more servings were invented");
+        }).thenSucceed();
+    }
+
     private static void regionalDelivery(GameTestHelper h, Profession profession, Food food, ItemStack... ingredients) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);

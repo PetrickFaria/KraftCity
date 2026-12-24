@@ -337,7 +337,8 @@ public final class AquaristGameTests {
         var f=fixture(h);
         tank(f,5);
         progress(f,5,0);
-        var speciesList=AquaticSpecies.values();
+        var speciesList = java.util.Arrays.stream(AquaticSpecies.values())
+                .filter(species -> species != AquaticSpecies.NAUTILUS).toArray(AquaticSpecies[]::new);
         int slot=0;
         for(var species:speciesList){
             link(f,slot++,species);
@@ -501,6 +502,66 @@ public final class AquaristGameTests {
                     "Copied capture token spawned a second animal");
         }
         check(f.post.getItem(16).isEmpty(),"Stocking squid generated additional buckets");
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_nautilus",maxTicks=100)
+    public static void nautilus_bucket_retains_ownership_age_and_identity_through_storage(GameTestHelper h) {
+        var f = fixture(h);
+        tank(f, 4);
+        var nautilus = net.minecraft.world.entity.EntityType.NAUTILUS.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        nautilus.setPos(Vec3.atBottomCenterOf(f.post.pos.north().above()));
+        nautilus.setCustomName(net.minecraft.network.chat.Component.literal("Náutilo do viveiro"));
+        nautilus.setOwnerReference(net.minecraft.world.entity.EntityReference.of(f.player));
+        nautilus.setTame(true, true);
+        nautilus.setAge(-1000);
+        check(f.level.addFreshEntity(nautilus), "Nautilus fixture refused spawn");
+        f.player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        check(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteractSpecific(
+                f.player, InteractionHand.MAIN_HAND, nautilus, Vec3.ZERO)).isCanceled(), "Nautilus capture failed");
+        var encoded = br.com.kraftcity.persistence.ItemStackNbt.write(f.player.getMainHandItem());
+        var bucket = br.com.kraftcity.persistence.ItemStackNbt.read(encoded);
+        check(bucket.is(AquariumBuckets.NAUTILUS.get()) && nautilus.isRemoved(), "Capture changed the species or left a duplicate");
+        f.post.setItem(0, bucket.copy());
+        AquaristWork.maintain(f.level, f.post, f.worker);
+        check(f.level.getEntity(nautilus.getUUID()) instanceof net.minecraft.world.entity.animal.nautilus.Nautilus released
+                && released.getOwnerReference() != null && released.getOwnerReference().matches(f.player)
+                && released.isBaby() && released.getAge() == -1000
+                && nautilus.getCustomName().equals(released.getCustomName()), "Aquarist lost nautilus state on release: "
+                + AquaristWork.state(f.post).getStringOr("status", "") + ", entity=" + f.level.getEntity(nautilus.getUUID()));
+        check(!((BucketItem) bucket.getItem()).emptyContents(f.player, f.level, f.post.pos.south().above(), null, bucket),
+                "The same persisted token could be released twice");
+        var recaptured = new java.util.ArrayList<ItemStack>();
+        check(AquariumStock.collect(f.level, f.post, 0, recaptured::add) && recaptured.size() == 1
+                && recaptured.getFirst().is(AquariumBuckets.NAUTILUS.get()) && f.level.getEntity(nautilus.getUUID()) == null,
+                "Aquarist failed to recollect the stocked nautilus");
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_nautilus_breeding",maxTicks=100)
+    public static void nautilus_pair_uses_two_real_fish_and_preserves_the_owner(GameTestHelper h) {
+        var f = fixture(h);
+        tank(f, 4);
+        var species = AquaticSpecies.NAUTILUS;
+        var first = (net.minecraft.world.entity.animal.nautilus.Nautilus) link(f, 0, species);
+        var second = (net.minecraft.world.entity.animal.nautilus.Nautilus) link(f, 1, species);
+        check(!AquaristWork.canQueue(f.level, f.post, species), "Wild nautiluses allowed a captive birth");
+        for (var parent : java.util.List.of(first, second)) {
+            parent.setOwnerReference(net.minecraft.world.entity.EntityReference.of(f.player));
+            parent.setTame(true, true);
+        }
+        check(AquaristWork.adjustQueue(f.level, f.post, species, 1), "Tame nautilus pair did not enable breeding");
+        f.post.setItem(AquaristWork.KELP, new ItemStack(Items.KELP, 2));
+        AquaristWork.maintain(f.level, f.post, f.worker);
+        check(AquaristWork.pending(f.post, species) == 1 && f.post.getItem(AquaristWork.KELP).getCount() == 2,
+                "Kelp was consumed or incorrectly triggered a nautilus birth");
+        f.post.setItem(AquaristWork.KELP, new ItemStack(Items.PUFFERFISH, 3));
+        AquaristWork.maintain(f.level, f.post, f.worker);
+        var newborn = f.level.getEntitiesOfClass(net.minecraft.world.entity.animal.nautilus.Nautilus.class,
+                AquariumAnimals.territory(f.post.pos), Mob::isBaby);
+        check(AquaristWork.pending(f.post, species) == 0 && f.post.getItem(AquaristWork.KELP).getCount() == 1
+                && newborn.size() == 1 && newborn.getFirst().getOwnerReference().matches(f.player),
+                "Nautilus birth failed, consumed the wrong quantity, or lost the parents' owner");
         h.succeed();
     }
 

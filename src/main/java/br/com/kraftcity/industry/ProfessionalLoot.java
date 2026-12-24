@@ -31,9 +31,14 @@ final class ProfessionalLoot {
             case SHEPHERD -> stack.is(ItemTags.WOOL) || stack.is(Items.WHEAT) || stack.is(Items.SHEARS);
             case BUTCHER -> stack.is(Items.EGG) || stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.CHICKEN)
                     || stack.is(Items.MUTTON) || stack.is(Items.RABBIT) || stack.is(Items.LEATHER)
-                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER)
+                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.RABBIT_FOOT) || stack.is(Items.FEATHER)
+                    || stack.is(Items.BAMBOO) || stack.is(Items.BOWL) || stack.is(Items.SEAGRASS)
+                    || stack.is(Items.STRING) || stack.is(Items.COD) || stack.is(Items.SALMON) || stack.is(ItemTags.WOOL)
                     || tagged(stack, "forge:raw_meats");
             case BREEDER -> stack.is(Items.EGG) || stack.is(Items.BUCKET) || stack.is(Items.MILK_BUCKET)
+                    || stack.is(Items.ARMADILLO_SCUTE) || stack.is(Items.GOAT_HORN) || stack.is(Items.TURTLE_SCUTE)
+                    || stack.is(Items.TORCHFLOWER_SEEDS) || stack.is(Items.PITCHER_POD) || stack.is(ItemTags.WOOL)
+                    || stack.is(Items.SLIME_BALL) || stack.is(Items.MUSHROOM_STEW) || stack.is(Items.SUSPICIOUS_STEW)
                     || IndustrialWork.breederFood(stack);
             case WOLF_TRAINER -> stack.is(Items.BONE)
                     || stack.is(ItemTags.MEAT);

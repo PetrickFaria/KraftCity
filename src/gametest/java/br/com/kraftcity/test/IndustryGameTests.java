@@ -1738,6 +1738,74 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/breeder_goat_resources")
+    public static void breeder_keeps_goats_and_collects_real_milk_and_horns(GameTestHelper h) {
+        var f = fixture(h, Profession.BREEDER, 5, post -> {});
+        for (var floor : BlockPos.betweenClosed(f.p.offset(-3,0,-3), f.p.offset(3,0,3))) {
+            if (!floor.equals(f.p)) f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        // The older integer representation must still load after high ordinals are added.
+        f.s.industry.putInt("herd_quotas", 1);
+        check(HerdQuotas.configured(f.s, HerdQuotas.Species.COW) == 1, "Legacy cow quota was lost");
+        check(HerdQuotas.adjust(f.l, f.s, HerdQuotas.Species.COW, -1), "Could not update the previous representation");
+        configure(f, HerdQuotas.Species.GOAT, 1);
+        check(HerdQuotas.configured(f.s, HerdQuotas.Species.GOAT) == 1 && HerdQuotas.configured(f.s, HerdQuotas.Species.COW) == 0,
+                "Goat quota collided with an old species");
+        var goat = penAnimal(f, EntityType.GOAT, f.p.east());
+        goat.setNoAi(true);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        f.s.setItem(0, new ItemStack(Items.BUCKET));
+        h.startSequence().thenWaitUntil(() -> {
+            check(ButcherWork.recordedAnimalCount(f.s) == 1 && count(f, Items.MILK_BUCKET) == 1, "Goat was not admitted and milked");
+        }).thenExecute(() -> {
+            check(goat.dropHorn(), "Vanilla did not remove a horn");
+            var horns = f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, goat.getBoundingBox().inflate(3),
+                    drop -> drop.getItem().is(Items.GOAT_HORN));
+            check(horns.size() == 1 && f.s.id.equals(horns.getFirst().getPersistentData().read(br.com.kraftcity.industry.FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).orElse(null)),
+                    "The native horn was duplicated or did not retain its source");
+            // Keep the authentic drop inside the test pen independently of the randomized throw direction.
+            horns.getFirst().setDeltaMovement(Vec3.ZERO);
+            goat.setPos(Vec3.atBottomCenterOf(f.p.north(2).above()));
+        }).thenWaitUntil(() -> check(count(f, Items.GOAT_HORN) == 1 && goat.isAlive(), "Native horn was not collected from the living goat"))
+          .thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1050,environment="residenciasaldeoes:batch/breeder_gate_returns")
+    public static void breeder_returns_a_bound_escapee_and_leaves_released_stock_outside(GameTestHelper h) {
+        var f = fixture(h, Profession.BREEDER, 5, post -> {});
+        configure(f, HerdQuotas.Species.COW, 1);
+        configure(f, HerdQuotas.Species.CHICKEN, 1);
+        for (var floor : BlockPos.betweenClosed(f.p.offset(-6,0,-6), f.p.offset(6,0,9))) {
+            if (!floor.equals(f.p) && !f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            if (Math.max(Math.abs(floor.getX()-f.p.getX()), Math.abs(floor.getZ()-f.p.getZ())) == 4)
+                f.l.setBlockAndUpdate(floor.above(), Blocks.OAK_FENCE.defaultBlockState());
+        }
+        var gate = f.p.south(4).above();
+        f.l.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState());
+        var cow = penAnimal(f, EntityType.COW, f.p.south(2));
+        var chicken = penAnimal(f, EntityType.CHICKEN, f.p.east(2));
+        cow.setNoAi(true);
+        chicken.setNoAi(true);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        var area = IndustrialWork.area(f.l, f.s);
+        h.startSequence().thenWaitUntil(() -> check(ButcherWork.recordedAnimalCount(f.s) == 2, "Initial stock was not admitted"))
+                .thenExecute(() -> {
+                    check(HerdQuotas.adjust(f.l, f.s, HerdQuotas.Species.CHICKEN, -1), "Could not release the chicken's quota");
+                    cow.setNoAi(false);
+                    cow.setPos(Vec3.atBottomCenterOf(gate.south(2)));
+                    chicken.setPos(Vec3.atBottomCenterOf(gate.south(3).east(2)));
+                }).thenWaitUntil(() -> {
+                    check(area.contains(cow.position()) && !f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),
+                            "Breeder has not walked the cow through the gate and closed it: cow=" + cow.position()
+                            + " worker=" + f.v.position() + " workData=" + f.s.industry);
+                    check(!area.contains(chicken.position()) && chicken.isAlive() && !chicken.getPersistentData().contains("KCIndustryStation"),
+                            "Released chicken was recovered with the cow");
+                }).thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=140,environment="residenciasaldeoes:batch/herd_gate_lease")
     public static void eviction_gate_waits_for_crossing_and_closes_with_animals_clear(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);

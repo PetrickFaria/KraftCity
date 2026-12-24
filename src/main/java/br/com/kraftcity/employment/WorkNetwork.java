@@ -62,7 +62,7 @@ public final class WorkNetwork {
 
         }
     }
-    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,int herdQuotas) implements CustomPacketPayload {
+    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,long herdQuotas) implements CustomPacketPayload {
         public static final Type<Snapshot> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/snapshot"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
@@ -74,9 +74,9 @@ public final class WorkNetwork {
                 b.writeVarInt(quota.limit());
             }
             b.writeVarInt(grillMeatToday);
-            b.writeVarInt(herdQuotas);
+            b.writeVarLong(herdQuotas);
         }
-        static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readLong()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean(),b.readBoolean(),readQuotas(b),b.readVarInt(),b.readVarInt());}
+        static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readLong()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean(),b.readBoolean(),readQuotas(b),b.readVarInt(),b.readVarLong());}
         private static List<SpecialtyWork.IngredientQuota> readQuotas(FriendlyByteBuf b){
             int count=b.readVarInt();
             if(count<0||count>256)throw new IllegalArgumentException("Ingredient quota snapshot too large");
@@ -187,7 +187,7 @@ public final class WorkNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("39");
+        var registrar = event.registrar("40");
         registrar.playToServer(Appearance.TYPE, StreamCodec.ofMember(Appearance::encode, Appearance::decode), Appearance::handle);
         registrar.playToServer(Upgrade.TYPE, StreamCodec.ofMember(Upgrade::encode, Upgrade::decode), Upgrade::handle);
         registrar.playToClient(Activity.TYPE, StreamCodec.ofMember(Activity::encode, Activity::decode), Activity::handle);

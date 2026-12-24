@@ -36,6 +36,9 @@ public final class KraftCity {
                 output.accept(BuilderModule.BLANK.get());
                 output.accept(BuilderModule.PAPER.get());
                 output.accept(BuilderModule.ENGINEER.get());
+                output.accept(br.com.kraftcity.aquarium.AquariumBuckets.SQUID.get());
+                output.accept(br.com.kraftcity.aquarium.AquariumBuckets.GLOW_SQUID.get());
+                output.accept(br.com.kraftcity.aquarium.AquariumBuckets.NAUTILUS.get());
             }).build());
 
     public KraftCity(IEventBus bus, ModContainer context) {

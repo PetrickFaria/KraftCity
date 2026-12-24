@@ -422,7 +422,7 @@ final class ButcherFence {
             }
             boolean wasClosed=!level.getBlockState(gate).getValue(FenceGateBlock.OPEN);
             if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
-            if(wasClosed)rememberGateLease(station,gate);
+            if(wasClosed || returning)rememberGateLease(station,gate);
             var passes=EVICTIONS.computeIfAbsent(level,key->new java.util.HashMap<>());
             passes.put(gate,new GatePass(animal.getUUID(),level.getGameTime()+40));
             var path=nav.createPath(exit,0);

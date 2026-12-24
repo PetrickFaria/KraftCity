@@ -16,11 +16,13 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.*;
-import net.minecraft.world.entity.animal.rabbit.Rabbit;
-import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.animal.chicken.Chicken;
-import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.cow.AbstractCow;
+import net.minecraft.world.entity.animal.cow.MushroomCow;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.animal.panda.Panda;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
@@ -55,18 +57,21 @@ public final class ButcherWork {
     private static final String CYCLES = "butcher_cycles";
     private static final int STAY = 60;
     private static final int GRACE = 100;
+    private static final java.util.Map<Animal, Long> RECOVERY_RETRY = new java.util.WeakHashMap<>();
 
     private ButcherWork() {}
 
     private static boolean livestock(EmploymentData.Station station, Animal animal) {
         if(station.profession==Profession.SHEPHERD)return animal instanceof Sheep;
-        if(station.profession==Profession.BREEDER)return animal instanceof Cow || animal instanceof Chicken;
+        if (HerdQuotas.applies(station.profession)) {
+            var species = HerdQuotas.identify(animal);
+            return species != null && HerdQuotas.species(station.profession).contains(species);
+        }
         if(station.profession==Profession.WOLF_TRAINER)return animal instanceof Wolf wolf&&wolf.getOwnerReference()==null
                 &&(!wolf.isTame()||wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                     &&station.worker.equals(wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()));
 
-        return animal instanceof Cow || animal instanceof Pig || animal instanceof Sheep
-                || animal instanceof Chicken || animal instanceof Rabbit;
+        return false;
     }
 
     static boolean owns(EmploymentData.Station station, Animal animal) {
@@ -254,6 +259,12 @@ public final class ButcherWork {
         for (String key : List.of(OWNER, WORKER, PAIR, CANDIDATES)) data.remove(key);
     }
 
+    private static void releaseAsExcess(EmploymentData.Station station, Animal animal) {
+        if (!owns(station, animal)) return;
+        release(station, animal);
+        animal.getPersistentData().store("KCHerdReleasedBy", net.minecraft.core.UUIDUtil.CODEC, station.id);
+    }
+
     private static ListTag records(EmploymentData.Station station, String key) {
         if (!br.com.kraftcity.persistence.NbtTypes.contains(station.industry, key, Tag.TAG_LIST)) station.industry.put(key, new ListTag());
         return (ListTag) station.industry.get(key);
@@ -263,6 +274,22 @@ public final class ButcherWork {
         if (item == null || !(chicken.level() instanceof ServerLevel level)) return;
         markDrop(level,chicken,item,Profession.BREEDER);
         markDrop(level,chicken,item,Profession.BUTCHER);
+    }
+
+    public static void markPassiveResource(Animal animal, net.minecraft.world.entity.item.ItemEntity item) {
+        if (item == null || !(animal.level() instanceof ServerLevel level)) return;
+        var stack = item.getItem();
+        var species = HerdQuotas.identify(animal);
+        if (species == null) return;
+        boolean resource = switch (species) {
+            case ARMADILLO -> stack.is(Items.ARMADILLO_SCUTE);
+            case GOAT -> stack.is(Items.GOAT_HORN);
+            case SNIFFER -> stack.is(Items.TORCHFLOWER_SEEDS) || stack.is(Items.PITCHER_POD);
+            case TURTLE -> stack.is(Items.TURTLE_SCUTE);
+            case PANDA -> stack.is(Items.SLIME_BALL);
+            default -> false;
+        };
+        if (resource) markDrop(level, animal, item, Profession.BREEDER);
     }
 
     private static void markDrop(ServerLevel level, Animal animal, net.minecraft.world.entity.item.ItemEntity item, Profession profession) {
@@ -280,13 +307,13 @@ public final class ButcherWork {
         var adults = regularAnimals(level, station);
         boolean resizing = station.industry.contains("husbandry_pending_width");
         if (!resizing && ButcherFoodSupply.returnToPost(level, station, worker)) return true;
+        if (!resizing && returnBreeders(level, station, worker)) return true;
         if (!resizing && breed(level, station, worker, adults)) return true;
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         if (!resizing && finishOffspring(level, station, worker, adults)) return true;
         if (manageConfigured(level,station,worker)) return true;
         if (!resizing) {
-            if(returnBreeders(level,station,worker))return true;
             for (var pair : readyPairs(level, station, adults)) {
                 int missing = 2 - foodCount(station, pair.first(), pair.second());
                 if (missing <= 0) continue;
@@ -401,7 +428,9 @@ public final class ButcherWork {
     }
 
     private static boolean protectedAnimal(Animal animal){
-        return animal.hasCustomName()||animal instanceof net.minecraft.world.entity.TamableAnimal pet&&pet.isTame();
+        return animal.hasCustomName() || animal.isLeashed() || animal.isVehicle() || animal.isPassenger()
+                || animal instanceof net.minecraft.world.entity.TamableAnimal pet && pet.isTame()
+                || animal instanceof AbstractHorse horse && horse.isTamed();
     }
 
     static final String GOLD_SLAUGHTER = "KraftCityGoldSlaughter";
@@ -675,7 +704,7 @@ public final class ButcherWork {
                 station.setChanged();
             }
             if(excess&&animal!=null&&!area.inflate(1,0,1).contains(animal.position())){
-                release(station,animal);
+                releaseAsExcess(station, animal);
                 herd.remove(i);
                 station.setChanged();
                 continue;
@@ -720,6 +749,8 @@ public final class ButcherWork {
         boolean observing = false;
         for(var animal:candidates){
             var species=HerdQuotas.identify(animal);
+            if (animal.getPersistentData().read("KCHerdReleasedBy", net.minecraft.core.UUIDUtil.CODEC)
+                    .filter(station.id::equals).isPresent()) continue;
             if(shrinking||species==null||!HerdQuotas.species(station.profession).contains(species)
                 ||configuredOccupancy(station,species)>=HerdQuotas.configured(station,species)
                 ||!area.contains(animal.position())||animal.isBaby())continue;
@@ -809,7 +840,7 @@ public final class ButcherWork {
         var result = List.of(new ItemStack(Items.MILK_BUCKET));
         if (bucket < 0) return false;
         for (var animal : adults) {
-            if (!(animal instanceof Cow) || animal.isBaby()) continue;
+            if (!(animal instanceof AbstractCow || animal instanceof Goat) || animal.isBaby()) continue;
             var data = animal.getPersistentData();
             if (data.contains("KCIndustryMilk") && now - data.getLongOr("KCIndustryMilk", 0L) < 1200) continue;
             if(!IndustrialWork.exchange(station,bucket,1,result,false)){
@@ -822,6 +853,37 @@ public final class ButcherWork {
             if (!station.getItem(bucket).is(Items.BUCKET)||!IndustrialWork.exchange(station, bucket, 1, result, true)) return false;
             data.putLong("KCIndustryMilk", now);
             station.industry.putLong("milk", now);
+            IndustrialRules.progress(level, station);
+            return true;
+        }
+        return false;
+    }
+
+    static boolean collectStew(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
+        int bowl = IndustrialWork.find(station, stack -> stack.is(Items.BOWL), 0, EmploymentData.COMMON);
+        if (bowl < 0) return false;
+        long now = level.getGameTime();
+        for (var animal : adults) {
+            if (!(animal instanceof MushroomCow cow) || animal.isBaby()
+                    || now < animal.getPersistentData().getLongOr("KCNextStew", 0L)) continue;
+            var state = (br.com.residenciasaldeoes.mixin.MushroomStewAccessor) cow;
+            var effects = state.kraftCity$getStewEffects();
+            var stew = new ItemStack(effects == null ? Items.MUSHROOM_STEW : Items.SUSPICIOUS_STEW);
+            if (effects != null) stew.set(net.minecraft.core.component.DataComponents.SUSPICIOUS_STEW_EFFECTS, effects);
+            var output = List.of(stew);
+            if (!IndustrialWork.exchange(station, bowl, 1, output, false)) {
+                FarmerLogistics.blockedOutput(station, bowl, 1, output);
+                return false;
+            }
+            int travel = approach(worker, cow);
+            if (travel == 0) return true;
+            if (travel < 0 || !IndustrialWork.allowed(level, station, worker, cow.blockPosition(), cow, "bowl_stew")) continue;
+            if (!station.getItem(bowl).is(Items.BOWL) || state.kraftCity$getStewEffects() != effects
+                    || !IndustrialWork.exchange(station, bowl, 1, output, true)) return false;
+            if (effects != null) state.kraftCity$setStewEffects(null);
+            cow.playSound(effects == null ? net.minecraft.sounds.SoundEvents.MOOSHROOM_MILK
+                    : net.minecraft.sounds.SoundEvents.MOOSHROOM_MILK_SUSPICIOUSLY, 1, 1);
+            cow.getPersistentData().putLong("KCNextStew", now + 1200);
             IndustrialRules.progress(level, station);
             return true;
         }
@@ -872,7 +934,7 @@ public final class ButcherWork {
                     if(area.contains(child.position())||ButcherFence.guiding(level,worker,child)){
                         if(ButcherFence.evict(level,station,worker,child))return true;
                     }else{
-                        release(station,child);
+                        releaseAsExcess(station, child);
                         list.remove(i);
                         station.setChanged();
                         continue;
@@ -918,29 +980,48 @@ public final class ButcherWork {
 
     static boolean returnBreeders(ServerLevel level,EmploymentData.Station station,Villager worker){
         var area=IndustrialWork.area(level,station);
-        var nearby=area.inflate(8,1,8);
         var escaped = new ArrayList<Animal>();
-        for(var entry:records(station,HERD)){
-            var breeder=(CompoundTag)entry;
-            if(breeder.getBooleanOr("excess", false)||!(level.getEntity(breeder.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof Animal adult)
-                    ||!adult.isAlive()||!owns(station,adult)||area.contains(adult.position())
-                    ||!nearby.contains(adult.position()))continue;
-            escaped.add(adult);
+        long now = level.getGameTime();
+        for (var entry : records(station, HERD)) {
+            var record = (CompoundTag) entry;
+            if (!record.getBooleanOr("excess", false)) addEscape(level, station, area, record, "id", now, escaped);
+        }
+        for (var entry : records(station, CYCLES)) {
+            var cycle = (CompoundTag) entry;
+            var id = cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+            if (id != null && level.getEntity(id) instanceof Animal child) {
+                var species = HerdQuotas.identify(child);
+                if (species != null && HerdQuotas.configured(station, species) > 0)
+                    addEscape(level, station, area, cycle, "child", now, escaped);
+            }
         }
         if (escaped.isEmpty()) return false;
         var gates = ButcherFence.manualGates(level, station, area);
-        // Finish an active crossing first. Otherwise guide the animal nearest
-        // the opening before asking an animal farther away to pass through it.
-        if (!gates.isEmpty()) escaped.sort(Comparator.<Animal>comparingInt(animal -> ButcherFence.crossingGate(level, animal) ? 0 : 1)
-                .thenComparingDouble(animal -> gates.stream().mapToDouble(gate -> gate.distToCenterSqr(animal.position())).min().orElseThrow()));
-        for (var adult : escaped) {
-            if(ButcherFence.returnBreeder(level,station,worker,adult,area,gates))return true;
-            int travel=approach(worker,adult);
-            if(travel==0)return true;
-            if(travel>0&&IndustrialWork.allowed(level,station,worker,adult.blockPosition(),adult,"guide_herd")
-                    &&guideInto(level,adult,area))return true;
+        escaped.sort(Comparator.<Animal>comparingInt(animal -> ButcherFence.crossingGate(level, animal) ? 0 : 1)
+                .thenComparing(Animal::isBaby)
+                .thenComparingDouble(animal -> gates.stream().mapToDouble(gate -> gate.distToCenterSqr(animal.position()))
+                        .min().orElseGet(() -> worker.distanceToSqr(animal))));
+        for (var animal : escaped) {
+            if (ButcherFence.returnBreeder(level, station, worker, animal, area, gates)) return true;
+            int travel = approach(worker, animal);
+            if (travel == 0) return true;
+            if (travel > 0 && IndustrialWork.allowed(level, station, worker, animal.blockPosition(), animal, "guide_herd")
+                    && guideInto(level, animal, area)) return true;
+            RECOVERY_RETRY.put(animal, now + 100);
         }
         return false;
+    }
+
+    private static void addEscape(ServerLevel level, EmploymentData.Station station, AABB area,
+                                  CompoundTag record, String key, long now, List<Animal> escaped) {
+        var id = record.read(key, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+        if (id == null || !(level.getEntity(id) instanceof Animal animal) || !animal.isAlive()
+                || !livestock(station, animal) || !owns(station, animal)
+                || RECOVERY_RETRY.getOrDefault(animal, Long.MIN_VALUE) > now) return;
+        var bounds = animal.getBoundingBox();
+        if (area.contains(animal.position()) && bounds.minX >= area.minX && bounds.maxX <= area.maxX
+                && bounds.minZ >= area.minZ && bounds.maxZ <= area.maxZ) return;
+        if (!escaped.contains(animal)) escaped.add(animal);
     }
 
     private static boolean breed(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
@@ -1023,7 +1104,7 @@ public final class ButcherWork {
         }
         var courting=pending.stream().map(level::getEntity).filter(Animal.class::isInstance).map(Animal.class::cast).toList();
         // Nearby vanilla BreedGoals scan up to eight blocks for a mate. Separate pairs can court in parallel.
-        var available=adults.stream().filter(animal->animal.getAge()==0&&!animal.isInLove()&&!pending.contains(animal.getUUID()))
+        var available=adults.stream().filter(animal -> readyToBreed(level, animal) && !pending.contains(animal.getUUID()))
                 .filter(animal->courting.stream().noneMatch(other->other.getType()==animal.getType()
                         &&animal.getBoundingBox().inflate(8).intersects(other.getBoundingBox()))).toList();
         for (int i = 0; i < available.size(); i++) {
@@ -1044,6 +1125,18 @@ public final class ButcherWork {
         return pairs;
     }
 
+    static boolean readyToBreed(ServerLevel level, Animal animal) {
+        if (animal.getAge() != 0 || animal.isInLove() || !animal.canFallInLove()) return false;
+        if (animal instanceof AbstractHorse && !(animal instanceof net.minecraft.world.entity.animal.equine.Llama)) return false;
+        if (!(animal instanceof Panda panda)) return true;
+        if (panda.getUnhappyCounter() != 0) return false;
+        var base = panda.blockPosition();
+        for (var pos : BlockPos.betweenClosed(base.offset(-7, 0, -7), base.offset(7, 2, 7))) {
+            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BAMBOO)) return true;
+        }
+        return false;
+    }
+
     private static int foodCount(EmploymentData.Station station, Animal first, Animal second) {
         int total = 0;
         for (int slot = 0; slot < 31; slot++) {
@@ -1058,7 +1151,7 @@ public final class ButcherWork {
         for (String parent : List.of("first", "second")) {
             if (cycle.getBooleanOr(parent + "_fed", false)) continue;
             var animal = level.getEntity(cycle.read(parent, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
-            if (!(animal instanceof Animal adult) || !adults.contains(adult) || adult.getAge() != 0 || adult.isInLove()) return false;
+            if (!(animal instanceof Animal adult) || !adults.contains(adult) || !readyToBreed(level, adult)) return false;
             int slot = IndustrialWork.find(station, adult::isFood, 28, 31);
             if (slot < 0) slot = IndustrialWork.find(station, adult::isFood, 0, EmploymentData.COMMON);
             if (slot < 0) return false;

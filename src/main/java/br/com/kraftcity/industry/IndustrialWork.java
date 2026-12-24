@@ -333,8 +333,8 @@ public final class IndustrialWork {
         return food(stack)||stack.is(Items.DANDELION)||stack.is(Items.GOLDEN_CARROT);
     }
     static boolean breederFood(ItemStack stack) {
-        return stack.is(Items.WHEAT)||stack.is(Items.WHEAT_SEEDS)||stack.is(Items.BEETROOT_SEEDS)
-            ||stack.is(Items.MELON_SEEDS)||stack.is(Items.PUMPKIN_SEEDS);
+        return stack.is(Items.WHEAT) || seeds(stack) || stack.is(Items.SPIDER_EYE)
+                || stack.is(Items.TORCHFLOWER_SEEDS) || stack.is(Items.SEAGRASS) || stack.is(Items.BAMBOO);
     }
     static boolean wolfFood(ItemStack stack) {
         var properties=stack.get(net.minecraft.core.component.DataComponents.FOOD);
@@ -462,7 +462,9 @@ public final class IndustrialWork {
         List<Animal> animals=ButcherWork.regularAnimals(l,s);
         if(profession==Profession.BREEDER&&!v.isNoAi()){
             if(ButcherWork.returnBreeders(l,s,v)||ButcherWork.manageConfigured(l,s,v)
-                    ||FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)||FarmerLogistics.relieveStockPressure(l,s,v)
+                    ||FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)
+                    ||ButcherWork.collectStew(l,s,v,animals)||shear(l,s,v,animals)
+                    ||FarmerLogistics.relieveStockPressure(l,s,v)
                     ||br.com.kraftcity.commerce.SpecialtyWork.reclaimBreederBuckets(l,s,v)
                     ||FarmerLogistics.deliverCollected(l,s,v))return true;
         }
@@ -497,19 +499,12 @@ public final class IndustrialWork {
             for(var animal:animals)
                 if(animal instanceof Wolf wolf&&wolfCare(l,s,v,wolf))return true;
         }
-        if(profession==Profession.SHEPHERD){
-            var tool=s.getItem(27);if(!tool.is(Items.SHEARS)){alert(l,s,"tool","Faltam tesouras utilizáveis.");return false;}
-            for(var animal:animals)if(animal instanceof Sheep sheep&&sheep.readyForShearing()){
-                if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
-                Item wool=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();
-                var result=new ItemStack(wool,1+l.getRandom().nextInt(3));
-                var reserved = result.copy();
-                reserved.setCount(result.getCount() * ProfessionalToolOutput.capacityMultiplier(tool));
-                if(!insert(s,reserved,false)){FarmerLogistics.blockedOutput(s,-1,0,List.of(reserved));alert(l,s,"space","Sem espaço para lã.");return false;}
-                sheep.setSheared(true);
-                result.setCount(result.getCount() * ProfessionalToolOutput.goldMultiplier(tool, l.getRandom()));
-                insert(s,result,true);IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
+        if (profession == Profession.SHEPHERD) {
+            if (!s.getItem(EmploymentData.TOOL).is(Items.SHEARS)) {
+                alert(l,s,"tool","Faltam tesouras utilizáveis.");
+                return false;
             }
+            if (shear(l, s, v, animals)) return true;
         }
         boolean breedingRoom=switch(profession){
             case BREEDER->!ButcherWork.hasUnadmittedOffspring(l,s);
@@ -519,6 +514,33 @@ public final class IndustrialWork {
         if(breedingRoom&&breed(l,s,v,animals,profession))return true;
         return false;
     }
+    private static boolean shear(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> animals) {
+        int slot = find(station, stack -> stack.is(Items.SHEARS), 0, EmploymentData.PAYMENT);
+        if (slot < 0) return false;
+        var tool = station.getItem(slot);
+        for (var animal : animals) {
+            if (!(animal instanceof Sheep sheep) || !sheep.readyForShearing()) continue;
+            if (!reach(worker, sheep.blockPosition())) return true;
+            if (!allowed(level, station, worker, sheep.blockPosition(), sheep, "shear")) continue;
+            var wool = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(
+                    net.minecraft.resources.Identifier.parse(sheep.getColor().getName() + "_wool")).asItem();
+            var result = new ItemStack(wool, 1 + level.getRandom().nextInt(3));
+            var reserved = result.copyWithCount(result.getCount() * ProfessionalToolOutput.capacityMultiplier(tool));
+            if (!insert(station, reserved, false)) {
+                FarmerLogistics.blockedOutput(station, -1, 0, List.of(reserved));
+                alert(level, station, "space", "Sem espaço para lã.");
+                return false;
+            }
+            sheep.setSheared(true);
+            result.setCount(result.getCount() * ProfessionalToolOutput.goldMultiplier(tool, level.getRandom()));
+            insert(station, result, true);
+            IndustrialRules.wear(level, station, tool);
+            IndustrialRules.progress(level, station);
+            return true;
+        }
+        return false;
+    }
+
     private static boolean reassociateWolf(ServerLevel level, EmploymentData.Station post, Villager trainer,
                                            List<Animal> animals) {
         var orphans = animals.stream().filter(Wolf.class::isInstance).map(Wolf.class::cast)
@@ -552,14 +574,14 @@ public final class IndustrialWork {
     private static boolean breed(ServerLevel l,EmploymentData.Station s,Villager v,List<Animal> animals,Profession profession){
         if(s.industry.contains("bred")&&l.getGameTime()-s.industry.getLongOr("bred", 0L)<EmploymentConfig.BREED_TICKS.get())return false;
         for(Animal a:animals){
-            if(a.isBaby()||a.getAge()!=0||a.isInLove())continue;
+            if (!ButcherWork.readyToBreed(l, a)) continue;
             if(profession==Profession.BREEDER){
                 var species=HerdQuotas.identify(a);
                 if(species==null||ButcherWork.configuredOccupancy(s,species)>=HerdQuotas.configured(s,species))continue;
             }
             if(a instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerReference()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
             for(Animal b:animals){
-                if(b==a||b.getType()!=a.getType()||b.isBaby()||b.getAge()!=0||b.isInLove()||a.distanceToSqr(b)>64)continue;
+                if (b == a || b.getType() != a.getType() || !ButcherWork.readyToBreed(l, b) || a.distanceToSqr(b) > 64) continue;
                 if(b instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerReference()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
                 int available=0;for(int slot=0;slot<31;slot++)if(slot!=27&&a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot)))available+=s.getItem(slot).getCount();
                 if(available<2){
@@ -571,7 +593,15 @@ public final class IndustrialWork {
                 }
                 if(!reach(v,a.blockPosition()))return true;
                 if(!allowed(l,s,v,a.blockPosition(),a,"breed")||!allowed(l,s,v,b.blockPosition(),b,"breed"))return true;
-                AgeableMob baby=a.getBreedOffspring(l,b);if(baby==null)return true;
+                if (a instanceof net.minecraft.world.entity.animal.turtle.Turtle) {
+                    a.setInLove(null);
+                    b.setInLove(null);
+                    consumePairFeed(s, a, b);
+                    s.industry.putLong("bred", l.getGameTime());
+                    s.setChanged();
+                    return true;
+                }
+                AgeableMob baby=a.getBreedOffspring(l,b);if(baby==null)continue;
                 var event=new net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent(a,b,baby);
                 if(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled()||event.getChild()==null)return true;baby=event.getChild();
                 baby.setBaby(true);baby.snapTo(a.getX(),a.getY(),a.getZ(),0,0);
@@ -588,7 +618,7 @@ public final class IndustrialWork {
                 if(profession==Profession.WOLF_TRAINER&&baby instanceof Wolf pup)ButcherWork.recordLinkedWolf(l,s,pup);
                 if(profession==Profession.BREEDER&&baby instanceof Animal offspring)ButcherWork.admit(s,offspring,l.getGameTime());
                 a.setAge(6000);b.setAge(6000);a.resetLove();b.resetLove();
-                int needed=2;for(int pass=0;pass<2&&needed>0;pass++)for(int slot=pass==0?28:0;slot<(pass==0?31:EmploymentData.COMMON)&&needed>0;slot++)if(a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot))){int n=Math.min(needed,s.getItem(slot).getCount());s.removeItem(slot,n);needed-=n;}
+                consumePairFeed(s, a, b);
                 s.industry.putLong("bred",l.getGameTime());s.setChanged();
                 if(profession==Profession.BREEDER||profession==Profession.WOLF_TRAINER)IndustrialRules.progress(l,s);
                 return true;
@@ -596,6 +626,19 @@ public final class IndustrialWork {
         }
         return false;
     }
+    private static void consumePairFeed(EmploymentData.Station station, Animal first, Animal second) {
+        int needed = 2;
+        for (int pass = 0; pass < 2 && needed > 0; pass++) {
+            for (int slot = pass == 0 ? 28 : 0; slot < (pass == 0 ? 31 : EmploymentData.COMMON) && needed > 0; slot++) {
+                var stack = station.getItem(slot);
+                if (!first.isFood(stack) || !second.isFood(stack)) continue;
+                int used = Math.min(needed, stack.getCount());
+                station.removeItem(slot, used);
+                needed -= used;
+            }
+        }
+    }
+
     public static boolean validWater(ServerLevel level,BlockPos center){
         return FishermanWork.validWater(level,center);
     }

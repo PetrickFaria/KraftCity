@@ -11,7 +11,16 @@ public final class HerdQuotas {
     private static final String KEY = "herd_quotas";
 
     public enum Species {
-        COW("Vaca", net.minecraft.world.entity.EntityType.COW), PIG("Porco", net.minecraft.world.entity.EntityType.PIG), CHICKEN("Galinha", net.minecraft.world.entity.EntityType.CHICKEN);
+        // The first three ordinals are used by existing saves.
+        COW("Vaca", EntityType.COW), PIG("Porco", EntityType.PIG), CHICKEN("Galinha", EntityType.CHICKEN),
+        SHEEP("Ovelha", EntityType.SHEEP), RABBIT("Coelho", EntityType.RABBIT),
+        MOOSHROOM("Coguvaca", EntityType.MOOSHROOM), LLAMA("Lhama", EntityType.LLAMA),
+        PANDA("Panda", EntityType.PANDA), DONKEY("Burro", EntityType.DONKEY),
+        MULE("Mula", EntityType.MULE), HORSE("Cavalo", EntityType.HORSE),
+        ARMADILLO("Tatu", EntityType.ARMADILLO), GOAT("Cabra", EntityType.GOAT),
+        SNIFFER("Farejador", EntityType.SNIFFER), TURTLE("Tartaruga", EntityType.TURTLE),
+        STRIDER("Lavagante", EntityType.STRIDER), POLAR_BEAR("Urso polar", EntityType.POLAR_BEAR),
+        CAT("Gato", EntityType.CAT), PARROT("Papagaio", EntityType.PARROT);
 
         public final String label;
         public final EntityType<? extends Animal> type;
@@ -22,11 +31,20 @@ public final class HerdQuotas {
         }
     }
 
+    private static final List<Species> BUTCHER = List.of(Species.COW, Species.PIG, Species.CHICKEN,
+            Species.SHEEP, Species.RABBIT, Species.MOOSHROOM, Species.LLAMA, Species.PANDA,
+            Species.DONKEY, Species.MULE, Species.HORSE, Species.TURTLE, Species.STRIDER,
+            Species.POLAR_BEAR, Species.CAT, Species.PARROT);
+    private static final List<Species> BREEDER = List.of(Species.COW, Species.CHICKEN,
+            Species.SHEEP, Species.MOOSHROOM, Species.ARMADILLO, Species.GOAT, Species.SNIFFER, Species.TURTLE, Species.PANDA);
+    private static final java.util.Map<EntityType<?>, Species> BY_TYPE = java.util.Arrays.stream(Species.values())
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(kind -> kind.type, kind -> kind));
+
     private HerdQuotas() {}
 
     public static List<Species> species(Profession profession) {
-        if (profession == Profession.BUTCHER) return List.of(Species.COW, Species.PIG, Species.CHICKEN);
-        if (profession == Profession.BREEDER) return List.of(Species.COW, Species.CHICKEN);
+        if (profession == Profession.BUTCHER) return BUTCHER;
+        if (profession == Profession.BREEDER) return BREEDER;
         return List.of();
     }
 
@@ -34,12 +52,12 @@ public final class HerdQuotas {
         return profession == Profession.BUTCHER || profession == Profession.BREEDER;
     }
 
-    public static int configured(int packed, Species species) {
-        return packed >>> (species.ordinal() * 3) & 7;
+    public static int configured(long packed, Species species) {
+        return (int) (packed >>> (species.ordinal() * 3) & 7L);
     }
 
-    public static int packed(EmploymentData.Station station) {
-        return station.industry.getIntOr(KEY, 0);
+    public static long packed(EmploymentData.Station station) {
+        return station.industry.getLongOr(KEY, station.industry.getIntOr(KEY, 0));
     }
 
     public static int configured(EmploymentData.Station station, Species species) {
@@ -62,7 +80,7 @@ public final class HerdQuotas {
 
     private static void set(EmploymentData.Station station, Species species, int count) {
         int shift = species.ordinal() * 3;
-        station.industry.putInt(KEY, (packed(station) & ~(7 << shift)) | count << shift);
+        station.industry.putLong(KEY, (packed(station) & ~(7L << shift)) | (long) count << shift);
         station.setChanged();
     }
 
@@ -78,8 +96,7 @@ public final class HerdQuotas {
     }
 
     static Species identify(Animal animal) {
-        for (var species : Species.values()) if (animal.getType() == species.type) return species;
-        return null;
+        return BY_TYPE.get(animal.getType());
     }
 
     static void adoptLegacy(EmploymentData.Station station, Species species, int capacity) {

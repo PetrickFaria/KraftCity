@@ -68,7 +68,7 @@ public final class AquariumAnimals {
     }
 
     private static EmploymentData.Station owner(ServerLevel level, Entity animal) {
-        if (!(animal instanceof Bucketable || animal instanceof Squid)) return null;
+        if (!(animal instanceof Bucketable || animal instanceof Squid || animal instanceof net.minecraft.world.entity.animal.nautilus.Nautilus)) return null;
         var data = animal.getPersistentData();
         if (!data.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return null;
         var station = EmploymentData.get(level).station(data.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
@@ -184,7 +184,7 @@ public final class AquariumAnimals {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void transferred(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
-                || !(animal instanceof Bucketable || animal instanceof Squid)) return;
+                || !(animal instanceof Bucketable || animal instanceof Squid || animal instanceof net.minecraft.world.entity.animal.nautilus.Nautilus)) return;
         var tag = animal.getPersistentData();
         if (!tag.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return;
         var station = EmploymentData.get(level).station(tag.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());

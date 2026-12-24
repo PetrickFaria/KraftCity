@@ -29,7 +29,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.entity.animal.fish.TropicalFish;
-import net.minecraft.world.entity.animal.squid.Squid;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -58,8 +58,11 @@ public final class AquariumBuckets {
     private static final String ANIMAL = "KraftCityCapturedAquaticAnimal";
     private static final String BOUND = "KraftCityAquariumBound";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM, "residenciasaldeoes");
-    public static final DeferredHolder<Item, Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "squid_bucket")));
-    public static final DeferredHolder<Item, Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "glow_squid_bucket")));
+    public static final DeferredHolder<Item, Item> SQUID = ITEMS.register("squid_bucket", () -> new AquaticBucket(AquaticSpecies.SQUID, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "squid_bucket")));
+    public static final DeferredHolder<Item, Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new AquaticBucket(AquaticSpecies.GLOW_SQUID, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "glow_squid_bucket")));
+
+    public static final DeferredHolder<Item, Item> NAUTILUS = ITEMS.register("nautilus_bucket",
+            () -> new AquaticBucket(AquaticSpecies.NAUTILUS, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "nautilus_bucket")));
 
     private static final ClassValue<Boolean> STANDARD_RELEASE = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -84,25 +87,29 @@ public final class AquariumBuckets {
     public static boolean capture(PlayerInteractEvent.EntityInteractSpecific event) {
         var player = event.getEntity();
         var stack = player.getItemInHand(event.getHand());
-        if (!stack.is(Items.WATER_BUCKET) || !(event.getTarget() instanceof Squid squid) || !squid.isAlive()
-                || !player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, squid.blockPosition())) return false;
-        var species = AquaticSpecies.of(squid.getType());
-        if (species == null) return false;
+        if (!stack.is(Items.WATER_BUCKET) || !(event.getTarget() instanceof Mob animal) || !animal.isAlive()
+                || animal.isVehicle() || animal.isPassenger() || animal.isLeashed()
+                || !player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, animal.blockPosition())) return false;
+        var species = AquaticSpecies.of(animal.getType());
+        if (species == null || !(species.bucket() instanceof AquaticBucket)
+                || animal instanceof TamableAnimal pet && pet.isTame()
+                    && (pet.getOwnerReference() == null || !pet.getOwnerReference().matches(player))) return false;
         if (player.level() instanceof ServerLevel level) {
-            var output = captureItem(species, squid);
-            recordCapture(level, squid, output);
+            var output = captureItem(species, animal);
+            if (output.isEmpty()) return false;
+            recordCapture(level, animal, output);
             player.setItemInHand(event.getHand(), ItemUtils.createFilledResult(stack, player, output, false));
-            squid.playSound(SoundEvents.BUCKET_FILL_FISH, 1, 1);
-            squid.discard();
+            animal.playSound(SoundEvents.BUCKET_FILL_FISH, 1, 1);
+            animal.discard();
         }
         event.setCancellationResult(player.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME);
         return true;
     }
 
-    static void loadSquid(Mob squid, ItemStack stack) {
+    static void loadCustomBucket(Mob animal, ItemStack stack) {
         var tag = ItemMetadata.copy(stack);
-        if (tag != null) tag.getCompound(CONTENT).ifPresent(data -> squid.load(TagValueInput.create(
-                ProblemReporter.DISCARDING, squid.registryAccess(), data)));
+        if (tag != null) tag.getCompound(CONTENT).ifPresent(data -> animal.load(TagValueInput.create(
+                ProblemReporter.DISCARDING, animal.registryAccess(), data)));
     }
 
     public static boolean supports(ItemStack stack) {
@@ -188,13 +195,16 @@ public final class AquariumBuckets {
             } catch (RuntimeException | LinkageError incompatible) {
                 return ItemStack.EMPTY;
             }
-        } else if (!(animal instanceof Squid)) return ItemStack.EMPTY;
+        } else {
+            var species = AquaticSpecies.of(animal.getType());
+            if (!(stack.getItem() instanceof AquaticBucket) || species == null || !stack.is(species.bucket())) return ItemStack.EMPTY;
+        }
         if (animal.hasCustomName()) stack.set(DataComponents.CUSTOM_NAME, animal.getCustomName());
         else stack.remove(DataComponents.CUSTOM_NAME);
         ItemMetadata.update(stack, tag -> {
             tag.store(ANIMAL, UUIDUtil.CODEC, animal.getUUID());
             tag.store(TOKEN, UUIDUtil.CODEC, UUID.randomUUID());
-            if (animal instanceof Squid) {
+            if (stack.getItem() instanceof AquaticBucket) {
                 var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, animal.registryAccess());
                 animal.saveWithoutId(output);
                 var data = output.buildResult();
@@ -292,13 +302,12 @@ public final class AquariumBuckets {
         }
     }
 
-    private static final class SquidBucket extends BucketItem {
-        private final boolean glowing;
+    private static final class AquaticBucket extends BucketItem {
+        private final AquaticSpecies species;
 
-        SquidBucket(boolean glowing, net.minecraft.resources.ResourceKey<Item> key) {
-            // BucketItem's vanilla placement reads its concrete fluid field in Forge 43.
+        AquaticBucket(AquaticSpecies species, net.minecraft.resources.ResourceKey<Item> key) {
             super(Fluids.WATER, new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET).setId(key));
-            this.glowing = glowing;
+            this.species = species;
         }
 
         @Override
@@ -312,7 +321,6 @@ public final class AquariumBuckets {
                 return !pos.equals(adjacent) && emptyContents(player, world, adjacent, null, stack);
             }
             if (!(world instanceof ServerLevel level)) return true;
-            var species = glowing ? AquaticSpecies.GLOW_SQUID : AquaticSpecies.SQUID;
             var animal = species.fromBucket(level, stack);
             if (animal == null) return false;
             animal.setPos(Vec3.atBottomCenterOf(pos));

@@ -22,6 +22,7 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +89,7 @@ public final class ResidentialMeals {
     private static final List<Food> MENU = List.of(Food.BREAD, Food.ROAST, Food.CAKE);
     private record Source(EmploymentData.Station station, BlockPos chest) {}
     private record Target(BlockPos block, BlockPos feet) {}
-    private record Order(Food food, Source source, Target plate, BlockPos chestApproach) {}
+    private record Order(Food food, Source source, Target plate, BlockPos chestApproach, boolean singlePlate) {}
 
     public static boolean ownsNavigation(Villager villager) {
         var tags = villager.getPersistentData();
@@ -313,6 +314,7 @@ public final class ResidentialMeals {
         job.putLong("table",order.plate.block.asLong());
         job.putLong("placement_feet",order.plate.feet.asLong());
         job.putLong("started",now);
+        job.putBoolean("single_plate", order.singlePlate());
         var stock=candidate.getPersistentData().getCompoundOrEmpty(READY_CARGO);
         if(stock.contains(order.food.name())){
             job.put("cargo",stock.getListOrEmpty(order.food.name()).copy());
@@ -342,27 +344,55 @@ public final class ResidentialMeals {
         // A plate or chest can be considered again for another food in the same search.
         var plateApproaches=new HashMap<BlockPos,Optional<BlockPos>>();
         var chestApproaches=new HashMap<BlockPos,Optional<BlockPos>>();
-        for (var food : MENU) {
-            var candidates=deliveryPlates(level,home,resident,food,null,plates);
+        var servings = new EnumMap<Food, Integer>(Food.class);
+        for (var plate : plates) {
+            if (isPlate(level, home, plate)) servings.merge(IronPlateBlock.food(level.getBlockState(plate)), 1, Integer::sum);
+        }
+        var priority = MENU.stream().sorted(Comparator.comparingInt(food -> servings.getOrDefault(food, 0))).toList();
+        var stock = resident.getPersistentData().getCompoundOrEmpty(READY_CARGO);
+        var supplies = new EnumMap<Food, List<Source>>(Food.class);
+        for (var food : priority) {
+            var candidates = deliveryPlates(level, home, resident, food, null, plates);
             if (candidates.isEmpty()) continue;
-            var stock = resident.getPersistentData().getCompoundOrEmpty(READY_CARGO).getListOrEmpty(food.name());
-            boolean carrying = count(stock) > 0;
+            // Use the available stock on an existing serving before opening a second plate of that food.
+            candidates = candidates.stream().sorted(Comparator.comparing(
+                    table -> IronPlateBlock.food(level.getBlockState(table)) == Food.EMPTY)).toList();
+            boolean carrying = count(stock.getListOrEmpty(food.name())) > 0;
             List<Source> availableSources = List.of();
             if (!carrying) {
-                availableSources = sources(level, resident, food, suppliers.get());
+                availableSources = supplies.computeIfAbsent(food, kind -> sources(level, resident, kind, suppliers.get()));
                 if (availableSources.isEmpty()) continue;
             }
             var plate=deliveryTarget(candidates,candidate -> plateApproaches.computeIfAbsent(candidate,
                     pos -> Optional.ofNullable(placementApproach(level,home,resident,pos))).orElse(null));
             if (plate == null) continue;
-            if (carrying) return new Order(food, null, plate, null);
-            for (var source : availableSources) {
-                var route=chestApproaches.computeIfAbsent(source.chest,
-                        pos -> Optional.ofNullable(sourceApproach(level,resident,pos))).orElse(null);
-                if (route != null) return new Order(food, source, plate, route);
+            if (!carrying) {
+                var reachable = availableSources.stream().filter(source -> chestApproaches.computeIfAbsent(source.chest,
+                        pos -> Optional.ofNullable(sourceApproach(level, resident, pos))).isPresent()).findFirst();
+                if (reachable.isEmpty()) continue;
+                var source = reachable.orElseThrow();
+                boolean singlePlate = hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies);
+                return new Order(food, source, plate, chestApproaches.get(source.chest).orElseThrow(), singlePlate);
             }
+            return new Order(food, null, plate, null,
+                    hasCompetingFood(level, home, resident, food, plates, suppliers, stock, supplies));
         }
         return null;
+    }
+
+    private static boolean hasCompetingFood(ServerLevel level, ResidenceData.Home home, Villager resident,
+                                           Food food, List<BlockPos> plates,
+                                           Supplier<List<ProfessionalSupply.Source>> suppliers, CompoundTag stock,
+                                           Map<Food, List<Source>> supplies) {
+        // With no empty plates left, the remaining deliveries just replenish existing food.
+        if (plates.stream().noneMatch(pos -> isPlate(level, home, pos)
+                && IronPlateBlock.food(level.getBlockState(pos)) == Food.EMPTY)) return false;
+        for (var alternative : MENU) {
+            if (alternative == food || deliveryPlates(level, home, resident, alternative, null, plates).isEmpty()) continue;
+            if (count(stock.getListOrEmpty(alternative.name())) > 0 || !supplies.computeIfAbsent(alternative,
+                    kind -> sources(level, resident, kind, suppliers.get())).isEmpty()) return true;
+        }
+        return false;
     }
 
     private static List<BlockPos> deliveryPlates(ServerLevel level,ResidenceData.Home home,Villager resident,Food food,BlockPos skip){
@@ -468,8 +498,9 @@ public final class ResidentialMeals {
                     if (approvesChest(level, resident, pos) && validSource(level, source, pos)) {
                         int before=cargoCount(job);
                         handler = inventory(level, resident, source, pos, DiscardChests.interactionSide(pos, resident));
-                        int batch=Math.min(CARGO_CAPACITY,deliveryPlates(level,home,resident,food,null).stream()
-                                .mapToInt(table->IronPlateBlock.needed(level.getBlockState(table),food)).sum());
+                        int batch = job.getBooleanOr("single_plate", false) ? needed
+                                : Math.min(CARGO_CAPACITY, deliveryPlates(level, home, resident, food, null).stream()
+                                        .mapToInt(table -> IronPlateBlock.needed(level.getBlockState(table), food)).sum());
                         extract(level, resident, handler, food, job, batch);
                         if(cargoCount(job)>before){
                             resetWalk(resident);
@@ -712,7 +743,8 @@ public final class ResidentialMeals {
         }
         resident.swing(InteractionHand.MAIN_HAND);
         level.gameEvent(resident, GameEvent.BLOCK_CHANGE, pos);
-        if(cargoCount(job)>0&&nextDeliveryPlate(level,home,resident,job,food,pos))return true;
+        if (!job.getBooleanOr("single_plate", false)
+                && cargoCount(job) > 0 && nextDeliveryPlate(level, home, resident, job, food, pos)) return true;
         saveCargo(resident, job);
         finish(level, resident);
         return true;

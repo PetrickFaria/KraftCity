@@ -808,7 +808,8 @@ public final class FarmerLogistics {
                     ||stack.is(net.minecraft.world.item.Items.BUCKET)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS);
                 case SHEPHERD->stack.is(net.minecraft.world.item.Items.SHEARS)||stack.is(net.minecraft.world.item.Items.WHEAT);
-                case BREEDER->IndustrialWork.breederFood(stack)||stack.is(net.minecraft.world.item.Items.BUCKET);
+                case BREEDER -> IndustrialWork.breederFood(stack) || stack.is(net.minecraft.world.item.Items.BUCKET)
+                        || stack.is(net.minecraft.world.item.Items.BOWL) || stack.is(net.minecraft.world.item.Items.SHEARS);
                 case WOLF_TRAINER->stack.is(net.minecraft.world.item.Items.BONE)
                     ||stack.is(net.minecraft.tags.ItemTags.MEAT);
                 case FISHERMAN->stack.getItem() instanceof net.minecraft.world.item.FishingRodItem

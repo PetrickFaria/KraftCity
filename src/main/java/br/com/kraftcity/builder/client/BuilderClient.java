@@ -72,7 +72,9 @@ public final class BuilderClient {
     private static final RenderPipeline PROGRESS_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
             .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes", "pipeline/builder_progress")).withCull(false).build();
     private static final RenderType PROGRESS_LAYER = RenderType.create("kraftcity_builder_progress",
-            RenderSetup.builder(PROGRESS_PIPELINE).sortOnUpload().createRenderSetup());
+            RenderSetup.builder(PROGRESS_PIPELINE)
+                    .setLayeringTransform(net.minecraft.client.renderer.rendertype.LayeringTransform.VIEW_OFFSET_Z_LAYERING)
+                    .createRenderSetup());
 
     @SubscribeEvent
     public static void registerProgressPipeline(RegisterRenderPipelinesEvent event) {

@@ -178,7 +178,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         }
         addSlot(new Slot(inventory, AquaristWork.KELP, 145, 43) {
             @Override public boolean isActive() { return !settingsPage; }
-            @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.KELP); }
+            @Override public boolean mayPlace(ItemStack stack) { return isActive() && AquaristWork.feedItem(stack); }
         });
         for (var species : AquaticSpecies.values()) {
             breedingQueues[species.ordinal()] = addDataSlot(stationData(station ->
@@ -451,7 +451,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         }
         else if(aquaristLayout){
             if(settingsPage)return ItemStack.EMPTY;
-            if(item.is(Items.KELP))slots.get(AquaristWork.KELP).safeInsert(item);
+            if(AquaristWork.feedItem(item))slots.get(AquaristWork.KELP).safeInsert(item);
             else if(aquariumAccepts(item))moveItemStackTo(item,0,aquaristCapacity(),false);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }

@@ -288,18 +288,34 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
 
+    private static final int HERD_ROWS = 3;
+    private int herdPage;
+
     private void addHerdButtons(WorkNetwork.Snapshot state){
-        int row=0;
-        for(var species:HerdQuotas.species(menu.profession)){
-            int count=HerdQuotas.configured(state.herdQuotas(),species);
-            var label=Component.literal(species.label+" "+count);
-            addRenderableWidget(new KraftButton(leftPos+5,topPos+67+row++*18,60,16,label,
-                button->option(species.ordinal(),9),net.minecraft.client.gui.components.Tooltip.create(Component.literal("Esquerdo: +1 • Direito: −1"))){
+        var speciesList = HerdQuotas.species(menu.profession);
+        int pages = (speciesList.size() + HERD_ROWS - 1) / HERD_ROWS;
+        if (pages == 0) return;
+        if (pages > 1) {
+            var previous = addRenderableWidget(new KraftButton(leftPos+5, topPos+47, 16, 16,
+                    Component.literal("‹"), button -> { herdPage--; buttons(); }));
+            var next = addRenderableWidget(new KraftButton(leftPos+49, topPos+47, 16, 16,
+                    Component.literal("›"), button -> { herdPage++; buttons(); }));
+            previous.active = herdPage > 0;
+            next.active = herdPage + 1 < pages;
+        }
+        int first = herdPage * HERD_ROWS;
+        for (int index = first; index < Math.min(first + HERD_ROWS, speciesList.size()); index++) {
+            var species = speciesList.get(index);
+            int count = HerdQuotas.configured(state.herdQuotas(), species);
+            String suffix = " " + count;
+            var label = Component.literal(KraftGui.fit(font, species.label, 54 - font.width(suffix)) + suffix);
+            var help = Component.literal(species.label + " · Esquerdo: +1 • Direito: −1");
+            addRenderableWidget(new KraftButton(leftPos+5,topPos+67+(index-first)*18,60,16,label,
+                    button -> option(species.ordinal(),9), net.minecraft.client.gui.components.Tooltip.create(help)) {
                 @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
-                    double x = event.x(), y = event.y();
-                    if(event.button() == 1&&active&&visible&&isMouseOver(x,y)){
+                    if (event.button() == 1 && active && visible && isMouseOver(event.x(), event.y())) {
                         playDownSound(minecraft.getSoundManager());
-                        if(count>0)option(species.ordinal(),10);
+                        if (count > 0) option(species.ordinal(),10);
                         return true;
                     }
                     return super.mouseClicked(event, doubled);
@@ -444,6 +460,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 pose.drawString(font, status,imageWidth-10-font.width(status),inventoryLabelY,KraftGui.SECONDARY);
             }
             if(menu.snapshot!=null&&HerdQuotas.applies(menu.profession)){
+                int pages = (HerdQuotas.species(menu.profession).size() + HERD_ROWS - 1) / HERD_ROWS;
+                if (menu.snapshot.employed() && pages > 1)
+                    pose.drawCenteredString(font, (herdPage + 1) + "/" + pages, 35, 52, KraftGui.SECONDARY);
                 int configured=HerdQuotas.species(menu.profession).stream()
                     .mapToInt(species->HerdQuotas.configured(menu.snapshot.herdQuotas(),species)).sum();
                 pose.drawCenteredString(font,"Vagas",273,74,KraftGui.SECONDARY);
@@ -525,7 +544,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             pose.drawString(font, KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);
             pose.drawString(font, KraftGui.fit(font,workshopExperience(state),91),8,48,KraftGui.TEXT);
         }
-        pose.drawString(font, "Alga ("+menu.getSlot(AquaristWork.KELP).getItem().getCount()+")",104,48,KraftGui.SECONDARY);
+        pose.drawString(font, "Ração",104,48,KraftGui.SECONDARY);
         pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
     }
     private int quotaOffset;
