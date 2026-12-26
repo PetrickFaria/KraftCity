@@ -375,7 +375,7 @@ public final class ComparativeCityAudit {
                         for(int i=0;i<2;i++)require(br.com.kraftcity.industry.HerdQuotas.adjust(level,station,chickens,1),"Cannot set the chicken flock");
                         spawn(level,EntityType.CHICKEN,post.east().above());
                         spawn(level,EntityType.CHICKEN,post.east(2).south().above());
-                        station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.WHEAT_SEEDS,32));
+                        station.setItem(EmploymentData.INPUT_B,new ItemStack(Items.WHEAT_SEEDS,32));
                     }
                     case SHEPHERD -> {
                         spawn(level,EntityType.SHEEP,post.east().above());
@@ -429,13 +429,15 @@ public final class ComparativeCityAudit {
                 barrel.setItem(0,new ItemStack(Items.COOKED_BEEF,32));
             }
             case LUMBERJACK -> {
-                var sapling=post.east(2);
-                level.setBlockAndUpdate(sapling,Blocks.DIRT.defaultBlockState());
-                for(int y=1;y<=5;y++)level.setBlockAndUpdate(sapling.above(y),Blocks.OAK_LOG.defaultBlockState());
-                var leaves=Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true);
-                for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)for(int y=4;y<=6;y++)
-                    if(x!=0||z!=0||y==6)level.setBlockAndUpdate(sapling.offset(x,y,z),leaves);
-                station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+                var soil = post.east(2);
+                var sapling = soil.above();
+                level.setBlockAndUpdate(soil, Blocks.DIRT.defaultBlockState());
+                var mature = Blocks.OAK_SAPLING.defaultBlockState().setValue(SaplingBlock.STAGE, 1);
+                level.setBlockAndUpdate(sapling, mature);
+                ((SaplingBlock) Blocks.OAK_SAPLING).advanceTree(level, sapling, mature, level.getRandom());
+                require(level.getBlockState(sapling).is(net.minecraft.tags.BlockTags.LOGS),
+                        "Vanilla oak did not grow at " + sapling);
+                station.setItem(EmploymentData.TOOL, new ItemStack(Items.IRON_AXE));
             }
             case COLLECTOR -> {
                 level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level,
