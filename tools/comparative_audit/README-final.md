@@ -31,4 +31,6 @@ bash gradlew --no-daemon -Pvisual_check -Paudit_city_client=audit-city -Paudit_c
 bash gradlew --no-daemon -Pvisual_check -Pgraphics_compatibility -Paudit_city_client=audit-city -Paudit_city_label=opcionais runClient
 ```
 
+No perfil opcional, use `enableB3DValidationLayer = false` em `run-graphics/config/neoforge-client.toml`. Esse é o padrão de produção do NeoForge 21.11.48. O ambiente de desenvolvimento ativa a validação por padrão, e o Iris 1.10.8 espera o dispositivo OpenGL de produção.
+
 Nas duas execuções, coloque uma cópia do mesmo save na pasta `saves/audit-city` do perfil correspondente. Os logs `FINAL_AUDIT_FRAME` registram FPS e p95 por vista. Os resultados se referem à máquina, ao renderizador e aos ajustes usados no ensaio.
