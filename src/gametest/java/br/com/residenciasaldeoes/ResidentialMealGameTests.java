@@ -2259,6 +2259,61 @@ public final class ResidentialMealGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+        environment="residenciasaldeoes:batch/residential_basement_return")
+    public static void breeder_climbs_out_of_a_basement_and_resumes_milking(GameTestHelper h) {
+        var level = h.getLevel();
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 3500);
+        level.setWeatherParameters(10000, 0, false, false);
+        var street = h.absolutePos(new BlockPos(5, 16, 5));
+        var shaft = street.offset(2, 0, 2);
+        for (var tile : BlockPos.betweenClosed(street.offset(-4, 0, -4), street.offset(17, 0, 5))) {
+            if (!tile.equals(shaft)) level.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+        }
+        for (var tile : BlockPos.betweenClosed(street.offset(-4, -4, -4), street.offset(4, -4, 5))) {
+            level.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+        }
+        for (int depth = 0; depth < 4; depth++) {
+            var rung = shaft.below(depth);
+            level.setBlockAndUpdate(rung.east(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung, Blocks.LADDER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, Direction.WEST));
+        }
+        var anchor = street;
+        level.setBlockAndUpdate(anchor, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        check(((ResidentialAnchorBlockEntity) level.getBlockEntity(anchor)).setDimensions(9, 7),
+            "basement residence bounds");
+        var worker = resident(h, anchor, 0);
+        var post = street.east(12);
+        var station = hireMealWorker(level, worker, post, Profession.BREEDER);
+        check(br.com.kraftcity.industry.HerdQuotas.adjust(level, station,
+            br.com.kraftcity.industry.HerdQuotas.Species.COW, 1), "one cow in the breeder quota");
+        station.setItem(0, new ItemStack(Items.BUCKET));
+        var cow = EntityType.COW.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        cow.setPos(Vec3.atBottomCenterOf(post.east(2).above()));
+        cow.setNoAi(true);
+        check(level.addFreshEntity(cow), "could not spawn fixture cow");
+        worker.setPos(Vec3.atBottomCenterOf(shaft.west(2).below(3)));
+        worker.setOnGround(true);
+        ResidenceData.get(level).setResidentHunger(worker.getUUID(), 16);
+        br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level, worker);
+        check(br.com.kraftcity.industry.ProfessionalReturn.pending(station, worker), "saved return task");
+        Vec3[] previous = { worker.position() };
+        boolean[] climbed = { false };
+        h.onEachTick(() -> {
+            check(previous[0].distanceToSqr(worker.position()) < 1, "breeder teleported out of the basement");
+            previous[0] = worker.position();
+            var feet = worker.blockPosition();
+            climbed[0] |= feet.getY() == street.getY() - 2 && level.getBlockState(feet).is(Blocks.LADDER);
+        });
+        h.startSequence().thenWaitUntil(() -> {
+            check(station.countItem(Items.MILK_BUCKET) == 1 && cow.isAlive(),
+                "breeder did not resume milking after exiting the basement: " + worker.position());
+            check(climbed[0] && !br.com.kraftcity.industry.ProfessionalReturn.pending(station, worker),
+                "basement ladder or work return did not finish");
+        }).thenExecute(() -> { worker.discard(); cow.discard(); }).thenSucceed();
+    }
+
     private static ApartmentMeal apartmentMeal(GameTestHelper h,int height,int landing,int plateCount,Profession source,
                                                 net.minecraft.world.item.Item item,int amount,boolean employed){
         return apartmentMeal(h,height,landing,plateCount,source,item,amount,employed,false);

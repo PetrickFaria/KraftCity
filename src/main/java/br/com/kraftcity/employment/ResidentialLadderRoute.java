@@ -165,7 +165,7 @@ public final class ResidentialLadderRoute {
         return start(level,worker,destination,speed,null);
     }
 
-    /** A courier may be on a landing below the anchor when the delivery is interrupted. */
+    /** A courier may need to leave a landing below the anchor after a delivery. */
     public static boolean descendToWork(ServerLevel level,Villager worker,BlockPos destination,double speed){
         return start(level,worker,destination,speed,null,true);
     }
@@ -305,8 +305,18 @@ public final class ResidentialLadderRoute {
             confirmFooting(worker);
             if(!worker.onGround())return false;
         }
-        var approach=direct?findApproach(level,worker,destination,permitted,false):null;
-        if(approach==null&&viaGround)approach=findApproach(level,worker,destination,null,true);
+        var approach = direct ? findApproach(level, worker, destination, permitted) : null;
+        if (approach == null && viaGround) {
+            var home = ResidenceData.get(level).owner(worker.getUUID());
+            int workerY = worker.getBlockY();
+            boolean belowAnchor = workerY < home.pos.getY();
+            if (belowAnchor && workerY < destination.getY()) {
+                approach = findApproach(level, worker, destination, null, true, true);
+            }
+            if (approach == null) {
+                approach = findApproach(level, worker, destination, null, true, false);
+            }
+        }
         if(approach==null)return false;
         ROUTES.put(worker,new Route(approach,worker,now,permitted,false,destination));
         if(approach.path()!=null){
@@ -344,11 +354,11 @@ public final class ResidentialLadderRoute {
 
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
                                          Predicate<BlockPos> permitted){
-        return findApproach(level,worker,destination,permitted,false);
+        return findApproach(level,worker,destination,permitted,false,false);
     }
 
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
-                                         Predicate<BlockPos> permitted,boolean toGround){
+                                         Predicate<BlockPos> permitted,boolean toGround,boolean climbFromBasement){
         if(!verticalTrip(level,worker,destination,permitted!=null,toGround))return null;
         var current=worker.blockPosition();
         var home=ResidenceData.get(level).owner(worker.getUUID());
@@ -360,10 +370,10 @@ public final class ResidentialLadderRoute {
         int targetY=destination.getY();
         int startY=!toGround&&permitted==null&&!toHome&&onLadder
                 ?Math.max(current.getY(),home.pos.getY()+1):current.getY();
-        boolean ascending=permitted==null?toHome:targetY>startY;
+        boolean ascending=climbFromBasement||(permitted==null?toHome:targetY>startY);
         var profession=profession(level,worker);
         boolean lookForGroundEntrance=ascending&&toHome&&(profession==Profession.AQUARIST||profession==Profession.FISHERMAN);
-        int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
+        int upperY=permitted==null?(toHome||climbFromBasement?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);
         if(permitted!=null&&onLadder){
             var resumed=resumeDelivery(level,worker,current,targetY,destination,permitted);

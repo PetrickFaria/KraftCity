@@ -65,7 +65,16 @@ public final class ProfessionalReturn {
             ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED);
             return true;
         }
-        return ResidentialLadderRoute.descendToWork(level,worker,station.pos.above(),Employment.WALK_SPEED);
+        var destination = station.pos.above();
+        if (worker.getBlockY() == destination.getY()) {
+            var walk = ROUTES.get(worker);
+            // Let the work route try its entry cells first on the correct floor.
+            // Otherwise the basement shaft can take over the return on every exit.
+            if (walk == null || walk.feet() != null || walk.nextCandidate() != 0) return false;
+        }
+        if (!ResidentialLadderRoute.descendToWork(level, worker, destination, Employment.WALK_SPEED)) return false;
+        ROUTES.remove(worker);
+        return true;
     }
 
     public static boolean pending(ServerLevel level, Villager worker) {
