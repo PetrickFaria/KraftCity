@@ -25,7 +25,7 @@ test = '''
             }
         }
         var first = penAnimal(f, EntityType.TURTLE, f.p.east());
-        var second = penAnimal(f, EntityType.TURTLE, f.p.east(2).south());
+        var second = penAnimal(f, EntityType.TURTLE, f.p.east().south());
         first.setHomePos(first.blockPosition());
         second.setHomePos(second.blockPosition());
         first.setNoAi(true);
@@ -33,6 +33,7 @@ test = '''
         f.s.setItem(0, new ItemStack(Items.SEAGRASS, 2));
         f.v.setNoAi(false);
         var eggs = new BlockPos[1];
+        var elapsed = new int[1];
         h.startSequence().thenWaitUntil(() ->
             check(first.isInLove() && second.isInLove() && count(f, Items.SEAGRASS) == 0,
                     "both turtles must be fed by the breeder; first=" + first.position() + "/" + first.isInLove()
@@ -49,7 +50,12 @@ test = '''
                     return;
                 }
             }
-            check(false, "turtles did not lay an egg block on native sand");
+            String state = "first=" + first.position() + " love=" + first.isInLove() + " egg=" + first.hasEgg()
+                + " digging=" + first.isLayingEgg() + " path=" + first.getNavigation().getTargetPos()
+                + " second=" + second.position() + " love=" + second.isInLove() + " egg=" + second.hasEgg()
+                + " digging=" + second.isLayingEgg() + " path=" + second.getNavigation().getTargetPos();
+            if (elapsed[0]++ % 100 == 0) System.out.println("TURTLE_NATIVE_TRACE " + elapsed[0] + " " + state);
+            check(false, "turtles did not lay an egg block on native sand; " + state);
         }).thenExecute(() -> f.l.setDayTime(21500)).thenIdle(2).thenExecute(() -> {
             var state = f.l.getBlockState(eggs[0]);
             int litter = state.getValue(net.minecraft.world.level.block.TurtleEggBlock.EGGS);
