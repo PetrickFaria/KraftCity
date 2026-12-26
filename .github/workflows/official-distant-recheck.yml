@@ -1,0 +1,42 @@
+name: KraftCity repeated distant cattle recovery
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/official-distant-recheck.yml]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: distant-1
+            test: butcher_recovers_a_cow_from_beyond_vanilla_path_range
+          - label: distant-2
+            test: butcher_recovers_a_cow_from_beyond_vanilla_path_range
+          - label: distant-3
+            test: butcher_recovers_a_cow_from_beyond_vanilla_path_range
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8ba4535dc11f2286d048c3ad625e93ef1a798e52
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Exercise the exact published source and existing fixture
+        env:
+          TEST_NAME: ${{ matrix.test }}
+        run: |
+          bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$TEST_NAME" runGameTestServer > focused.log 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-${{ matrix.label }}
+          path: |
+            focused.log
+            run-gametest/gametest-results.xml
