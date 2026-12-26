@@ -84,9 +84,11 @@ public final class ComparativeCityAudit {
             boolean seeded = EXTENDED && Files.exists(INITIALIZED);
             int loadTick = 60;
             if (server.getTickCount() == loadTick && !Files.exists(CHECKPOINT) && !seeded) {
-                int lastZ = EXTENDED ? (112 + (ROWS - 1) * 125) / 16 : 7;
+                int lastZ = EXTENDED ? (112 + (ROWS - 1) * 125) / 16 + 1 : 7;
                 int lastX = EXTENDED ? (Math.min(COHORTS, 3) * 112 + 5) / 16 : 20;
-                for (int x = -1; x <= lastX; x++) for (int z = -1; z <= lastZ; z++) {
+                // Residents can retreat to the adjoining street chunks during combat or emergencies.
+                int first = EXTENDED ? -2 : -1;
+                for (int x = first; x <= lastX; x++) for (int z = first; z <= lastZ; z++) {
                     level.getChunk(x, z);
                     level.setChunkForced(x, z, true);
                 }
@@ -399,9 +401,12 @@ public final class ComparativeCityAudit {
             case AQUARIST -> {
                 fill(level,post.offset(-2,1,-2),post.offset(2,6,2),Blocks.GLASS);
                 fill(level,post.offset(-1,1,-1),post.offset(1,6,1),Blocks.WATER);
-                for(int step=0;step<6;step++)
-                    level.setBlockAndUpdate(post.south(9-step).above(step),Blocks.STONE.defaultBlockState());
-                level.setBlockAndUpdate(post.south(3).above(6),Blocks.STONE.defaultBlockState());
+                // Leave the residence entrance and its two-block clearance open.
+                // The ramp approaches the original tank rim from the side of the street.
+                var ramp = EXTENDED ? post.east(3) : post;
+                for (int step = 0; step < 6; step++)
+                    level.setBlockAndUpdate(ramp.south(9 - step).above(step), Blocks.STONE.defaultBlockState());
+                fill(level, post.south(3).above(6), ramp.south(3).above(6), Blocks.STONE);
                 station.setItem(0,new ItemStack(Items.COD_BUCKET));
                 station.setItem(1,new ItemStack(Items.COD_BUCKET));
             }
