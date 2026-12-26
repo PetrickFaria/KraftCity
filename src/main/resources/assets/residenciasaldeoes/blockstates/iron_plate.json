@@ -3,6 +3,17 @@
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_empty"
+      },
+      "when": {
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_empty"
+      },
+      "when": {
+        "lower_slab": "true"
       }
     },
     {
@@ -11,7 +22,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "1|2|3|4|5|6|7"
+        "portions": "1|2|3|4|5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_1"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "1|2|3|4|5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -20,7 +42,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "2|3|4|5|6|7"
+        "portions": "2|3|4|5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_2"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "2|3|4|5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -29,7 +62,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "3|4|5|6|7"
+        "portions": "3|4|5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_3"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "3|4|5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -38,7 +82,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "4|5|6|7"
+        "portions": "4|5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_4"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "4|5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -47,7 +102,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "5|6|7"
+        "portions": "5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_5"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -56,7 +122,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "6|7"
+        "portions": "6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_6"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -65,7 +142,18 @@
       },
       "when": {
         "food": "bread",
-        "portions": "7"
+        "portions": "7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bread_7"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "7",
+        "lower_slab": "true"
       }
     },
     {
@@ -74,7 +162,18 @@
       },
       "when": {
         "food": "roast",
-        "portions": "1|2|3|4|5|6|7"
+        "portions": "1|2|3|4|5|6|7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_bone"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "1|2|3|4|5|6|7",
+        "lower_slab": "true"
       }
     },
     {
@@ -83,7 +182,18 @@
       },
       "when": {
         "food": "roast",
-        "portions": "1"
+        "portions": "1",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_1"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "1",
+        "lower_slab": "true"
       }
     },
     {
@@ -92,14 +202,41 @@
       },
       "when": {
         "food": "roast",
-        "portions": "2"
+        "portions": "2",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_2"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "2",
+        "lower_slab": "true"
       }
     },
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_3"
       },
-      "when": {"food": "roast", "portions": "3", "roast_credit": "!0"}
+      "when": {
+        "food": "roast",
+        "portions": "3",
+        "roast_credit": "!0",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_3"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "3",
+        "roast_credit": "!0",
+        "lower_slab": "true"
+      }
     },
     {
       "apply": {
@@ -107,9 +244,38 @@
       },
       "when": {
         "OR": [
-          {"food": "roast", "portions": "4", "roast_credit": "!0"},
-          {"food": "roast", "portions": "3", "roast_credit": "0"}
-        ]
+          {
+            "food": "roast",
+            "portions": "4",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "3",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_4"
+      },
+      "when": {
+        "OR": [
+          {
+            "food": "roast",
+            "portions": "4",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "3",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "true"
       }
     },
     {
@@ -118,16 +284,61 @@
       },
       "when": {
         "OR": [
-          {"food": "roast", "portions": "5", "roast_credit": "!0"},
-          {"food": "roast", "portions": "4", "roast_credit": "0"}
-        ]
+          {
+            "food": "roast",
+            "portions": "5",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "4",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_5"
+      },
+      "when": {
+        "OR": [
+          {
+            "food": "roast",
+            "portions": "5",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "4",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "true"
       }
     },
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_6"
       },
-      "when": {"food": "roast", "portions": "6", "roast_credit": "!0"}
+      "when": {
+        "food": "roast",
+        "portions": "6",
+        "roast_credit": "!0",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_6"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "6",
+        "roast_credit": "!0",
+        "lower_slab": "true"
+      }
     },
     {
       "apply": {
@@ -135,9 +346,38 @@
       },
       "when": {
         "OR": [
-          {"food": "roast", "portions": "7", "roast_credit": "!0"},
-          {"food": "roast", "portions": "5|6|7", "roast_credit": "0"}
-        ]
+          {
+            "food": "roast",
+            "portions": "7",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "5|6|7",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_roast_7"
+      },
+      "when": {
+        "OR": [
+          {
+            "food": "roast",
+            "portions": "7",
+            "roast_credit": "!0"
+          },
+          {
+            "food": "roast",
+            "portions": "5|6|7",
+            "roast_credit": "0"
+          }
+        ],
+        "lower_slab": "true"
       }
     },
     {
@@ -146,7 +386,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "1"
+        "portions": "1",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_1"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "1",
+        "lower_slab": "true"
       }
     },
     {
@@ -155,7 +406,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "2"
+        "portions": "2",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_2"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "2",
+        "lower_slab": "true"
       }
     },
     {
@@ -164,7 +426,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "3"
+        "portions": "3",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_3"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "3",
+        "lower_slab": "true"
       }
     },
     {
@@ -173,7 +446,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "4"
+        "portions": "4",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_4"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "4",
+        "lower_slab": "true"
       }
     },
     {
@@ -182,7 +466,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "5"
+        "portions": "5",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_5"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "5",
+        "lower_slab": "true"
       }
     },
     {
@@ -191,7 +486,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "6"
+        "portions": "6",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_6"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "6",
+        "lower_slab": "true"
       }
     },
     {
@@ -200,7 +506,18 @@
       },
       "when": {
         "food": "cake",
-        "portions": "7"
+        "portions": "7",
+        "lower_slab": "false"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/lower_iron_plate_cake_7"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "7",
+        "lower_slab": "true"
       }
     }
   ]

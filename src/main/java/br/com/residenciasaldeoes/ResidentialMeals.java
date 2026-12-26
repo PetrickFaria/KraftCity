@@ -1177,8 +1177,15 @@ public final class ResidentialMeals {
         return mealVisible(level,resident,resident.position(),pos);
     }
 
+    private static Vec3 mealFocus(net.minecraft.world.level.Level level, BlockPos plate) {
+        var state = level.getBlockState(plate);
+        var center = Vec3.atCenterOf(plate);
+        return state.getBlock() instanceof IronPlateBlock && state.getValue(IronPlateBlock.LOWER_SLAB)
+                ? center.add(0, -.5, 0) : center;
+    }
+
     private static boolean mealVisible(ServerLevel level,Villager resident,Vec3 feet,BlockPos plate) {
-        var food=Vec3.atCenterOf(plate);
+        var food=mealFocus(level,plate);
         if(feet.distanceToSqr(food)>4)return false;
         var hit=level.clip(new net.minecraft.world.level.ClipContext(feet.add(0,resident.getEyeHeight(),0),food,
                 net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,resident));
@@ -1223,7 +1230,7 @@ public final class ResidentialMeals {
     }
 
     private static void lookAtMeal(Villager villager, BlockPos pos) {
-        var point = Vec3.atCenterOf(pos);
+        var point = mealFocus(villager.level(), pos);
         float yaw=(float)Math.toDegrees(Math.atan2(villager.getX()-point.x,point.z-villager.getZ()));
         villager.setYRot(yaw);
         villager.setYBodyRot(yaw);
@@ -1370,7 +1377,7 @@ public final class ResidentialMeals {
         if (brain.getMemory(memory).orElse(null) instanceof net.minecraft.world.entity.ai.behavior.BlockPosTracker target
                 && plate.equals(target.currentBlockPosition())) brain.eraseMemory(memory);
         var look = resident.getLookControl();
-        var point = Vec3.atCenterOf(plate);
+        var point = mealFocus(resident.level(), plate);
         if (look.isLookingAtTarget() && new net.minecraft.world.phys.Vec3(look.getWantedX(), look.getWantedY(), look.getWantedZ()).equals(point)
                 && look instanceof br.com.residenciasaldeoes.mixin.MealLookControlAccessor reset) {
             reset.kraftcity$setLookAtCooldown(0);

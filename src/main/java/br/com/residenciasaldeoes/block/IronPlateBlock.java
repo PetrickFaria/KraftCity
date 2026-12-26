@@ -16,15 +16,19 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.MapColor;
@@ -37,6 +41,7 @@ public final class IronPlateBlock extends Block {
     private static final int ROAST_PER_PLATE = 5;
     // Each meat supplies seven credits, and each bite costs five credits.
     private static final int ROAST_PLATE_UNITS = CAPACITY * ROAST_PER_PLATE;
+    public static final BooleanProperty LOWER_SLAB = BooleanProperty.create("lower_slab");
     public static final EnumProperty<Food> FOOD = EnumProperty.create("food", Food.class);
     public static final IntegerProperty PORTIONS = IntegerProperty.create("portions", 0, CAPACITY);
     // Zero identifies old saves. Positive values encode the units beyond the visible bites, plus one.
@@ -44,6 +49,9 @@ public final class IronPlateBlock extends Block {
     private static final IntegerProperty ROAST_CREDIT = IntegerProperty.create("roast_credit", 0, 2 * CAPACITY + 1);
     private static final VoxelShape EMPTY_SHAPE = box(1, 0, 1, 15, 1, 15);
     private static final VoxelShape FOOD_SHAPE = box(1, 0, 1, 15, 8, 15);
+
+    private static final VoxelShape LOWER_EMPTY_SHAPE = EMPTY_SHAPE.move(0, -.5, 0);
+    private static final VoxelShape LOWER_FOOD_SHAPE = FOOD_SHAPE.move(0, -.5, 0);
 
     public enum Food implements StringRepresentable {
         EMPTY(0, null, Items.AIR),
@@ -87,26 +95,38 @@ public final class IronPlateBlock extends Block {
 
     public IronPlateBlock(net.minecraft.resources.ResourceKey<Block> id) {
         super(Properties.of().setId(id).mapColor(MapColor.METAL).strength(.5F).sound(SoundType.METAL).noOcclusion().noCollision());
-        registerDefaultState(stateDefinition.any().setValue(FOOD, Food.EMPTY).setValue(PORTIONS, 0));
+        registerDefaultState(stateDefinition.any().setValue(FOOD, Food.EMPTY).setValue(PORTIONS, 0).setValue(LOWER_SLAB, false));
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FOOD, PORTIONS, ROAST_CREDIT);
+        builder.add(FOOD, PORTIONS, ROAST_CREDIT, LOWER_SLAB);
     }
 
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return food(state) == Food.EMPTY ? EMPTY_SHAPE : FOOD_SHAPE;
+        boolean empty = food(state) == Food.EMPTY;
+        if (state.getValue(LOWER_SLAB)) return empty ? LOWER_EMPTY_SHAPE : LOWER_FOOD_SHAPE;
+        return empty ? EMPTY_SHAPE : FOOD_SHAPE;
+    }
+
+    private static boolean lowerSlab(BlockState support) {
+        return support.getBlock() instanceof SlabBlock && support.getValue(SlabBlock.TYPE) == SlabType.BOTTOM;
+    }
+
+    @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(LOWER_SLAB, lowerSlab(context.getLevel().getBlockState(context.getClickedPos().below())));
     }
 
     @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
-        return canSupportCenter(level, pos.below(), Direction.UP);
+        return lowerSlab(level.getBlockState(pos.below())) || canSupportCenter(level, pos.below(), Direction.UP);
     }
 
     @Override public BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks,
                                   BlockPos pos, Direction face, BlockPos neighborPos, BlockState neighbor,
                                   net.minecraft.util.RandomSource random) {
         // Neighbor updates drop the actual state once, including any servings.
-        return face == Direction.DOWN && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : state;
+        if (face != Direction.DOWN) return state;
+        if (!canSurvive(state, level, pos)) return Blocks.AIR.defaultBlockState();
+        return state.setValue(LOWER_SLAB, lowerSlab(neighbor));
     }
 
     public static Food food(BlockState state) {

@@ -1256,6 +1256,45 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/lower_slab_meal", maxTicks=220)
+    public static void resident_eats_from_a_real_iron_plate_placed_on_a_bottom_slab(GameTestHelper h) {
+        var level = h.getLevel();
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 6500);
+        level.setWeatherParameters(10000, 0, false, false);
+        var home = home(h);
+        var plate = home.offset(2, 2, -1);
+        var support = plate.below();
+        var slab = Blocks.OAK_SLAB.defaultBlockState();
+        level.setBlockAndUpdate(support, slab);
+        var block = ResidenciasDosAldeoes.IRON_PLATE.get();
+        var actor = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "SlabPlate"));
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        actor.setPos(Vec3.atBottomCenterOf(support.south()));
+        var item = new ItemStack(block);
+        actor.setItemInHand(hand, item);
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(support),
+                Direction.UP, support, false);
+        var use = new net.minecraft.world.item.context.UseOnContext(actor, hand, hit);
+        check(item.useOn(use).consumesAction(), "Player could not place the plate on the bottom slab");
+        var placed = level.getBlockState(plate);
+        check(placed.is(block) && placed.getValue(IronPlateBlock.LOWER_SLAB)
+            && placed.getShape(level, plate).min(Direction.Axis.Y) == -.5, "Plate does not sit on the lower surface");
+        check(IronPlateBlock.add(level, plate, Food.ROAST, 5) == 5, "Could not supply the plate");
+        var diner = resident(h, home, -1);
+        var data = ResidenceData.get(level);
+        data.setResidentHunger(diner.getUUID(), 7);
+        h.startSequence().thenWaitUntil(() ->
+            check(data.residentHunger(diner.getUUID()) == 16, "Resident did not eat from the bottom slab"))
+            .thenExecute(() -> {
+                check(IronPlateBlock.bites(level.getBlockState(plate)) == 4
+                    && MealReservations.current(level, diner) == null, "Meal used the wrong portions or retained a reservation");
+                level.setBlockAndUpdate(support, slab.setValue(SlabBlock.TYPE, SlabType.TOP));
+                var raised = level.getBlockState(plate);
+                check(raised.is(block) && !raised.getValue(IronPlateBlock.LOWER_SLAB)
+                    && IronPlateBlock.bites(raised) == 4, "Raising the support discarded food or retained a low plate");
+            }).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_meal_plate_recovery",maxTicks=120)
     public static void courier_steps_into_reach_of_a_plate_on_a_slab(GameTestHelper h) {
         var level=h.getLevel();

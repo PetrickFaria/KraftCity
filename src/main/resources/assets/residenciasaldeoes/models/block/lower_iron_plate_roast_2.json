@@ -1,0 +1,4 @@
+{
+  "parent": "residenciasaldeoes:block/iron_plate_roast_2",
+  "transform": { "translation": [0, -0.5, 0] }
+}
