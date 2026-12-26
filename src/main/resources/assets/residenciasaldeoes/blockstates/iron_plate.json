@@ -243,19 +243,25 @@
         "model": "residenciasaldeoes:block/iron_plate_roast_4"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "4",
-            "roast_credit": "!0"
+            "lower_slab": "false"
           },
           {
-            "food": "roast",
-            "portions": "3",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "4",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "3",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "false"
+        ]
       }
     },
     {
@@ -263,19 +269,25 @@
         "model": "residenciasaldeoes:block/lower_iron_plate_roast_4"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "4",
-            "roast_credit": "!0"
+            "lower_slab": "true"
           },
           {
-            "food": "roast",
-            "portions": "3",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "4",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "3",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "true"
+        ]
       }
     },
     {
@@ -283,19 +295,25 @@
         "model": "residenciasaldeoes:block/iron_plate_roast_5"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "5",
-            "roast_credit": "!0"
+            "lower_slab": "false"
           },
           {
-            "food": "roast",
-            "portions": "4",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "5",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "4",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "false"
+        ]
       }
     },
     {
@@ -303,19 +321,25 @@
         "model": "residenciasaldeoes:block/lower_iron_plate_roast_5"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "5",
-            "roast_credit": "!0"
+            "lower_slab": "true"
           },
           {
-            "food": "roast",
-            "portions": "4",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "5",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "4",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "true"
+        ]
       }
     },
     {
@@ -345,19 +369,25 @@
         "model": "residenciasaldeoes:block/iron_plate_roast_7"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "7",
-            "roast_credit": "!0"
+            "lower_slab": "false"
           },
           {
-            "food": "roast",
-            "portions": "5|6|7",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "7",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "5|6|7",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "false"
+        ]
       }
     },
     {
@@ -365,19 +395,25 @@
         "model": "residenciasaldeoes:block/lower_iron_plate_roast_7"
       },
       "when": {
-        "OR": [
+        "AND": [
           {
-            "food": "roast",
-            "portions": "7",
-            "roast_credit": "!0"
+            "lower_slab": "true"
           },
           {
-            "food": "roast",
-            "portions": "5|6|7",
-            "roast_credit": "0"
+            "OR": [
+              {
+                "food": "roast",
+                "portions": "7",
+                "roast_credit": "!0"
+              },
+              {
+                "food": "roast",
+                "portions": "5|6|7",
+                "roast_credit": "0"
+              }
+            ]
           }
-        ],
-        "lower_slab": "true"
+        ]
       }
     },
     {

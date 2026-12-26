@@ -50,6 +50,9 @@ text=log.read_text(errors='replace')
 print('\n'.join(text.splitlines()[-35:]))
 if result.returncode:
     report_client_crash(started)
+if ('Failed to load blockstate definition residenciasaldeoes:iron_plate' in text
+        or "Missing model for variant: 'Block{residenciasaldeoes:iron_plate}" in text):
+    fail('The Minecraft client failed to load one or more iron plate models.')
 for aquarium_state in ('idle', 'queued'):
     capture = Path(f'build/screenshots/visual-aquarist-breeding-{aquarium_state}.png')
     if not capture.is_file() or capture.stat().st_mtime < started or 'AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED' not in text:
