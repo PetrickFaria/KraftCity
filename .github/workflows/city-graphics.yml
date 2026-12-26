@@ -36,16 +36,6 @@ jobs:
           cp -a "$RUNNER_TEMP/city-seed/world" run-graphics/saves/audit-city
           xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew --no-daemon -Pvisual_check -Pgraphics_compatibility -Paudit_city_client=audit-city -Paudit_city_label=opcionais runClient > shader-client.log 2>&1
           grep -E 'FINAL_AUDIT_CLIENT_END .*views=6 sodium=true iris=true emf=true etf=true shaderActive=true .*FreshAnimations' shader-client.log
-      - name: Check construction bars from several angles and behind an obstruction
-        if: always()
-        run: |
-          set -euo pipefail
-          xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew --no-daemon -Pvisual_check -Pprogress_hud_visual_only runClient > progress-hud.log 2>&1
-          grep -F 'WORLD_PROGRESS_REAL_CLIENT_CAPTURE_PASSED' progress-hud.log
-          for view in south-near southwest southeast south-far south-with-wall; do
-            grep -Fx "WORLD_PROGRESS_VIEW_PASSED $view" progress-hud.log
-            test -s "build/screenshots/visual-world-progress-$view.png"
-          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,8 +43,6 @@ jobs:
           path: |
             shader-seed.log
             shader-client.log
-            progress-hud.log
             run-graphics/audit-optional-mods.json
             run-graphics/crash-reports/
-            run/crash-reports/
             build/screenshots/

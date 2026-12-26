@@ -2,7 +2,7 @@ name: KraftCity animal lifecycle matrix
 on:
   push:
     branches: [audit/validation-1.2.32]
-    paths: [.github/workflows/herd-matrix.yml]
+    paths: [.github/workflows/herd-matrix.yml, src/main/java/br/com/kraftcity/industry/ButcherFence.java]
 permissions:
   contents: read
 jobs:
