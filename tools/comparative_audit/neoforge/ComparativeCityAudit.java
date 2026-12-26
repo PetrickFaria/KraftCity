@@ -183,6 +183,7 @@ public final class ComparativeCityAudit {
         level.setDayTime(0);
         level.setWeatherParameters(10*24000,0,false,false);
         fill(level,new BlockPos(-5,FLOOR,-6),new BlockPos(EXTENDED ? Math.min(COHORTS, 3) * 112 - 10 : 326, FLOOR, 112 + (ROWS - 1) * 125),Blocks.STONE);
+        if (EXTENDED && URBAN) FinalAuditScenarios.publicWorks(level);
         var owner=WorkerActor.get(level,new GameProfile(OWNER,"ParityCity"));
         for(int cohort=0;cohort<COHORTS;cohort++) for(int index=0;index<=Profession.values().length;index++){
             boolean archer=index==Profession.values().length;
@@ -252,7 +253,6 @@ public final class ComparativeCityAudit {
             level.setBlockAndUpdate(SHARED.offset(x,-1,z),Blocks.WATER.defaultBlockState());
             level.setBlockAndUpdate(SHARED.offset(x,0,z),Blocks.AIR.defaultBlockState());
         }
-        if (EXTENDED && URBAN) FinalAuditScenarios.publicWorks(level);
         BuilderData.get(level).charge=500;
         BuilderData.get(level).setDirty();
     }

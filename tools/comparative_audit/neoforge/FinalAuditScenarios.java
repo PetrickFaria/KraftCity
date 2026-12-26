@@ -1,14 +1,24 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.military.Military;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import net.minecraft.world.level.block.BedBlock;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.IronPlateBlock;
 import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -24,6 +34,8 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 /** Physical housing and deliberate interruptions for the final city audit only. */
 final class FinalAuditScenarios {
     private static final int STREET_Y = 64;
+    private static final GameProfile FIXTURE_BUILDER =
+        new GameProfile(UUID.fromString("88830601-5f0e-421a-a051-d1b679e54744"), "AuditBuilder");
     private static final Food[] FOODS = { Food.BREAD, Food.ROAST, Food.CAKE };
     private static final BlockPos PUBLIC_PLATE = new BlockPos(99, 65, 55);
     private static final BlockPos RELOCATED_PLATE = PUBLIC_PLATE.south();
@@ -101,9 +113,6 @@ final class FinalAuditScenarios {
             level.setBlockAndUpdate(plate.below(), Blocks.STONE.defaultBlockState());
         }
         plate(level, plate, FOODS[(index + cohort) % FOODS.length]);
-        if (!level.getBlockState(plate).canSurvive(level, plate)) {
-            LogUtils.getLogger().info("FINAL_AUDIT_PLATE_SUPPORT layout={} pos={} surface={} supported=false", layout, plate, surface);
-        }
         if (urban) {
             level.setBlockAndUpdate(anchor.offset(3, 1, -1), Blocks.BARREL.defaultBlockState());
             level.setBlockAndUpdate(anchor.atY(STREET_Y + 1).offset(-3, 0, -4), Blocks.LANTERN.defaultBlockState());
@@ -141,7 +150,18 @@ final class FinalAuditScenarios {
     }
 
     static void plate(ServerLevel level, BlockPos pos, Food food) {
-        level.setBlockAndUpdate(pos, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var actor = WorkerActor.get(level, FIXTURE_BUILDER);
+        var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
+        actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(plate));
+        var support = pos.below();
+        var hit = new BlockHitResult(Vec3.atCenterOf(support), Direction.UP, support, false);
+        var context = new BlockPlaceContext(new UseOnContext(actor, InteractionHand.MAIN_HAND, hit));
+        var state = plate.getStateForPlacement(context);
+        if (state == null || !state.canSurvive(level, pos)) {
+            LogUtils.getLogger().info("FINAL_AUDIT_PLATE_SUPPORT pos={} support={} supported=false", pos, level.getBlockState(support));
+            return;
+        }
+        level.setBlockAndUpdate(pos, state);
         int items = switch (food) {
             case CAKE -> 1;
             case ROAST -> 5;
@@ -176,7 +196,55 @@ final class FinalAuditScenarios {
         }
     }
 
+    private static void retryLowerSlabPlacement(ServerLevel level) {
+        for (var residence : ResidenceData.get(level).homes()) {
+            var pos = residence.pos.offset(-2, 2, 1);
+            var support = level.getBlockState(pos.below());
+            if (support.getBlock() instanceof SlabBlock && support.getValue(SlabBlock.TYPE) == SlabType.BOTTOM
+                && level.isEmptyBlock(pos)) plate(level, pos, Food.BREAD);
+        }
+    }
+
+    private static void rotateMilitary(ServerLevel level, long day) {
+        var modes = Military.Mode.values();
+        var shifts = Military.Shift.values();
+        for (var station : EmploymentData.get(level).stations()) {
+            if (station.profession != Profession.SOLDIER) continue;
+            int variant = Math.floorMod(station.pos.getX() / 100 + (int) (day / 3), modes.length);
+            station.military.putString("mode", modes[variant].name());
+            station.military.putString("shift", shifts[(int) (day % shifts.length)].name());
+            station.setChanged();
+        }
+        LogUtils.getLogger().info("FINAL_AUDIT_EVENT day={} military settings rotated", day);
+    }
+
+    private static void moveBed(ServerLevel level, long day) {
+        var from = new BlockPos(98, 65, 58);
+        var to = new BlockPos(98, 65, 55);
+        var state = level.getBlockState(from);
+        if (!(state.getBlock() instanceof BedBlock) || state.getValue(BedBlock.OCCUPIED)
+            || !level.isEmptyBlock(to) || !level.isEmptyBlock(to.south())) return;
+        level.setBlockAndUpdate(from.south(), Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(from, Blocks.AIR.defaultBlockState());
+        ComparativeCityAudit.placeBed(level, to, Direction.SOUTH);
+        LogUtils.getLogger().info("FINAL_AUDIT_EVENT day={} movedBed={} to={}", day, from, to);
+    }
+
+    private static void setDistrictLoaded(ServerLevel level, long day, boolean load) {
+        for (int x = 16; x <= 21; x++) for (int z = 4; z <= 7; z++) level.setChunkForced(x, z, load);
+        LogUtils.getLogger().info("FINAL_AUDIT_EVENT day={} districtTickets={}", day, load);
+    }
+
     static void events(ServerLevel level, long time, long day, boolean urban) {
+        if (time == 250 && day == 0) retryLowerSlabPlacement(level);
+        if (time == 1000) rotateMilitary(level, day);
+        if (time == 5500 && day == 3) moveBed(level, day);
+        if (time == 3600 && day % 5 == 4) setDistrictLoaded(level, day, false);
+        if (time == 4100 && day % 5 == 4) {
+            var representative = new BlockPos(19 * 16 + 8, STREET_Y, 6 * 16 + 8);
+            LogUtils.getLogger().info("FINAL_AUDIT_CHUNK day={} entityTicking={}", day, level.isPositionEntityTicking(representative));
+        }
+        if (time == 4300 && day % 5 == 4) setDistrictLoaded(level, day, true);
         if (time == 6500 && day % 4 == 2) {
             level.setBlockAndUpdate(PUBLIC_PLATE, Blocks.AIR.defaultBlockState());
             plate(level, RELOCATED_PLATE, Food.CAKE);

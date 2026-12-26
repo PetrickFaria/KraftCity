@@ -23,5 +23,5 @@ with ZipFile(official) as base, ZipFile(compiled) as audit, ZipFile(output,'w',Z
         else:
             out.writestr(name,base.read(name))
     for name in audit.namelist():
-        if '/ComparativeCityAudit' in name or name.endswith('/ComparativeTickClock.class'):
+        if '/ComparativeCityAudit' in name or '/FinalAuditScenarios' in name or name.endswith('/ComparativeTickClock.class'):
             out.writestr(name,audit.read(name))

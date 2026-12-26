@@ -98,6 +98,10 @@ public final class VisualClientCheck {
     @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){
         if(!Boolean.getBoolean("residencias.visualCheck"))return;
         Minecraft mc=Minecraft.getInstance();
+        if (br.com.kraftcity.test.FinalCityVisualAudit.enabled()) {
+            br.com.kraftcity.test.FinalCityVisualAudit.tick(mc);
+            return;
+        }
         if (!requested && mc.screen instanceof TitleScreen title) {
             requested = true;
             openFixture(mc, title);
