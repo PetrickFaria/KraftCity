@@ -1814,7 +1814,9 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=1600,
             environment="residenciasaldeoes:batch/distant_breeder_return")
     public static void butcher_recovers_a_cow_from_beyond_vanilla_path_range(GameTestHelper h) {
-        var isolated = new IsolatedGameTestArea(h, new BlockPos(55296, 0, 57344));
+        // Keep the coordinates that reproduced the interrupted recovery in the diagnostic replay.
+        var fixtureOrigin = new BlockPos(4367384, -59, -10238744);
+        var isolated = new IsolatedGameTestArea(h, fixtureOrigin.subtract(h.absolutePos(BlockPos.ZERO)));
         var expected = h.absolutePos(new BlockPos(8, 7, 8)).offset(isolated.offset);
         isolated.include(expected.offset(-9, 0, -27), expected.offset(9, 0, 9));
         isolated.whenReady(h, () -> {
