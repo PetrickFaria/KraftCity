@@ -2,7 +2,7 @@ name: KraftCity visual compatibility audit
 on:
   push:
     branches: [audit/validation-1.2.32]
-    paths: [.github/workflows/city-graphics.yml]
+    paths: [.github/workflows/city-graphics.yml, src/main/java/br/com/kraftcity/industry/ButcherFence.java]
 permissions:
   contents: read
 jobs:
