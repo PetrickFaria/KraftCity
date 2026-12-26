@@ -59,7 +59,9 @@ neoForge {
                 for (def property : ['layout', 'cohorts', 'ticks', 'prepare', 'profile']) {
                     systemProperty "kraftcity.audit.${property}", providers.gradleProperty("audit_${property}").getOrElse('')
                 }
-                systemProperty 'kraftcity.comparative.sprint', 'true'
+                def boundaryProbe = providers.gradleProperty('audit_boundary_probe').isPresent()
+                systemProperty 'kraftcity.comparative.sprint', (!boundaryProbe).toString()
+                systemProperty 'kraftcity.audit.boundaryProbe', boundaryProbe.toString()
                 jvmArgument '-Xmx3g'
                 def flight = providers.gradleProperty('audit_flight')
                 if (flight.present) jvmArgument "-XX:StartFlightRecording=filename=${flight.get()},settings=profile,dumponexit=true,maxsize=96m"

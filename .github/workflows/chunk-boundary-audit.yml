@@ -1,0 +1,83 @@
+name: KraftCity audit of residents at chunk boundaries
+on:
+  push:
+    branches: [audit/final-neoforge-1.21.11]
+    paths: [.github/workflows/chunk-boundary-audit.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [controlled, urban]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/download-artifact@v4
+        with:
+          name: city-${{ matrix.layout }}
+          path: earlier-city
+          run-id: 51890468726
+          github-token: ${{ github.token }}
+      - name: Follow the same residents after their chunks become active again
+        env:
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          set -euo pipefail
+          cp -a earlier-city/run recovery-world
+          cat > recovery-world/server.properties <<'SETTINGS'
+          level-name=world
+          online-mode=false
+          server-ip=127.0.0.1
+          server-port=25622
+          spawn-protection=0
+          view-distance=4
+          simulation-distance=4
+          spawn-monsters=false
+          spawn-animals=false
+          pause-when-empty-seconds=0
+          max-tick-time=-1
+          SETTINGS
+          python3 - "$LAYOUT" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          state=json.loads(Path('earlier-city/result.json').read_text())
+          roles=['ARCHER-1','ARCHER-3']
+          if sys.argv[1]=='urban': roles+=['BREEDER-1','GRILL_COOK-1']
+          data={w['role']:(key,w) for key,w in state['workers'].items()}
+          rows=[]
+          for role in roles:
+              uuid, worker=data[role]
+              fields=re.findall(r'-?\d+',worker['last']['pos'])
+              assert len(fields)==3
+              rows.append('\t'.join([role,uuid,*fields]))
+          Path('recovery-world/probe-residents.tsv').write_text('\n'.join(rows)+'\n')
+          PY
+          bash gradlew --no-daemon -Paudit_directory="$PWD/recovery-world" -Paudit_boundary_probe=true runServer > chunk-recovery.log 2>&1
+          grep -E 'BOUNDARY_PROBE_(START|MOVEMENT|RETURN|END)' chunk-recovery.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          lines=Path('chunk-recovery.log').read_text()
+          starts=re.findall(r'BOUNDARY_PROBE_START .*?ticking=(true|false)',lines)
+          ends=re.findall(r'BOUNDARY_PROBE_END .*?moved=(true|false) returned=(true|false)',lines)
+          assert starts and all(value=='false' for value in starts), starts
+          assert len(starts)==len(ends) and all(pair==('true','true') for pair in ends), ends
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chunk-recovery-${{ matrix.layout }}
+          path: |
+            chunk-recovery.log
+            recovery-world/probe-residents.tsv
