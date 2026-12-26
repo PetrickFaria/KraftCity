@@ -5,11 +5,17 @@ plugins {
 
 version = mod_version
 group = 'br.com.residenciasaldeoes'
+def cityAuditRun = providers.gradleProperty('audit_directory')
 def gameTestRun = gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') }
 base.archivesName = "kraftcity-neoforge-${minecraft_version}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
+    cityAudit {
+        java.srcDir("tools/comparative_audit/neoforge")
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
     gametest {
         def testDirectory = providers.gradleProperty('gametest_java_directory')
         if (testDirectory.present) {
@@ -45,6 +51,16 @@ neoForge {
         server {
             server()
             programArgument '--nogui'
+            if (cityAuditRun.present) {
+                gameDirectory = project.file(cityAuditRun.get())
+                for (def property : ['layout', 'cohorts', 'ticks', 'prepare', 'profile']) {
+                    systemProperty "kraftcity.audit.${property}", providers.gradleProperty("audit_${property}").getOrElse('')
+                }
+                systemProperty 'kraftcity.comparative.sprint', 'true'
+                jvmArgument '-Xmx3g'
+                def flight = providers.gradleProperty('audit_flight')
+                if (flight.present) jvmArgument "-XX:StartFlightRecording=filename=${flight.get()},settings=profile,dumponexit=true,maxsize=96m"
+            }
         }
         gameTestServer {
             type = 'gameTestServer'
@@ -57,6 +73,9 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            if (cityAuditRun.present) {
+                sourceSet(sourceSets.cityAudit)
+            }
             if (gameTestRun) {
                 sourceSet(sourceSets.gametest)
             }

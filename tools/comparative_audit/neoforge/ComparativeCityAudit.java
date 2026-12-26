@@ -13,6 +13,9 @@ import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
+import java.io.BufferedOutputStream;
+import java.io.DataOutputStream;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -34,6 +37,17 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @EventBusSubscriber(modid="residenciasaldeoes")
 public final class ComparativeCityAudit {
     private static final Path CHECKPOINT=Path.of("completed-phase");
+    private static final Path INITIALIZED = Path.of("audit-initialized");
+    private static final String LAYOUT = System.getProperty("kraftcity.audit.layout", "");
+    private static final boolean EXTENDED = !LAYOUT.isEmpty();
+    private static final boolean URBAN = LAYOUT.equals("urban");
+    private static final boolean PREPARE_ONLY = Boolean.getBoolean("kraftcity.audit.prepare");
+    private static final boolean PROFILE_ONLY = Boolean.getBoolean("kraftcity.audit.profile");
+    private static final int COHORTS = positiveProperty("cohorts", 3);
+    private static final int TICKS = positiveProperty("ticks", 120_000);
+    private static final int ROWS = (COHORTS + 2) / 3;
+    private static final long[] tickTimes = new long[TICKS];
+    private static long tickStart, wallStart, cpuStart, peakUsedHeap;
     private static final int FLOOR=64;
     private static final BlockPos SHARED=new BlockPos(101,FLOOR,56);
     private static final BlockPos DOOR=SHARED.north(3).above();
@@ -48,39 +62,92 @@ public final class ComparativeCityAudit {
     private static int phase;
     private record Frame(BlockPos pos,boolean sleeping,boolean eating,long xp) {}
 
+    private static int positiveProperty(String name, int fallback) {
+        String property = System.getProperty("kraftcity.audit." + name, "");
+        int value = property.isEmpty() ? fallback : Integer.parseInt(property);
+        if (value < 1) throw new IllegalArgumentException("Invalid audit " + name + ": " + value);
+        return value;
+    }
+
+    @SubscribeEvent
+    public static void beforeTick(ServerTickEvent.Pre event) {
+        if (begin != 0) tickStart = System.nanoTime();
+    }
+
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) throws Exception {
         if (!Boolean.getBoolean("kraftcity.comparative.sprint")) return;
-        var server=event.getServer();
-        var level=server.overworld();
-        if (begin==0) {
-            if(server.getTickCount()==60 && !Files.exists(CHECKPOINT)) {
-        for(int x=-1;x<=20;x++)for(int z=-1;z<=7;z++){
-            level.getChunk(x,z);
-            level.setChunkForced(x,z,true);
-        }
+        var server = event.getServer();
+        var level = server.overworld();
+        if (begin == 0) {
+            boolean seeded = EXTENDED && Files.exists(INITIALIZED);
+            int loadTick = 60;
+            if (server.getTickCount() == loadTick && !Files.exists(CHECKPOINT) && !seeded) {
+                int lastZ = EXTENDED ? (112 + (ROWS - 1) * 125) / 16 : 7;
+                int lastX = EXTENDED ? (Math.min(COHORTS, 3) * 112 + 5) / 16 : 20;
+                for (int x = -1; x <= lastX; x++) for (int z = -1; z <= lastZ; z++) {
+                    level.getChunk(x, z);
+                    level.setChunkForced(x, z, true);
+                }
             }
-            if(server.getTickCount()<140)return;
-            phase=Files.exists(CHECKPOINT)?2:1;
-            if (phase==1) prepare(level);
-            else level.setDayTime(120000);
-            begin=level.getGameTime();
+            if (server.getTickCount() < 140) return;
+            phase = Files.exists(CHECKPOINT) ? 1 + Integer.parseInt(Files.readString(CHECKPOINT).strip()) : 1;
+            if (phase == 1 && !seeded) {
+                prepare(level);
+                if (EXTENDED) Files.writeString(INITIALIZED, LAYOUT + " cohorts=" + COHORTS + "\n");
+            } else if (!EXTENDED) {
+                level.setDayTime(120_000);
+            }
+            if (PREPARE_ONLY) {
+                LogUtils.getLogger().info("FINAL_AUDIT_SEED layout={} cohorts={} residents={}", LAYOUT, COHORTS,
+                    ResidenceData.get(level).homes().stream().mapToInt(home -> home.residents.size()).sum());
+                server.halt(false);
+                return;
+            }
+            begin = level.getGameTime();
             LogUtils.getLogger().info("COMPARATIVE_CITY_BEGIN phase={} tick={} daytime={}", phase, begin, level.getDayTime());
-            report(level,true);
-            server.tickRateManager().requestGameToSprint(120000);
+            report(level, true);
+            wallStart = System.nanoTime();
+            cpuStart = processCpuTime();
+            server.tickRateManager().requestGameToSprint(TICKS);
+            return;
         }
-        long elapsed=level.getGameTime()-begin;
-        if(elapsed>0) events(level,elapsed+(phase-1L)*120000);
-        if (elapsed%40==0&&elapsed!=lastSample) {
-            lastSample=elapsed;
-            report(level,elapsed%24000==0);
+        long elapsed = level.getGameTime() - begin;
+        if (elapsed > 0 && elapsed <= TICKS) tickTimes[(int) elapsed - 1] = System.nanoTime() - tickStart;
+        if (!PROFILE_ONLY && elapsed > 0) events(level, elapsed + (phase - 1L) * TICKS);
+        if (elapsed % 40 == 0 && elapsed != lastSample) {
+            lastSample = elapsed;
+            Runtime runtime = Runtime.getRuntime();
+            peakUsedHeap = Math.max(peakUsedHeap, runtime.totalMemory() - runtime.freeMemory());
+            if (!PROFILE_ONLY) report(level, elapsed % 24000 == 0);
         }
-        if (elapsed==120000) {
-            report(level,true);
+        if (elapsed == TICKS) {
+            if (EXTENDED) writeMetrics();
+            report(level, true);
             LogUtils.getLogger().info("COMPARATIVE_CITY_END phase={} realTicks={} daytime={}", phase, elapsed, level.getDayTime());
-            Files.writeString(CHECKPOINT,Integer.toString(phase));
+            Files.writeString(CHECKPOINT, Integer.toString(phase));
             server.halt(false);
         }
+    }
+
+    private static long processCpuTime() {
+        return ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os
+            ? os.getProcessCpuTime() : -1;
+    }
+
+    private static void writeMetrics() throws Exception {
+        long wall = System.nanoTime() - wallStart;
+        long cpu = processCpuTime() - cpuStart;
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(Path.of("ticks-" + phase + ".bin"))))) {
+            for (long duration : tickTimes) out.writeLong(duration);
+        }
+        var ordered = tickTimes.clone();
+        Arrays.sort(ordered);
+        double mean = Arrays.stream(tickTimes).average().orElseThrow() / 1_000_000D;
+        double p95 = ordered[(int) Math.ceil(TICKS * .95) - 1] / 1_000_000D;
+        double p99 = ordered[(int) Math.ceil(TICKS * .99) - 1] / 1_000_000D;
+        LogUtils.getLogger().info("FINAL_AUDIT_METRICS layout={} cohorts={} phase={} ticks={} meanMs={} p95Ms={} p99Ms={} sprintTps={} peakHeapBytes={} cpuNs={} wallNs={}",
+            LAYOUT, COHORTS, phase, TICKS, mean, p95, p99, TICKS * 1_000_000_000D / wall, peakUsedHeap, cpu, wall);
     }
 
     private static void events(ServerLevel level,long elapsed) {
@@ -95,6 +162,7 @@ public final class ComparativeCityAudit {
         }
         if(time==12530)level.setBlockAndUpdate(ROAD,Blocks.STONE.defaultBlockState());
         if(time==12930)level.setBlockAndUpdate(ROAD,Blocks.AIR.defaultBlockState());
+        if (EXTENDED) FinalAuditScenarios.events(level, time, day, URBAN);
         if(time==3200&&day%2==0){
             var slime=spawn(level,EntityType.SLIME,new BlockPos(82,FLOOR+1,49));
             slime.setSize(2,true);
@@ -114,15 +182,16 @@ public final class ComparativeCityAudit {
 
         level.setDayTime(0);
         level.setWeatherParameters(10*24000,0,false,false);
-        fill(level,new BlockPos(-5,FLOOR,-6),new BlockPos(326,FLOOR,112),Blocks.STONE);
+        fill(level,new BlockPos(-5,FLOOR,-6),new BlockPos(EXTENDED ? Math.min(COHORTS, 3) * 112 - 10 : 326, FLOOR, 112 + (ROWS - 1) * 125),Blocks.STONE);
         var owner=WorkerActor.get(level,new GameProfile(OWNER,"ParityCity"));
-        for(int cohort=0;cohort<3;cohort++) for(int index=0;index<=Profession.values().length;index++){
+        for(int cohort=0;cohort<COHORTS;cohort++) for(int index=0;index<=Profession.values().length;index++){
             boolean archer=index==Profession.values().length;
             var profession=archer?Profession.SOLDIER:Profession.values()[index];
-            var post=new BlockPos(4+cohort*112+index%4*25,FLOOR+(profession==Profession.GRILL_COOK?1:0),4+index/4*21);
-            int layout=(index+cohort)%6;
-            var anchor=post.atY(FLOOR+(layout==0?0:layout<3?4:8)).south(12);
-            var bed=home(level,anchor,layout);
+            var post=new BlockPos(4+(cohort%3)*112+index%4*25,FLOOR+(profession==Profession.GRILL_COOK?1:0),4+index/4*21+(cohort/3)*125);
+            int layout = (index + cohort) % (EXTENDED ? 8 : 6);
+            var anchor=post.atY(FLOOR + (EXTENDED ? FinalAuditScenarios.height(layout) : layout == 0 ? 0 : layout < 3 ? 4 : 8)).south(12);
+            var bed = EXTENDED ? FinalAuditScenarios.home(level, anchor, layout, URBAN, index, cohort)
+                : home(level, anchor, layout);
             var block=WorkModule.PROFESSIONAL.get(profession);
             var work=block!=null?block.get():switch(profession.sector) {
                 case BUILDER->WorkModule.BUILDER.get();
@@ -150,16 +219,25 @@ public final class ComparativeCityAudit {
             station.setChanged();
             setupPost(level,station,worker,discard,owner);
             WorkforceData.get(level).setProgress(worker.getUUID(),profession.id(),1+cohort*2,0);
+            if (EXTENDED && profession == Profession.SOLDIER)
+                FinalAuditScenarios.military(station, cohort, archer);
             if(archer){
                 station.equipment.setItem(0,new ItemStack(Items.BOW));
                 station.setItem(0,new ItemStack(Items.ARROW,64));
-                station.military.putString("mode","GUARD");
+                if (!EXTENDED) station.military.putString("mode","GUARD");
             }
             station.setChanged();
             LogUtils.getLogger().info("COMPARATIVE_CITY_WORKER {} {} home={} post={} layout={}",role,worker.getUUID(),anchor,post,layout);
         }
         home(level,SHARED,0);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(SHARED)).setDimensions(15,7);
+        if (EXTENDED) {
+            var table = SHARED.south(2).west().above();
+            level.setBlockAndUpdate(table.above(), Blocks.AIR.defaultBlockState());
+            var support = SHARED.offset(-2, 0, -1);
+            level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+            FinalAuditScenarios.plate(level, support.above(), Food.BREAD);
+        }
         for(int i=0;i<6;i++){
             placeBed(level,SHARED.offset(-3+i,1,2),Direction.SOUTH);
             var resident=spawn(level,EntityType.VILLAGER,ROAD.offset(i%3-1,0,-2-i/3));
@@ -174,6 +252,7 @@ public final class ComparativeCityAudit {
             level.setBlockAndUpdate(SHARED.offset(x,-1,z),Blocks.WATER.defaultBlockState());
             level.setBlockAndUpdate(SHARED.offset(x,0,z),Blocks.AIR.defaultBlockState());
         }
+        if (EXTENDED && URBAN) FinalAuditScenarios.publicWorks(level);
         BuilderData.get(level).charge=500;
         BuilderData.get(level).setDirty();
     }
@@ -217,7 +296,7 @@ public final class ComparativeCityAudit {
         return bed;
     }
 
-    private static void placeBed(ServerLevel level,BlockPos head,Direction towardFoot){
+    static void placeBed(ServerLevel level,BlockPos head,Direction towardFoot){
         var red=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,towardFoot.getOpposite());
         level.setBlockAndUpdate(head.relative(towardFoot),red);
         level.setBlockAndUpdate(head,red.setValue(BedBlock.PART,BedPart.HEAD));
