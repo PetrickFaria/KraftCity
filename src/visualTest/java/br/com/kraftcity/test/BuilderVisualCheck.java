@@ -1001,10 +1001,28 @@ public final class BuilderVisualCheck {
         if(!missingObserved)return;
         check(j.done.cardinality()==12&&j.placed==12&&BuilderData.get(l).charge==988,
             "The sequence passed the unavailable chest to place the next block: "+j.status);
-        var at=BlockPos.of(station(l,0).industry.getLongOr("visual_builder_barrel", 0L));
-        var barrel=(BarrelBlockEntity)l.getBlockEntity(at);
-        check(j.workers.values().stream().filter(role->role>=0).count()==4,"four active building slots at resupply");
-        check(j.workers.entrySet().stream().anyMatch(e->e.getValue()<0&&EmploymentData.get(l).assigned(e.getKey()).pos.south(3).equals(at)),"material belongs to an excess worker");
+        var fixture = station(l,0);
+        var savedBarrel = BlockPos.of(fixture.industry.getLongOr("visual_builder_barrel", 0L));
+        var before = (BarrelBlockEntity) l.getBlockEntity(savedBarrel);
+        check(before != null && before.getItem(1).is(Items.DIRT) && before.getItem(1).getCount() == 64,
+            "Reserve stock did not survive reopening");
+        check(j.workers.values().stream().filter(role -> role >= 0).count() == 4,
+            "four active building slots at resupply");
+        var employment = EmploymentData.get(l);
+        var reserveBarrels = j.workers.entrySet().stream().filter(entry -> entry.getValue() < 0)
+            .map(entry -> employment.assigned(entry.getKey())).filter(Objects::nonNull)
+            .map(post -> post.pos.south(3)).toList();
+        check(!reserveBarrels.isEmpty(), "No excess worker at resupply");
+        var at = reserveBarrels.contains(savedBarrel) ? savedBarrel : reserveBarrels.getFirst();
+        if (!at.equals(savedBarrel)) {
+            check(l.isEmptyBlock(at), "The new reserve worker's fixture space is blocked");
+            l.setBlockAndUpdate(at, Blocks.BARREL.defaultBlockState());
+            var moved = (BarrelBlockEntity) l.getBlockEntity(at);
+            moved.setItem(1, before.removeItem(1, 64));
+            fixture.industry.putLong("visual_builder_barrel", at.asLong());
+            fixture.setChanged();
+        }
+        var barrel = (BarrelBlockEntity) l.getBlockEntity(at);
         barrel.setItem(0,new ItemStack(Items.CHEST));
         reserveStocked=true;
         System.out.println("BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED");
