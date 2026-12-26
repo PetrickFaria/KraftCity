@@ -448,6 +448,11 @@ public final class ComparativeCityAudit {
 
     private static void construction(ServerLevel level,Villager worker,BlockPos post) {
         var data=BuilderData.get(level);
+        if (EXTENDED && data.jobs.values().stream().filter(job -> !job.cancelled && !job.verified).count()
+                >= br.com.kraftcity.builder.BuilderModule.MAX_JOBS.get()) {
+            LogUtils.getLogger().info("FINAL_AUDIT_BUILDER_IDLE worker={} post={} reason=active_job_limit", worker.getUUID(), post);
+            return;
+        }
         var cells=new ArrayList<Blueprint.Cell>();
         for(int x=0;x<4;x++)for(int y=0;y<2;y++)for(int z=0;z<4;z++)
             cells.add(new Blueprint.Cell(new BlockPos(x,y,z),Blocks.BRICKS.defaultBlockState()));
@@ -459,7 +464,8 @@ public final class ComparativeCityAudit {
         paper.dimension=level.dimension();
         paper.origin=post.east(4).north(4).above();
         data.papers.put(paper.id,paper);
-        require(data.start(paper.id,false).equals("Obra iniciada."),"Could not begin the city construction");
+        var status = data.start(paper.id, false);
+        require(status.equals("Obra iniciada."), "Could not begin the city construction at " + paper.origin + ": " + status);
         data.jobs.get(paper.job).workers.put(worker.getUUID(),0);
         data.personalStock(worker.getUUID()).setItem(0,new ItemStack(Items.BRICKS,32));
         data.setDirty();

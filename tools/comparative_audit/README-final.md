@@ -4,7 +4,7 @@ O cenário controlado e a cidade urbana começam com 57 moradores cada. Há trê
 
 O ensaio prolongado executa dois trechos de 240.000 ticks por mapa. Cada trecho termina com salvamento e encerramento do processo. O segundo reabre o mesmo save. O sprint nativo do Minecraft remove a espera entre ticks e mantém a simulação. Chuvas, tempestades, bloqueios, mudanças de turnos, reposições, alteração de cama e prato e retirada de tickets de chunks seguem o relógio do mundo.
 
-O perfil curto usa o mesmo conjunto de condições por par de execuções, sem os eventos do ensaio prolongado. Com 3, 6 e 11 grupos profissionais, as populações esperadas são 57, 108 e 193. O arquivo binário interno registra os nanossegundos de cada tick. As linhas `FINAL_AUDIT_METRICS` registram MSPT médio, p95, p99, taxa efetiva do sprint, CPU do processo e pico amostrado de heap. A taxa do sprint mede a vazão do ensaio. Em operação normal, a meta do jogo continua sendo 20 TPS.
+O perfil curto usa o mesmo conjunto de condições por par de execuções, sem os eventos do ensaio prolongado. Com 3, 6 e 11 grupos profissionais, as populações esperadas são 57, 108 e 193. O arquivo binário interno registra os nanossegundos de cada tick. As linhas `FINAL_AUDIT_METRICS` registram MSPT médio, p95, p99, taxa efetiva do sprint, CPU do processo e pico amostrado de heap. O cenário de 193 moradores preserva o limite padrão de oito obras ativas. Construtores além desse limite são contratados e começam ociosos. A taxa do sprint mede a vazão do ensaio. Em operação normal, a meta do jogo continua sendo 20 TPS.
 
 ## Preparação e execução
 
