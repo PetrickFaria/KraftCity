@@ -26,6 +26,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.BlockItem;
@@ -54,7 +55,7 @@ final class ButcherFence {
     private record GatePass(UUID animal,long expires){}
     private static final Map<ServerLevel,Map<BlockPos,GatePass>> EVICTIONS=new WeakHashMap<>();
     private record GateCrossing(BlockPos gate, Direction direction, BlockPos exit) {}
-    private record EvictionPlan(BlockPos destination, GateCrossing crossing, long expires, boolean returning) {}
+    private record EvictionPlan(BlockPos destination, GateCrossing crossing, long expires, boolean extendedRecovery) {}
     private static final Map<Animal,EvictionPlan> EVICTION_MOVEMENT=new WeakHashMap<>();
     private static final Map<Animal,Long> EVICTION_RETRY=new WeakHashMap<>();
     private static final AbstractContainerMenu CRAFTING = new AbstractContainerMenu(null, -1) {
@@ -412,11 +413,14 @@ final class ButcherFence {
             if(!IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"guide_herd"))continue;
             if (alignOffCenterAnimal(level, animal, gate, approach, movement)) return guide(level,worker,animal);
             if(animal.distanceToSqr(Vec3.atBottomCenterOf(landing))>2.25){
-                boolean approachingLanding = returning && movement != null && movement.crossing() == null
+                boolean continuingRecovery = returning && movement != null && movement.extendedRecovery()
                         && landing.equals(movement.destination()) && movement.expires() > level.getGameTime();
-                var path = approachingLanding ? null : animalApproachPath(animal, landing, returning);
-                if (approachingLanding || path != null && path.canReach()) {
-                    requestEvictionMovement(level, animal, landing, null, returning);
+                double normalRange = Math.max(16, animal.getAttributeValue(Attributes.FOLLOW_RANGE));
+                boolean extendedRecovery = continuingRecovery || returning
+                        && animal.distanceToSqr(Vec3.atBottomCenterOf(landing)) > normalRange * normalRange;
+                var path = continuingRecovery ? null : animalApproachPath(animal, landing, extendedRecovery);
+                if (continuingRecovery || path != null && path.canReach()) {
+                    requestEvictionMovement(level, animal, landing, null, extendedRecovery);
                     return guide(level,worker,animal);
                 }
                 continue;
@@ -577,10 +581,10 @@ final class ButcherFence {
         return false;
     }
 
-    private static Path animalApproachPath(Animal animal, BlockPos destination, boolean returning) {
+    private static Path animalApproachPath(Animal animal, BlockPos destination, boolean extendedRecovery) {
         var navigation = animal.getNavigation();
         var path = navigation.createPath(destination, 0);
-        if (!returning || path != null && path.canReach()) return path;
+        if (!extendedRecovery || path != null && path.canReach()) return path;
         int distance = (int) Math.ceil(animal.position().distanceTo(Vec3.atBottomCenterOf(destination)));
         if (distance >= RECOVERY_PATH_LIMIT) return path;
 
@@ -590,7 +594,15 @@ final class ButcherFence {
         int range = Math.min(RECOVERY_PATH_LIMIT, Math.max(32, distance + 16));
         navigation.setMaxVisitedNodesMultiplier(4);
         try {
-            return navigation.createPath(destination, 0, range);
+            var extended = navigation.createPath(destination, 0, range);
+            if (extended == null || !extended.canReach()) return extended;
+            int height = animal.getBlockY();
+            for (int index = extended.getNextNodeIndex(); index < extended.getNodeCount(); index++) {
+                int nextHeight = extended.getNode(index).asBlockPos().getY();
+                if (height - nextHeight > 1) return null;
+                height = nextHeight;
+            }
+            return extended;
         } finally {
             navigation.resetMaxVisitedNodesMultiplier();
         }
@@ -601,8 +613,8 @@ final class ButcherFence {
     }
 
     private static void requestEvictionMovement(ServerLevel level, Animal animal, BlockPos destination,
-                                                GateCrossing crossing, boolean returning) {
-        if(EVICTION_MOVEMENT.put(animal,new EvictionPlan(destination,crossing,level.getGameTime()+CROSSING_TICKS,returning))!=null)return;
+                                                GateCrossing crossing, boolean extendedRecovery) {
+        if(EVICTION_MOVEMENT.put(animal,new EvictionPlan(destination,crossing,level.getGameTime()+CROSSING_TICKS,extendedRecovery))!=null)return;
         var goals=((MobGoalsAccessor)animal).kraftcity$goals();
         if(goals.getAvailableGoals().stream().noneMatch(entry->entry.getGoal() instanceof EvictionMovement))
             goals.addGoal(0,new EvictionMovement(level,animal));
@@ -673,7 +685,7 @@ final class ButcherFence {
                     &&(route!=null||FarmerLogistics.clearOfNearbyLivestock(level,animal,navigation.getPath())))return;
             if(lastRepath!=Long.MIN_VALUE&&now<lastRepath+10)return;
             lastRepath=now;
-            var path = animalApproachPath(animal, destination, plan.returning());
+            var path = animalApproachPath(animal, destination, plan.extendedRecovery());
             if(path!=null&&path.canReach()&&(route!=null||FarmerLogistics.clearOfNearbyLivestock(level,animal,path))){
                 detour=null;
                 navigation.moveTo(path,1);
