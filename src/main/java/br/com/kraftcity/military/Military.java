@@ -649,14 +649,18 @@ public final class Military {
         }
         boolean availableForCommute=!Employment.fleeing(v)&&!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent();
         if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.tick(l,v,MilitaryArea.WALK))return;
-        if(availableForCommute&&s.military.getBooleanOr("meal_return", false)){
-            if(br.com.kraftcity.employment.ResidentialLadderRoute.descendToWork(l,v,
-                    s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
+        if (availableForCommute && s.military.getBooleanOr("meal_return", false)) {
+            var post = s.pos.above();
+            double speed = mode(s) == Mode.GUARD ? MilitaryArea.CHASE : MilitaryArea.WALK;
+            boolean sameFloor = v.getBlockY() == post.getY();
+            if (!sameFloor && ResidentialLadderRoute.descendToWork(l, v, post, speed)) return;
             boolean stillReturning = !area.contains(v.position()) || shift(s) == Shift.INTEGRAL
-                && !s.pos.above().closerToCenterThan(v.position(), 1.5);
-            if(stillReturning){
-                if(area.returnFromMeal(v,s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
-            }else{
+                && !post.closerToCenterThan(v.position(), 1.5);
+            if (stillReturning) {
+                // A safe direct walk on this floor takes priority over a basement detour.
+                if (area.returnFromMeal(v, post, speed)) return;
+                if (sameFloor && ResidentialLadderRoute.descendToWork(l, v, post, speed)) return;
+            } else {
                 s.military.remove("meal_return");
                 s.setChanged();
             }

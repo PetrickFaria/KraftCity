@@ -2816,4 +2816,37 @@ public final class MilitaryGameTests {
         }
         h.succeed();
     }
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=450,
+        environment="residenciasaldeoes:batch/archer_meal_above_basement")
+    public static void archer_stays_on_the_ground_floor_after_eating_above_a_basement(GameTestHelper h) {
+        var f=fixture(h,47);
+        var street=f.home;
+        var shaft=street.offset(2,0,2);
+        for (var pos : BlockPos.betweenClosed(street.offset(-4,0,-4), street.offset(14,0,14))) {
+            if (!pos.equals(f.home) && !pos.equals(f.p) && !pos.equals(shaft))
+                f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (var pos : BlockPos.betweenClosed(street.offset(-4,-4,-4), street.offset(4,-4,5))) {
+            f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (int depth=0; depth<4; depth++) {
+            var rung=shaft.below(depth);
+            f.l.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+        }
+        mode(f,Military.Mode.GUARD);
+        clearTestHostiles(f);
+        f.s.military.putString("shift",Military.Shift.INTEGRAL.name());
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,12));
+        f.v.setPos(Vec3.atBottomCenterOf(shaft.west(2).above()));
+        f.v.setOnGround(true);
+        f.v.setNoAi(false);
+        Military.returnFromMeal(f.l,f.v);
+        check(f.s.military.getBooleanOr("meal_return",false),"meal return was not armed");
+        h.onEachTick(()->check(f.v.getY()>=street.getY()+.5,"return to guard detoured into the basement: "+f.v.position()));
+        h.startSequence().thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.05,
+            "the archer never returned from the meal to its ground-floor post: "+f.v.position()))
+            .thenExecute(f.v::discard).thenSucceed();
+    }
 }

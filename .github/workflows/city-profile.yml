@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/city-profile.yml
       - src/main/java/br/com/kraftcity/employment/ResidentialLadderRoute.java
+      - src/main/java/br/com/kraftcity/military/Military.java
       - tools/comparative_audit/neoforge/FinalAuditScenarios.java
 permissions:
   contents: read
