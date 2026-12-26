@@ -435,7 +435,7 @@ final class DiscardBindingVisualCheck {
                 if(checkArea(JOBS.get(index))&&!verifyAreaControls(mc,JOBS.get(index)))return false;
                 var bind=discardButton(mc,bindLabel);
                 if(bind==null)return false;
-                GuiRefinementCheck.secondary(mc.screen,bindLabel);
+                GuiRefinementCheck.discardControls(mc.screen,bindLabel);
                 if(collector)check(button(mc,"Baú de Coleta")!=null,"Independent collector source button missing");
                 if(JOBS.get(index)==Profession.WOLF_TRAINER)check(button(mc,"Lobos")!=null,"Trainer policy button missing");
                 bind.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);

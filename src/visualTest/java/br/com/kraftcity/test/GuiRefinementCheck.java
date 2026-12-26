@@ -5,6 +5,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.client.BuilderScreen;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
+import br.com.kraftcity.employment.WorkMenu.HerdPage;
 import br.com.kraftcity.employment.client.WorkScreen;
 import br.com.residenciasaldeoes.client.AnchorScreen;
 import br.com.residenciasaldeoes.client.SkinFiles;
@@ -107,9 +108,19 @@ public final class GuiRefinementCheck {
         }
     }
 
-    static void secondary(Screen screen,String chestLabel){
+    static void discardControls(Screen screen,String chestLabel){
         var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
             .sorted(java.util.Comparator.comparingInt(widget->widget.getY())).toList();
+        if (screen instanceof WorkScreen work && work.getMenu().herdLayout) {
+            check(work.getMenu().herdPage() == HerdPage.WORKPLACE, "Discard binding must be on the herd workplace page");
+            var limits = button(screen, "Mostrar Limites");
+            var binding = button(screen, chestLabel);
+            check(limits.getY() == binding.getY() && limits.getWidth() == binding.getWidth()
+                && limits.getX() + limits.getWidth() < binding.getX(), "Herd workplace controls overlap or are misaligned");
+            check(controls.stream().noneMatch(control -> java.util.List.of("Aumentar Nível", "Aparência", "Demitir")
+                .contains(control.getMessage().getString())), "Contracted worker controls leaked onto the herd workplace page");
+            return;
+        }
         var expected=java.util.List.of("Nível","Aparência","Limites",chestLabel,"Demitir");
         int top=-1,x=-1,width=-1;
         for(String label:expected){
