@@ -2,7 +2,9 @@ name: KraftCity matched city performance audit
 on:
   push:
     branches: [audit/final-neoforge-1.21.11]
-    paths: [.github/workflows/city-profile.yml]
+    paths:
+      - .github/workflows/city-profile.yml
+      - src/main/java/br/com/kraftcity/employment/ResidentialLadderRoute.java
 permissions:
   contents: read
 jobs:
