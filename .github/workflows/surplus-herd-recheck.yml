@@ -1,0 +1,36 @@
+name: KraftCity surplus-cattle regression replay
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/surplus-herd-recheck.yml]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [reference, candidate]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision == 'reference' && 'cb6160ffe2735684bb45a4926d02c5a4fa086d05' || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Recheck the existing recovery and slaughter scenario
+        run: |
+          git rev-parse HEAD > revision.txt
+          bash gradlew --no-daemon -Pgametest_filter='residenciasaldeoes:butcher_recovers_sixth_breeder_before_processing_four_surplus_cows' runGameTestServer > surplus-cattle.log 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: surplus-cattle-${{ matrix.revision }}
+          path: |
+            revision.txt
+            surplus-cattle.log
+            run-gametest/gametest-results.xml
