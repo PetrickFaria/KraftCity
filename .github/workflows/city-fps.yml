@@ -69,6 +69,7 @@ jobs:
             test "$(grep -c 'FINAL_AUDIT_FRAME ' "$evidence/$label/client.log")" -eq 6
             grep -E 'FINAL_AUDIT_CLIENT_END .*views=6 sodium=false iris=false emf=false etf=false shaderActive=false' "$evidence/$label/client.log"
             cp "$working/build/screenshots/"audit-"$label"-*.png "$evidence/$label/"
+            cp "$working/build/audit-client-$label.jfr" "$evidence/$label/client.jfr"
           done
       - uses: actions/upload-artifact@v4
         if: always()

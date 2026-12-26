@@ -2,8 +2,16 @@ package br.com.kraftcity.test;
 
 import com.mojang.logging.LogUtils;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.text.ParseException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Set;
+import jdk.jfr.Configuration;
+import jdk.jfr.Event;
+import jdk.jfr.Name;
+import jdk.jfr.Recording;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -33,6 +41,14 @@ public final class FinalCityVisualAudit {
     private static long previousFrame;
     private static boolean opened, capturing, finished;
     private static volatile boolean positioned;
+    private static Recording recording;
+    private static FrameWindow frameWindow;
+
+    @Name("kraftcity.ClientView")
+    private static final class FrameWindow extends Event {
+        String label;
+        String view;
+    }
     private record Camera(String name, double x, double y, double z, float yaw, float pitch) {}
 
     private FinalCityVisualAudit() {}
@@ -53,6 +69,7 @@ public final class FinalCityVisualAudit {
                 LABEL, WORLD, view, ModList.get().isLoaded("sodium"), ModList.get().isLoaded("iris"),
                 ModList.get().isLoaded("entity_model_features"), ModList.get().isLoaded("entity_texture_features"),
                 shaderActive(), mc.getResourcePackRepository().getSelectedIds());
+            finishRecording();
             mc.stop();
             return;
         }
@@ -73,12 +90,34 @@ public final class FinalCityVisualAudit {
         if (wait >= 40 && positioned && mc.player.distanceToSqr(camera.x, camera.y, camera.z) < .001
                 && mc.level != null && mc.level.hasChunkAt(destination)) {
             LogUtils.getLogger().info("FINAL_AUDIT_CAMERA_READY label={} view={}", LABEL, camera.name);
+            if (recording == null) startRecording();
             capturing = true;
             frames = 0;
             previousFrame = 0;
         } else if (wait > 500) {
             throw new IllegalStateException("Audit camera " + camera.name + " did not load at " + destination
                 + ". Client position " + mc.player.position() + ", teleport processed " + positioned);
+        }
+    }
+
+    private static void startRecording() {
+        try {
+            recording = new Recording(Configuration.getConfiguration("profile"));
+            recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(5));
+            recording.enable("jdk.NativeMethodSample").withPeriod(Duration.ofMillis(5));
+            recording.enable(FrameWindow.class);
+            recording.start();
+        } catch (IOException | ParseException error) {
+            throw new IllegalStateException("Could not start the graphical audit recording", error);
+        }
+    }
+
+    private static void finishRecording() {
+        try (Recording current = recording) {
+            current.stop();
+            current.dump(Path.of("../build", "audit-client-" + LABEL + ".jfr"));
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not save the graphical audit recording", error);
         }
     }
 
@@ -98,9 +137,17 @@ public final class FinalCityVisualAudit {
         if (!capturing || finished) return;
         long now = System.nanoTime();
         int at = frames++ - WARMUP;
+        if (at == 0) {
+            frameWindow = new FrameWindow();
+            frameWindow.label = LABEL;
+            frameWindow.view = VIEWS[view].name;
+            frameWindow.begin();
+        }
         if (at >= 0) INTERVALS[at] = now - previousFrame;
         previousFrame = now;
         if (at != SAMPLES - 1) return;
+        frameWindow.end();
+        frameWindow.commit();
         var client = Minecraft.getInstance();
         String name = VIEWS[view].name;
         long total = Arrays.stream(INTERVALS).sum();
