@@ -2,7 +2,7 @@ name: KraftCity native turtle reproduction and hatching
 on:
   push:
     branches: [audit/validation-1.2.32]
-    paths: [.github/workflows/turtle-audit.yml]
+    paths: [.github/workflows/turtle-audit.yml, tools/comparative_audit/prepare-turtle-hatch.py]
 permissions:
   contents: read
 jobs:

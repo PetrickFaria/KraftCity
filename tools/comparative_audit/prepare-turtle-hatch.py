@@ -16,13 +16,16 @@ test = '''
         check(IndustrialRules.selectSize(f.l, f.s, 9), "breeder room");
         configure(f, HerdQuotas.Species.TURTLE, 3);
         for (var pos : BlockPos.betweenClosed(f.p.offset(-4, 0, -4), f.p.offset(4, 0, 4))) {
-            if (!pos.equals(f.p)) f.l.setBlockAndUpdate(pos, Blocks.SAND.defaultBlockState());
+            if (!pos.equals(f.p)) {
+                f.l.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(pos, Blocks.SAND.defaultBlockState());
+            }
             if (Math.abs(pos.getX() - f.p.getX()) == 4 || Math.abs(pos.getZ() - f.p.getZ()) == 4) {
                 f.l.setBlockAndUpdate(pos.above(), Blocks.OAK_FENCE.defaultBlockState());
             }
         }
         var first = penAnimal(f, EntityType.TURTLE, f.p.east());
-        var second = penAnimal(f, EntityType.TURTLE, f.p.east().south());
+        var second = penAnimal(f, EntityType.TURTLE, f.p.east(2).south());
         first.setHomePos(first.blockPosition());
         second.setHomePos(second.blockPosition());
         first.setNoAi(true);
@@ -32,7 +35,10 @@ test = '''
         var eggs = new BlockPos[1];
         h.startSequence().thenWaitUntil(() ->
             check(first.isInLove() && second.isInLove() && count(f, Items.SEAGRASS) == 0,
-                    "both turtles must be fed by the breeder")
+                    "both turtles must be fed by the breeder; first=" + first.position() + "/" + first.isInLove()
+                        + " second=" + second.position() + "/" + second.isInLove()
+                        + " worker=" + f.v.position() + " feed=" + count(f, Items.SEAGRASS)
+                        + " registered=" + ButcherWork.recordedAnimalCount(f.s))
         ).thenExecute(() -> {
             first.setNoAi(false);
             second.setNoAi(false);
