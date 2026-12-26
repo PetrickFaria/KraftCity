@@ -1,0 +1,45 @@
+name: KraftCity construction HUD real-client check
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/progress-hud-audit.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Render and inspect the construction marker from five views
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          mkdir -p run
+          printf 'lang:pt_br\nguiScale:3\nrenderDistance:5\nsimulationDistance:5\npauseOnLostFocus:false\nmaxFps:120\ntutorialStep:none\n' > run/options.txt
+          if ! timeout --kill-after=20s 8m xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew --no-daemon -Pvisual_check -Pprogress_hud_visual_only runClient > progress-hud.log 2>&1; then
+            tail -120 progress-hud.log
+            exit 1
+          fi
+          grep -F 'WORLD_PROGRESS_REAL_CLIENT_CAPTURE_PASSED' progress-hud.log
+          for view in south-near southwest southeast south-far south-with-wall; do
+            grep -Fx "WORLD_PROGRESS_VIEW_PASSED $view" progress-hud.log
+            test -s "build/screenshots/visual-world-progress-$view.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: progress-hud-evidence
+          path: |
+            progress-hud.log
+            run/crash-reports/
+            build/screenshots/
