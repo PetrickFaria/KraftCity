@@ -9,6 +9,7 @@ on:
       - tools/comparative_audit/run_final.sh
       - src/main/java/br/com/kraftcity/employment/ResidentialLadderRoute.java
       - src/main/java/br/com/kraftcity/military/Military.java
+      - src/main/java/br/com/kraftcity/industry/ButcherFence.java
   workflow_dispatch:
     inputs:
       resume_run:

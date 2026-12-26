@@ -6,6 +6,7 @@ on:
       - .github/workflows/city-profile.yml
       - src/main/java/br/com/kraftcity/employment/ResidentialLadderRoute.java
       - src/main/java/br/com/kraftcity/military/Military.java
+      - src/main/java/br/com/kraftcity/industry/ButcherFence.java
       - tools/comparative_audit/neoforge/FinalAuditScenarios.java
       - tools/comparative_audit/neoforge/ComparativeCityAudit.java
 permissions:
