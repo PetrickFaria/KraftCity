@@ -1,7 +1,7 @@
-name: KraftCity compatible land animal matrix
+name: KraftCity animal lifecycle matrix
 on:
   push:
-    branches: [audit/final-neoforge-1.21.11]
+    branches: [audit/validation-1.2.32]
     paths: [.github/workflows/herd-matrix.yml]
 permissions:
   contents: read
@@ -16,14 +16,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Check intake of every configured species in the native game
+      - name: Check pairing or surplus slaughter of every configured species in the native game
         run: |
           set -euo pipefail
           fixtures="$RUNNER_TEMP/kraftcity-herd-fixtures"
-          cp -a src/gametest/java "$fixtures"
-          python3 tools/comparative_audit/prepare-herd-matrix.py "$PWD" "$fixtures"
+          python3 tools/comparative_audit/prepare-herd-lifecycle.py "$fixtures"
           bash gradlew --no-daemon -Pgametest_java_directory="$fixtures" \
-            -Pgametest_filter='residenciasaldeoes:audit_final_species_*' runGameTestServer > herd-matrix.log 2>&1
+            -Pgametest_filter='residenciasaldeoes:audit_lifecycle_*' runGameTestServer > herd-matrix.log 2>&1
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           cases = ET.parse("run-gametest/gametest-results.xml").findall(".//testcase")

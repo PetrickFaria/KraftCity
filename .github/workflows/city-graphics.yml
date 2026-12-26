@@ -1,7 +1,7 @@
 name: KraftCity visual compatibility audit
 on:
   push:
-    branches: [audit/final-neoforge-1.21.11]
+    branches: [audit/validation-1.2.32]
     paths: [.github/workflows/city-graphics.yml]
 permissions:
   contents: read
