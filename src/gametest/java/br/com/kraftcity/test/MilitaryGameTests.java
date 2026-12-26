@@ -1509,6 +1509,66 @@ public final class MilitaryGameTests {
         verifyRaisedArcher(h,15,true,false);
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=950,
+        environment="residenciasaldeoes:batch/soldier_residential_ladder_detour")
+    public static void night_archer_goes_around_the_house_to_reach_the_ladder_and_bed(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(325632, 0, 263168));
+        var home = h.absolutePos(new BlockPos(2, 56, 2)).offset(isolated.offset);
+        isolated.include(home.offset(-28, 0, -10), home.offset(9, 0, 33));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, 56, isolated.offset);
+            clearTestHostiles(f);
+            var base = home.below(4);
+            for (var pos : BlockPos.betweenClosed(base.offset(-28, 0, -10), base.offset(9, 0, 33))) {
+                f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            }
+            for (int height : new int[]{0, 4}) {
+                var floor = base.above(height);
+                for (var pos : BlockPos.betweenClosed(floor.offset(-4, 0, -3), floor.offset(4, 0, 3))) {
+                    if (!pos.equals(home)) f.l.setBlockAndUpdate(pos, Blocks.SPRUCE_PLANKS.defaultBlockState());
+                }
+                for (var pos : BlockPos.betweenClosed(floor.offset(-4, 1, -3), floor.offset(4, 3, 3))) {
+                    if (Math.abs(pos.getX() - floor.getX()) == 4 || Math.abs(pos.getZ() - floor.getZ()) == 3)
+                        f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                }
+            }
+            var door = base.north(3).above();
+            var closed = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH);
+            f.l.setBlock(door, closed, 3);
+            f.l.setBlock(door.above(), closed.setValue(DoorBlock.HALF,
+                    net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 3);
+            var shaft = base.offset(-3, 0, 2);
+            for (int height = 1; height <= 4; height++) {
+                f.l.setBlockAndUpdate(shaft.above(height),
+                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST));
+            }
+            var head = home.east().above();
+            var bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.WEST);
+            f.l.setBlock(head.east(), bed, 3);
+            f.l.setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD), 3);
+            mode(f, Military.Mode.FOLLOW);
+            f.s.military.putString("shift", Military.Shift.NIGHT.name());
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 12));
+            ForgeFixtures.setDayTime(f.l, 4000);
+            f.v.setPos(Vec3.atBottomCenterOf(base.offset(-23, 1, 28)));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+
+            var enteredAtStreetLevel = new java.util.concurrent.atomic.AtomicBoolean();
+            h.onEachTick(() -> {
+                var feet = f.v.blockPosition();
+                if (feet.getY() == door.getY() && feet.equals(door.south())) enteredAtStreetLevel.set(true);
+            });
+            h.startSequence().thenWaitUntil(() -> {
+                check(f.v.getSleepingPos().filter(head::equals).isPresent(),
+                    "Night archer never reached the upstairs bed, position=" + f.v.position());
+                check(enteredAtStreetLevel.get(), "Archer did not use the ground-floor entrance");
+                check(f.s.getItem(0).getCount() == 12, "The return consumed arrows");
+            }).thenExecute(() -> { f.v.discard(); isolated.release(); }).thenSucceed();
+        });
+    }
+
     private static void verifyRaisedArcher(GameTestHelper h,int height,boolean temporaryObstruction,boolean shareEntrance){
         var f=fixture(h,56);
         var shaft=f.p.north();

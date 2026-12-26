@@ -28,6 +28,7 @@ public final class BoundaryRecoveryProbe {
     private static final List<Resident> RESIDENTS = new ArrayList<>();
     private static final Set<UUID> MOVED = new HashSet<>();
     private static final Set<UUID> RETURNED = new HashSet<>();
+    private static final Set<UUID> SLEPT_AT_HOME = new HashSet<>();
     private static long begin;
 
     private record Resident(String role, UUID id, BlockPos lastPosition) {}
@@ -69,8 +70,9 @@ public final class BoundaryRecoveryProbe {
         }
         if (elapsed == TICKS) {
             for (var resident : RESIDENTS) {
-                LogUtils.getLogger().info("BOUNDARY_PROBE_END role={} id={} moved={} returned={}",
-                        resident.role, resident.id, MOVED.contains(resident.id), RETURNED.contains(resident.id));
+                LogUtils.getLogger().info("BOUNDARY_PROBE_END role={} id={} moved={} returned={} sleptAtHome={}",
+                        resident.role, resident.id, MOVED.contains(resident.id), RETURNED.contains(resident.id),
+                        SLEPT_AT_HOME.contains(resident.id));
             }
             server.halt(false);
         }
@@ -109,10 +111,16 @@ public final class BoundaryRecoveryProbe {
             LogUtils.getLogger().info("BOUNDARY_PROBE_MOVEMENT role={} id={} elapsed={} pos={}",
                     resident.role, resident.id, elapsed, worker.blockPosition());
         }
-        if (!MOVED.contains(resident.id) || RETURNED.contains(resident.id)) return;
+        if (!MOVED.contains(resident.id)) return;
         var home = ResidenceData.get(level).owner(resident.id);
-        var station = EmploymentData.get(level).assigned(resident.id);
         boolean inHome = home != null && home.contains(worker.blockPosition());
+        if (inHome && worker.getSleepingPos().filter(home::contains).isPresent()
+                && SLEPT_AT_HOME.add(resident.id)) {
+            LogUtils.getLogger().info("BOUNDARY_PROBE_SLEEP role={} id={} elapsed={} bed={}",
+                    resident.role, resident.id, elapsed, worker.getSleepingPos().orElseThrow());
+        }
+        if (RETURNED.contains(resident.id)) return;
+        var station = EmploymentData.get(level).assigned(resident.id);
         boolean inWork = station != null && IndustrialWork.area(level, station).contains(worker.position());
         if ((inHome || inWork) && RETURNED.add(resident.id)) {
             LogUtils.getLogger().info("BOUNDARY_PROBE_RETURN role={} id={} elapsed={} pos={} home={} work={}",

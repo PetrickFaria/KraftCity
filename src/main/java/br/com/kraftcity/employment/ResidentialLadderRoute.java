@@ -436,7 +436,15 @@ public final class ResidentialLadderRoute {
             return FarmerLogistics.planDryDockRoute(level,worker,
                     ()->ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range));
         }
-        return ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance);
+        var path = ResidentWorkplaceRoutes.planResidentialApproach(worker, access.entrance);
+        if (path != null && path.canReach()) return path;
+
+        double distance = worker.position().distanceTo(Vec3.atBottomCenterOf(access.entrance));
+        if (distance > 128) return path;
+        // The direct search can exhaust its nodes against the wrong side of a building.
+        // Retry within a bounded radius, with enough nodes to find the entrance around it.
+        float range = (float) Math.min(128, Math.max(48, Math.ceil(distance) + 36));
+        return ResidentWorkplaceRoutes.planResidentialApproach(worker, access.entrance, range);
     }
 
     private static Approach resumeDelivery(ServerLevel level,Villager worker,BlockPos current,int targetY,

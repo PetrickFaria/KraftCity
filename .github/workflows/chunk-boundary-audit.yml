@@ -27,7 +27,7 @@ jobs:
           path: earlier-city
           run-id: 51890468726
           github-token: ${{ github.token }}
-      - name: Follow the same residents after their chunks become active again
+      - name: Follow the same residents to their home or work after their chunks load
         env:
           LAYOUT: ${{ matrix.layout }}
         run: |
@@ -63,7 +63,7 @@ jobs:
           Path('recovery-world/probe-residents.tsv').write_text('\n'.join(rows)+'\n')
           PY
           bash gradlew --no-daemon -Paudit_directory="$PWD/recovery-world" -Paudit_boundary_probe=true runServer > chunk-recovery.log 2>&1
-          grep -E 'BOUNDARY_PROBE_(START|MOVEMENT|RETURN|END)' chunk-recovery.log
+          grep -E 'BOUNDARY_PROBE_(START|MOVEMENT|RETURN|SLEEP|END)' chunk-recovery.log
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -73,6 +73,7 @@ jobs:
           ends=re.findall(r'BOUNDARY_PROBE_END .*?moved=(true|false) returned=(true|false)',lines)
           assert starts and all(value=='false' for value in starts), starts
           assert len(starts)==len(ends) and all(pair==('true','true') for pair in ends), ends
+          assert re.search(r'BOUNDARY_PROBE_SLEEP role=ARCHER-3 .*? bed=',lines), 'The original archer never reached his bed'
           PY
       - uses: actions/upload-artifact@v4
         if: always()
