@@ -6,6 +6,7 @@ import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.client.BuilderScreen;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.employment.WorkMenu.HerdPage;
+import br.com.kraftcity.employment.client.LimitsButton;
 import br.com.kraftcity.employment.client.WorkScreen;
 import br.com.residenciasaldeoes.client.AnchorScreen;
 import br.com.residenciasaldeoes.client.SkinFiles;
@@ -113,7 +114,8 @@ public final class GuiRefinementCheck {
             .sorted(java.util.Comparator.comparingInt(widget->widget.getY())).toList();
         if (screen instanceof WorkScreen work && work.getMenu().herdLayout) {
             check(work.getMenu().herdPage() == HerdPage.WORKPLACE, "Discard binding must be on the herd workplace page");
-            var limits = button(screen, "Mostrar Limites");
+            var limits = controls.stream().filter(LimitsButton.class::isInstance).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Herd workplace is missing its limits control"));
             var binding = button(screen, chestLabel);
             check(limits.getY() == binding.getY() && limits.getWidth() == binding.getWidth()
                 && limits.getX() + limits.getWidth() < binding.getX(), "Herd workplace controls overlap or are misaligned");
