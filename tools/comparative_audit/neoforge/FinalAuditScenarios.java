@@ -124,6 +124,9 @@ final class FinalAuditScenarios {
     private static void stairwell(ServerLevel level, BlockPos anchor, int y, boolean eastbound) {
         Direction direction = eastbound ? Direction.EAST : Direction.WEST;
         int first = eastbound ? -3 : 3;
+        // The first tread still needs an open shaft on the floor above it.
+        // The next two cells are already cleared by the tread headroom below.
+        level.setBlockAndUpdate(anchor.offset(first, 0, -2).atY(y + 4), Blocks.AIR.defaultBlockState());
         for (int step = 0; step < 4; step++) {
             var stair = anchor.offset(first + direction.getStepX() * step, 0, -2).atY(y + step + 1);
             level.setBlockAndUpdate(stair.above(), Blocks.AIR.defaultBlockState());
