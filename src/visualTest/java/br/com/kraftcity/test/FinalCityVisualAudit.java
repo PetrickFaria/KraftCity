@@ -7,6 +7,7 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -55,6 +56,7 @@ public final class FinalCityVisualAudit {
             mc.stop();
             return;
         }
+        if (capturing) return;
         var camera = VIEWS[view];
         if (wait++ == 0) {
             positioned = false;
@@ -67,11 +69,16 @@ public final class FinalCityVisualAudit {
                 positioned = true;
             });
         }
-        if (wait > 500) throw new IllegalStateException("Audit camera did not complete " + camera.name);
-        if (wait >= 40 && positioned && mc.player.getX() == camera.x && mc.player.getZ() == camera.z && !capturing) {
+        var destination = BlockPos.containing(camera.x, camera.y, camera.z);
+        if (wait >= 40 && positioned && mc.player.distanceToSqr(camera.x, camera.y, camera.z) < .001
+                && mc.level != null && mc.level.hasChunkAt(destination)) {
+            LogUtils.getLogger().info("FINAL_AUDIT_CAMERA_READY label={} view={}", LABEL, camera.name);
             capturing = true;
             frames = 0;
             previousFrame = 0;
+        } else if (wait > 500) {
+            throw new IllegalStateException("Audit camera " + camera.name + " did not load at " + destination
+                + ". Client position " + mc.player.position() + ", teleport processed " + positioned);
         }
     }
 
