@@ -983,7 +983,9 @@ public final class CommerceGameTests {
             var level = merchant.l;
             var post = merchant.p;
             for (var ground : BlockPos.betweenClosed(post.offset(-23, 0, -6), post.offset(21, 0, 6))) {
-                if (!ground.equals(post)) level.setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
+                if (!ground.equals(post) && !ground.equals(merchant.home)) {
+                    level.setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
+                }
             }
             for (var wall : BlockPos.betweenClosed(post.offset(12, 1, -3), post.offset(18, 1, 3))) {
                 if (wall.getX() == post.getX() + 12 || wall.getX() == post.getX() + 18
