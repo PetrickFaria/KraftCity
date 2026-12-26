@@ -57,14 +57,14 @@ jobs:
           path.write_text(source.replace(marker, hook))
           PY
           (cd "$reference" && bash tools/comparative_audit/run_final.sh "$seed" urban 3 24000 seed 25622) > "$evidence/seed.log" 2>&1
-          for label in reference candidate; do
+          for label in reference-1 candidate-1 candidate-2 reference-2; do
             working="$candidate"
-            if [[ "$label" == reference ]]; then working="$reference"; fi
+            if [[ "$label" == reference-* ]]; then working="$reference"; fi
             mkdir -p "$working/run/saves" "$evidence/$label"
-            cp -a "$seed/world" "$working/run/saves/audit-city"
+            cp -a "$seed/world" "$working/run/saves/audit-city-$label"
             printf 'lang:pt_br\nguiScale:3\nrenderDistance:5\nsimulationDistance:5\npauseOnLostFocus:false\nmaxFps:120\ntutorialStep:none\n' > "$working/run/options.txt"
             (cd "$working" && xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew --no-daemon -Pvisual_check \
-              -Paudit_city_client=audit-city "-Paudit_city_label=$label" runClient) > "$evidence/$label/client.log" 2>&1
+              "-Paudit_city_client=audit-city-$label" "-Paudit_city_label=$label" runClient) > "$evidence/$label/client.log" 2>&1
             grep -E 'FINAL_AUDIT_(FRAME|CLIENT_END)' "$evidence/$label/client.log"
             test "$(grep -c 'FINAL_AUDIT_FRAME ' "$evidence/$label/client.log")" -eq 6
             grep -E 'FINAL_AUDIT_CLIENT_END .*views=6 sodium=false iris=false emf=false etf=false shaderActive=false' "$evidence/$label/client.log"
