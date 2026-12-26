@@ -59,6 +59,7 @@ final class FinalAuditScenarios {
         for (int y = lowerFloor; y <= upperFloor; y += 4) {
             var center = anchor.atY(y);
             fill(level, center.offset(-4, 0, -3), center.offset(4, 0, 3), floor);
+            fill(level, center.offset(-4, 1, -3), center.offset(4, 3, 3), Blocks.AIR);
             for (int height = 1; height <= 3; height++) {
                 var row = center.above(height);
                 fill(level, row.offset(-4, 0, -3), row.offset(4, 0, -3), walls);

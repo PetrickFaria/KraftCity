@@ -18,6 +18,7 @@ cp "$diagnostic" "$run/mods/kraftcity-diagnostic.jar"
 cat > "$run/server.properties" <<PROPERTIES
 level-name=world
 level-type=minecraft:flat
+generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":124},{"block":"minecraft:dirt","height":3},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}
 level-seed=2451
 generate-structures=false
 online-mode=false

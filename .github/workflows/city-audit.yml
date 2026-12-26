@@ -2,7 +2,11 @@ name: Extended KraftCity city audit
 on:
   push:
     branches: [audit/final-neoforge-1.21.11]
-    paths: [.github/workflows/city-audit.yml]
+    paths:
+      - .github/workflows/city-audit.yml
+      - tools/comparative_audit/neoforge/ComparativeCityAudit.java
+      - tools/comparative_audit/neoforge/FinalAuditScenarios.java
+      - tools/comparative_audit/run_final.sh
   workflow_dispatch:
     inputs:
       resume_run:

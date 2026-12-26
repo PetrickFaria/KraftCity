@@ -53,6 +53,7 @@ public final class ComparativeCityAudit {
     private static final BlockPos DOOR=SHARED.north(3).above();
     private static final BlockPos ROAD=SHARED.north(7).above();
     private static boolean doorOpen;
+    private static final List<UUID> CONTROLLED_HOSTILES = new ArrayList<>();
     private static final Map<UUID,Long> stillSince=new HashMap<>();
     private static final Map<UUID,BlockPos> lastTarget=new HashMap<>();
     private static final Set<String> stalls=new HashSet<>();
@@ -167,8 +168,21 @@ public final class ComparativeCityAudit {
             var slime=spawn(level,EntityType.SLIME,new BlockPos(82,FLOOR+1,49));
             slime.setSize(2,true);
             slime.setPersistenceRequired();
-            spawn(level,EntityType.ZOMBIE,new BlockPos(81,FLOOR+1,50)).setPersistenceRequired();
+            var zombie=spawn(level,EntityType.ZOMBIE,new BlockPos(81,FLOOR+1,50));
+            zombie.setPersistenceRequired();
+            if (EXTENDED && !URBAN) {
+                CONTROLLED_HOSTILES.add(slime.getUUID());
+                CONTROLLED_HOSTILES.add(zombie.getUUID());
+            }
             LogUtils.getLogger().info("COMPARATIVE_CITY_EVENT time={} hostile=slime,zombie",elapsed);
+        }
+        if (time == 4400 && !CONTROLLED_HOSTILES.isEmpty()) {
+            for (var id : CONTROLLED_HOSTILES) {
+                var hostile = level.getEntity(id);
+                if (hostile != null) hostile.discard();
+            }
+            CONTROLLED_HOSTILES.clear();
+            LogUtils.getLogger().info("COMPARATIVE_CITY_EVENT time={} controlled_hostile_window_closed",elapsed);
         }
         if(time==6600&&day%3==1)for(var station:EmploymentData.get(level).stations()){
             if(station.profession!=Profession.LUMBERJACK||station.pos.getX()>110)continue;
