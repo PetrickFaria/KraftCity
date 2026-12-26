@@ -18,6 +18,7 @@ assert 'super.render(' not in renderer and 'implements BlockEntityRenderer' in r
 assert 'EMERALD_CHEST_BODY' in renderer and 'collector.submitBlock(pose,state.body,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 model=json.loads((resources/'assets/residenciasaldeoes/models/item/emerald_chest.json').read_text())
 assert model['loader']=='neoforge:composite'
+assert model['textures']['particle']=='residenciasaldeoes:block/emerald_panel'
 assert set(model['children'])=={'body_body','body_side_crystals','body_side_trim',
     'lid_panel','lid_top_crystal','lid_top_trim','lid_clasp'}
 assert model['display']['gui']['scale']==[0.7,0.7,0.7]

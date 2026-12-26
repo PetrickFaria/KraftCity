@@ -120,6 +120,9 @@
       ]
     }
   },
+  "textures": {
+    "particle": "residenciasaldeoes:block/emerald_panel"
+  },
   "loader": "neoforge:composite",
   "children": {
     "body_body": {
