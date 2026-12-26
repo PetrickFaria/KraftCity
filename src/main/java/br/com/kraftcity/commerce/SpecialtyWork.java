@@ -55,6 +55,7 @@ public final class SpecialtyWork {
     private static final int LEGACY_BUCKET_RETURN_DISTANCE = 250;
     private static final Set<Villager> processing=new HashSet<>();
     private static final WeakHashMap<Villager, Long> nextBucketReturn = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, Source> legacyBucketRoutes = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextScan = new WeakHashMap<>();
     private static final WeakHashMap<Villager,Map<String,Long>> industrialRetry = new WeakHashMap<>();
@@ -457,7 +458,10 @@ public final class SpecialtyWork {
         if(level.getGameTime()<nextBucketReturn.getOrDefault(worker,0L))return false;
         var pending=station.commerce.getListOrEmpty(RETURNS);
         int firstBucket=IndustrialWork.find(station,stack->stack.is(Items.BUCKET),0,station.getContainerSize());
-        if(pending.isEmpty()&&firstBucket<0)return false;
+        if(pending.isEmpty()&&firstBucket<0){
+            legacyBucketRoutes.remove(worker);
+            return false;
+        }
         var tried=new HashSet<CompoundTag>();
         for (int i=0;i<pending.size();i++) {
             var item=pending.getCompoundOrEmpty(i);
@@ -496,6 +500,7 @@ public final class SpecialtyWork {
 
     private static boolean returnInventoryBuckets(ServerLevel level,EmploymentData.Station station,Villager worker,int first) {
         List<Source> legacySources=null;
+        var continuing=legacyBucketRoutes.remove(worker);
         for(int slot=first;slot<station.getContainerSize();slot++){
             var stored=station.getItem(slot);
             if(!stored.is(Items.BUCKET))continue;
@@ -512,10 +517,14 @@ public final class SpecialtyWork {
                     legacySources=sources(level,station,profession->profession==Profession.BREEDER);
                     var known=bucketSource(level,station,station.commerce.getCompoundOrEmpty(LAST_MILK_SOURCE));
                     if(known!=null){legacySources.remove(known);legacySources.add(0,known);}
+                    // A nearer chest that already failed this trip must not take over its detour every tick.
+                    if(continuing!=null&&legacySources.remove(continuing))legacySources.add(0,continuing);
                 }
                 for(var source:legacySources){
                     deposited=sendBuckets(level,station,worker,source,offered);
-                    if(deposited>=0)break;
+                    if(deposited<0)continue;
+                    if(deposited==0)legacyBucketRoutes.put(worker,source);
+                    break;
                 }
             }
             if(deposited<0)continue;

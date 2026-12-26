@@ -972,6 +972,47 @@ public final class CommerceGameTests {
         area.whenReady(h,()->legacyBucketReturn(h,area));
     }
 
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=460,environment="residenciasaldeoes:batch/legacy_bucket_supplier_detour")
+    public static void confectioner_keeps_the_accessible_legacy_bucket_supplier(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(152576, 0, 157696));
+        var origin = h.absolutePos(new BlockPos(8, 54, 8)).offset(area.offset);
+        area.include(origin.west(23));
+        area.include(origin.east(21));
+        area.whenReady(h, () -> {
+            var merchant = fixture(h, Profession.CONFECTIONER, 52, area.offset);
+            var level = merchant.l;
+            var post = merchant.p;
+            for (var ground : BlockPos.betweenClosed(post.offset(-23, 0, -6), post.offset(21, 0, 6))) {
+                if (!ground.equals(post)) level.setBlockAndUpdate(ground, Blocks.STONE.defaultBlockState());
+            }
+            for (var wall : BlockPos.betweenClosed(post.offset(12, 1, -3), post.offset(18, 1, 3))) {
+                if (wall.getX() == post.getX() + 12 || wall.getX() == post.getX() + 18
+                        || Math.abs(wall.getZ() - post.getZ()) == 3) {
+                    level.setBlockAndUpdate(wall, Blocks.OAK_FENCE.defaultBlockState());
+                }
+            }
+            var inaccessible = barrel(merchant, post.east(13).above());
+            var accessible = barrel(merchant, post.west(19).above());
+            bind(source(merchant, Profession.BREEDER, post.east(15)), inaccessible);
+            bind(source(merchant, Profession.BREEDER, post.west(21)), accessible);
+            merchant.s.setItem(0, new ItemStack(Items.BUCKET));
+            merchant.v.setPos(Vec3.atBottomCenterOf(post.east(10).above()));
+            merchant.v.setNoAi(false);
+            h.startSequence().thenIdle(15).thenExecute(() -> {
+                check(accessible.countItem(Items.BUCKET) == 0, "The bucket reached the supplier remotely");
+            }).thenWaitUntil(() -> {
+                check(accessible.countItem(Items.BUCKET) == 1, "The confectioner did not keep the route to the accessible supplier at " + merchant.v.position());
+                check(inaccessible.countItem(Items.BUCKET) == 0 && count(merchant, Items.BUCKET) == 0,
+                    "The legacy bucket was duplicated or went to the blocked supplier");
+                check(merchant.v.distanceToSqr(Vec3.atCenterOf(accessible.getBlockPos())) <= 9,
+                    "Return did not finish in physical reach of the supplier");
+            }).thenExecute(() -> {
+                merchant.v.discard();
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
     private static void legacyBucketReturn(GameTestHelper h,IsolatedGameTestArea area){
         var merchant=fixture(h,Profession.CONFECTIONER,52,area.offset);
         var breeder=industrialSource(h,merchant,Profession.BREEDER);
