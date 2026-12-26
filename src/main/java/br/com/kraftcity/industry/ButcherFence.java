@@ -52,6 +52,7 @@ final class ButcherFence {
     private static final double GATE_LANDING_TOLERANCE = .55;
     private static final int CROSSING_TICKS=80;
     private static final int RECOVERY_PATH_LIMIT = 64;
+    private static final int RECOVERY_APPROACH_TICKS_PER_BLOCK = 20;
     private record GatePass(UUID animal,long expires){}
     private static final Map<ServerLevel,Map<BlockPos,GatePass>> EVICTIONS=new WeakHashMap<>();
     private record GateCrossing(BlockPos gate, Direction direction, BlockPos exit) {}
@@ -614,7 +615,15 @@ final class ButcherFence {
 
     private static void requestEvictionMovement(ServerLevel level, Animal animal, BlockPos destination,
                                                 GateCrossing crossing, boolean extendedRecovery) {
-        if(EVICTION_MOVEMENT.put(animal,new EvictionPlan(destination,crossing,level.getGameTime()+CROSSING_TICKS,extendedRecovery))!=null)return;
+        long duration = CROSSING_TICKS;
+        if (extendedRecovery) {
+            // The approach can outlast a short crossing while the worker walks around the pen.
+            // Stalled movement still ends at the goal's regular progress limit.
+            int distance = (int) Math.ceil(animal.position().distanceTo(Vec3.atBottomCenterOf(destination)));
+            duration += RECOVERY_APPROACH_TICKS_PER_BLOCK * Math.min(distance, RECOVERY_PATH_LIMIT);
+        }
+        var plan = new EvictionPlan(destination, crossing, level.getGameTime() + duration, extendedRecovery);
+        if (EVICTION_MOVEMENT.put(animal, plan) != null) return;
         var goals=((MobGoalsAccessor)animal).kraftcity$goals();
         if(goals.getAvailableGoals().stream().noneMatch(entry->entry.getGoal() instanceof EvictionMovement))
             goals.addGoal(0,new EvictionMovement(level,animal));
