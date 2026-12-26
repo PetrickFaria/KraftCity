@@ -1,0 +1,77 @@
+name: KraftCity matched client frame measurements
+on:
+  push:
+    branches: [audit/final-neoforge-1.21.11]
+    paths: [.github/workflows/city-fps.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      ALSOFT_DRIVERS: 'null'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install the same software renderer for both versions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Replay six camera views from the same city save on both versions
+        run: |
+          set -euo pipefail
+          reference="$RUNNER_TEMP/reference"
+          candidate="$PWD"
+          seed="$RUNNER_TEMP/fps-seed"
+          evidence="$PWD/fps-evidence"
+          baseline=04e1b78fec9b4405291dc857cbba42e13fe0e78e
+          mkdir -p "$evidence"
+          git fetch --depth=1 origin "$baseline"
+          git worktree add --detach "$reference" "$baseline"
+          export KRAFTCITY_AUDIT_EULA="$RUNNER_TEMP/kraftcity-ci-eula.txt"
+          printf 'eula=true\n' > "$KRAFTCITY_AUDIT_EULA"
+          cp build.gradle "$reference/"
+          mkdir -p "$reference/tools/comparative_audit"
+          cp -a tools/comparative_audit/neoforge tools/comparative_audit/run_final.sh "$reference/tools/comparative_audit/"
+          cp src/visualTest/java/br/com/kraftcity/test/FinalCityVisualAudit.java "$reference/src/visualTest/java/br/com/kraftcity/test/"
+          python3 - "$reference" <<'PY'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1]) / 'src/visualTest/java/br/com/residenciasaldeoes/test/VisualClientCheck.java'
+          source = path.read_text()
+          marker = '        Minecraft mc=Minecraft.getInstance();\n        if (!requested && mc.screen instanceof TitleScreen title) {'
+          hook = '''        Minecraft mc=Minecraft.getInstance();
+                  if (br.com.kraftcity.test.FinalCityVisualAudit.enabled()) {
+                      br.com.kraftcity.test.FinalCityVisualAudit.tick(mc);
+                      return;
+                  }
+                  if (!requested && mc.screen instanceof TitleScreen title) {'''
+          assert source.count(marker) == 1
+          path.write_text(source.replace(marker, hook))
+          PY
+          (cd "$reference" && bash tools/comparative_audit/run_final.sh "$seed" urban 3 24000 seed 25622) > "$evidence/seed.log" 2>&1
+          for label in reference candidate; do
+            working="$candidate"
+            if [[ "$label" == reference ]]; then working="$reference"; fi
+            mkdir -p "$working/run/saves" "$evidence/$label"
+            cp -a "$seed/world" "$working/run/saves/audit-city"
+            printf 'lang:pt_br\nguiScale:3\nrenderDistance:5\nsimulationDistance:5\npauseOnLostFocus:false\nmaxFps:120\ntutorialStep:none\n' > "$working/run/options.txt"
+            (cd "$working" && xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew --no-daemon -Pvisual_check \
+              -Paudit_city_client=audit-city "-Paudit_city_label=$label" runClient) > "$evidence/$label/client.log" 2>&1
+            grep -E 'FINAL_AUDIT_(FRAME|CLIENT_END)' "$evidence/$label/client.log"
+            test "$(grep -c 'FINAL_AUDIT_FRAME ' "$evidence/$label/client.log")" -eq 6
+            grep -E 'FINAL_AUDIT_CLIENT_END .*views=6 sodium=false iris=false emf=false etf=false shaderActive=false' "$evidence/$label/client.log"
+            cp "$working/build/screenshots/"audit-"$label"-*.png "$evidence/$label/"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-client-frames
+          path: fps-evidence/
