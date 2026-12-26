@@ -18,11 +18,16 @@ jobs:
           cache: gradle
       - name: Verify a registered cow can physically return from beyond normal path range
         run: |
-          bash gradlew --no-daemon -Pgametest_filter='residenciasaldeoes:butcher_recovers_a_cow_from_beyond_vanilla_path_range' runGameTestServer > distant-breeder.log 2>&1
+          status=0
+          for test in butcher_recovers_a_cow_from_beyond_vanilla_path_range breeder_returns_a_bound_escapee_and_leaves_released_stock_outside; do
+            bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$test" runGameTestServer > "$test.log" 2>&1 || status=1
+            cp run-gametest/gametest-results.xml "$test.xml"
+          done
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: distant-breeder-evidence
           path: |
-            distant-breeder.log
-            run-gametest/gametest-results.xml
+            butcher_recovers_a_cow_from_beyond_vanilla_path_range.*
+            breeder_returns_a_bound_escapee_and_leaves_released_stock_outside.*
