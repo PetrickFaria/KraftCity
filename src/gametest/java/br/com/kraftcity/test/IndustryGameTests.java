@@ -1811,6 +1811,55 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1600,
+            environment="residenciasaldeoes:batch/distant_breeder_return")
+    public static void butcher_recovers_a_cow_from_beyond_vanilla_path_range(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(55296, 0, 57344));
+        var expected = h.absolutePos(new BlockPos(8, 7, 8)).offset(isolated.offset);
+        isolated.include(expected.offset(-9, 0, -27), expected.offset(9, 0, 9));
+        isolated.whenReady(h, () -> {
+            var f = fixture(h, Profession.BUTCHER, 5, isolated.offset, post -> {});
+            configure(f, HerdQuotas.Species.COW, 1);
+            var breeder = penAnimal(f, EntityType.COW, f.p.east());
+            breeder.setNoAi(true);
+            for (var cell : BlockPos.betweenClosed(f.p.offset(-9, 0, -27), f.p.offset(9, 0, 9))) {
+                if (!cell.equals(f.p) && !f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                    f.l.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+                if (Math.max(Math.abs(cell.getX() - f.p.getX()), Math.abs(cell.getZ() - f.p.getZ())) == 3)
+                    f.l.setBlockAndUpdate(cell.above(), Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var gate = f.p.south(3).above();
+            var landing = gate.south();
+            f.l.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState());
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(() ->
+                check(ButcherWork.recordedAnimalCount(f.s) == 1, "The permanent cow must be registered")
+            ).thenExecute(() -> {
+                // Start from a saved-world equivalent with the cow already outside the pen.
+                var escape = f.p.north(22).above();
+                breeder.setPos(Vec3.atBottomCenterOf(escape));
+                breeder.setNoAi(false);
+                f.v.getNavigation().stop();
+                f.v.setPos(Vec3.atBottomCenterOf(escape.west(2)));
+            }).thenWaitUntil(() -> {
+                var path = breeder.getNavigation().getPath();
+                check(path != null && path.canReach() && path.getTarget().equals(landing)
+                                && breeder.distanceToSqr(Vec3.atBottomCenterOf(landing)) > 16 * 16,
+                        "No complete recovery path from beyond vanilla range: cow=" + breeder.position()
+                                + ", target=" + breeder.getNavigation().getTargetPos());
+            }).thenWaitUntil(() -> {
+                check(breeder.isAlive() && IndustrialWork.area(f.l, f.s).contains(breeder.position()),
+                        "The cow did not walk through the gate into the pen: " + breeder.position());
+                check(ButcherWork.recordedAnimalCount(f.s) == 1, "The original herd record must survive");
+            }).thenExecute(() -> {
+                f.v.discard();
+                breeder.discard();
+                isolated.release();
+            }).thenSucceed();
+        });
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/breeder_goat_resources")
     public static void breeder_keeps_goats_and_collects_real_milk_and_horns(GameTestHelper h) {
         var f = fixture(h, Profession.BREEDER, 5, post -> {});
