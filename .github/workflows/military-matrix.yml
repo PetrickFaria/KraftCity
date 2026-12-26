@@ -1,5 +1,6 @@
 name: KraftCity military behavior matrix
 on:
+  workflow_dispatch:
   push:
     branches: [audit/validation-1.2.32]
     paths: [.github/workflows/military-matrix.yml]
