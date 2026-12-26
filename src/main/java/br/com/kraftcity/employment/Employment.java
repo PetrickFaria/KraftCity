@@ -149,7 +149,7 @@ public final class Employment {
         if(!station.active)return;
         // Unassign while the station still owns its inventory so carried ingredients are returned.
         for(var worker:station.workers())release(level,worker,"posto destruído");
-        station.active=false;
+        station.setActive(false);
         EmploymentData.get(level).remove(station.id);
         for(int slot=0;slot<station.getContainerSize();slot++){
             var stack=station.removeItemNoUpdate(slot);
@@ -189,13 +189,13 @@ public final class Employment {
     public static void makePortable(ServerLevel level,EmploymentData.Station s){
         if(!s.active)return;
         if(pristineIndustrial(s)){
-            s.active=false;
+            s.setActive(false);
             EmploymentData.get(level).remove(s.id);
             net.minecraft.world.level.block.Block.popResource(level,s.pos,new ItemStack(WorkModule.INDUSTRIAL.get()));
             return;
         }
         for(var worker:s.workers())release(level,worker,"posto removido para transporte");
-        s.active=false;s.setChanged();
+        s.setActive(false);s.setChanged();
         var block=s.profession!=null?WorkModule.PROFESSIONAL.get(s.profession).get():WorkModule.generic(s.sector);
         ItemStack token=new ItemStack(block);ItemMetadata.update(token, tag -> tag.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, s.id));
         token.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);

@@ -95,7 +95,7 @@ public class WorkBlock extends BaseEntityBlock {
             if(ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
                 var s=EmploymentData.get(server).station(ItemMetadata.copy(stack).read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 if(s==null||s.active)throw new IllegalStateException("Invalid portable station placement");
-                s.active=true;s.dimension=server.dimension();s.pos=pos.immutable();s.setChanged();be.bind(s.id);
+                s.setActive(true);s.dimension=server.dimension();s.pos=pos.immutable();s.setChanged();be.bind(s.id);
             }else{
                 var station=be.station();
                 if(sector==Profession.Sector.INDUSTRIAL&&profession==null&&ItemMetadata.hasData(stack)){
@@ -115,7 +115,7 @@ public class WorkBlock extends BaseEntityBlock {
         if(player.isCreative()&&level instanceof ServerLevel server&&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
             var station=be.station();
             if(station!=null&&Employment.pristineIndustrial(station)){
-                station.active=false;
+                station.setActive(false);
                 EmploymentData.get(server).remove(station.id);
             }
         }

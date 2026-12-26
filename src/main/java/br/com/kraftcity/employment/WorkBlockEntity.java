@@ -21,7 +21,7 @@ public final class WorkBlockEntity extends BlockEntity {
             var s=EmploymentData.get(server).station(identity);
             if(s==null||!s.dimension.equals(server.dimension())||!s.pos.equals(worldPosition))return;
             // A surviving saved block wins over duplicate portable tokens after an interrupted save.
-            if(!s.active){s.active=true;s.setChanged();}
+            if(!s.active){s.setActive(true);s.setChanged();}
             IndustrialWork.stationLoaded(server,s);
         }
     }

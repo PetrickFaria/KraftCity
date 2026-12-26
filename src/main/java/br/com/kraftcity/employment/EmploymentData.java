@@ -26,6 +26,8 @@ public final class EmploymentData extends SavedData {
     public long revision(){return revision;}
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
     private List<Station> stationSnapshot;
+    // Transient. The station records remain the source of truth for saves and lookups.
+    private final Map<UUID, Station> assignmentCache = new HashMap<>();
     public static EmploymentData get(ServerLevel level) {
         return KraftSavedData.get(level.getServer().overworld(), TYPE);
     }
@@ -51,10 +53,25 @@ public final class EmploymentData extends SavedData {
         if(stationSnapshot==null)stationSnapshot=List.copyOf(stations.values());
         return stationSnapshot;
     }
-    void remove(UUID id){if(stations.remove(id)!=null){stationSnapshot=null;revision++;setDirty();}}
+    void remove(UUID id) {
+        var removed = stations.remove(id);
+        if (removed == null) return;
+        removed.invalidateAssignments();
+        stationSnapshot = null;
+        revision++;
+        setDirty();
+    }
     public Station station(UUID id){return stations.get(id);}
-    public Station assigned(UUID worker){
-        for(var station:stations())if(station.active&&station.hasWorker(worker))return station;
+    public Station assigned(UUID worker) {
+        if (worker == null) return null;
+        var cached = assignmentCache.get(worker);
+        if (cached != null && cached.active && cached.hasWorker(worker)) return cached;
+        assignmentCache.remove(worker);
+        for (var station : stations()) {
+            if (!station.active || !station.hasWorker(worker)) continue;
+            assignmentCache.put(worker, station);
+            return station;
+        }
         return null;
     }
     public Station create(Profession.Sector sector,ServerLevel level,BlockPos pos){
@@ -97,6 +114,17 @@ public final class EmploymentData extends SavedData {
 
         public boolean at(ServerLevel level,BlockPos position){return active&&dimension.equals(level.dimension())&&pos.equals(position);}
 
+        void setActive(boolean active) {
+            if (this.active == active) return;
+            this.active = active;
+            invalidateAssignments();
+        }
+
+        private void invalidateAssignments() {
+            if (worker != null) owner.assignmentCache.remove(worker);
+            for (var builder : additionalBuilders) owner.assignmentCache.remove(builder);
+        }
+
         public boolean hasWorker(UUID id){
             return id!=null&&(id.equals(worker)||sector==Profession.Sector.BUILDER&&additionalBuilders.contains(id));
         }
@@ -118,11 +146,13 @@ public final class EmploymentData extends SavedData {
             if(!canHire()||hasWorker(id))throw new IllegalStateException("Invalid workstation vacancy");
             if(worker==null)worker=id;
             else additionalBuilders.add(id);
+            owner.assignmentCache.remove(id);
         }
 
         void releaseWorker(UUID id){
             if(id.equals(worker))worker=additionalBuilders.isEmpty()?null:additionalBuilders.remove(0);
             else additionalBuilders.remove(id);
+            owner.assignmentCache.remove(id);
         }
     }
 
