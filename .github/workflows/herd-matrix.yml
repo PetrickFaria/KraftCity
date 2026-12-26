@@ -1,0 +1,38 @@
+name: KraftCity compatible land animal matrix
+on:
+  push:
+    branches: [audit/final-neoforge-1.21.11]
+    paths: [.github/workflows/herd-matrix.yml]
+permissions:
+  contents: read
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Check intake of every configured species in the native game
+        run: |
+          set -euo pipefail
+          fixtures="$RUNNER_TEMP/kraftcity-herd-fixtures"
+          cp -a src/gametest/java "$fixtures"
+          python3 tools/comparative_audit/prepare-herd-matrix.py "$PWD" "$fixtures"
+          bash gradlew --no-daemon -Pgametest_java_directory="$fixtures" \
+            -Pgametest_filter='residenciasaldeoes:audit_final_species_*' runGameTestServer > herd-matrix.log 2>&1
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("run-gametest/gametest-results.xml").findall(".//testcase")
+          assert len(cases) == 25 and all(not list(case) for case in cases), len(cases)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herd-matrix-evidence
+          path: |
+            herd-matrix.log
+            run-gametest/gametest-results.xml
