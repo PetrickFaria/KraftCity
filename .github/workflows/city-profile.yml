@@ -1,0 +1,58 @@
+name: KraftCity matched city performance audit
+on:
+  push:
+    branches: [audit/final-neoforge-1.21.11]
+    paths: [.github/workflows/city-profile.yml]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        cohorts: [3, 6, 11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Measure both versions from the same seed on this runner
+        env:
+          COHORTS: ${{ matrix.cohorts }}
+          KRAFTCITY_AUDIT_EULA: ${{ runner.temp }}/kraftcity-ci-eula.txt
+        run: |
+          set -euo pipefail
+          baseline=04e1b78fec9b4405291dc857cbba42e13fe0e78e
+          candidate="$PWD"
+          reference="$RUNNER_TEMP/reference"
+          evidence="$PWD/profile-evidence"
+          mkdir -p "$evidence"
+          git fetch --depth=1 origin "$baseline"
+          git worktree add --detach "$reference" "$baseline"
+          cp build.gradle "$reference/"
+          mkdir -p "$reference/tools/comparative_audit"
+          cp -a tools/comparative_audit/neoforge tools/comparative_audit/run_final.sh tools/comparative_audit/run-cities.sh "$reference/tools/comparative_audit/"
+          printf 'eula=true\n' > "$KRAFTCITY_AUDIT_EULA"
+          seed="$RUNNER_TEMP/urban-profile-seed"
+          (cd "$reference" && bash tools/comparative_audit/run_final.sh "$seed" urban "$COHORTS" 2400 seed 25622) > "$evidence/seed.log" 2>&1
+          ticks=2400
+          for scenario in reference-1 candidate-1 candidate-2 reference-2; do
+            source="$candidate"
+            if [[ "$scenario" == reference-* ]]; then source="$reference"; fi
+            trial="$RUNNER_TEMP/$scenario"
+            bash tools/comparative_audit/run-cities.sh "$source" "$trial" "$seed" urban "$COHORTS" "$ticks" jfr 25622 1
+            mkdir -p "$evidence/$scenario"
+            cp "$trial/phase-1.log" "$trial/ticks-1.bin" "$trial/profile.jfr" "$evidence/$scenario/"
+            python3 tools/comparative_audit/city-output.py "$trial" --required-ticks "$ticks" > "$evidence/$scenario/result.json"
+          done
+      - name: Upload measurements, individual tick times and JFR captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matched-city-profile-${{ matrix.cohorts }}
+          path: profile-evidence/
+          if-no-files-found: error
