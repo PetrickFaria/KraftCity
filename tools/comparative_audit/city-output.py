@@ -21,7 +21,7 @@ def read_audit(root, wanted_ticks):
     if seed_log.is_file():
         for role, worker_id, home, post, layout in WORKER.findall(seed_log.read_text(errors="replace")):
             metadata[worker_id] = {"role": role, "home_position": home, "post_position": post, "layout": layout}
-    log_files = sorted(root.glob("phase-*.log"))
+    log_files = sorted(root.glob("phase-*.log"), key=lambda file: int(file.stem.removeprefix("phase-")))
     for filename in log_files:
         text = filename.read_text(errors="replace")
         metrics = PATTERN.findall(text)
