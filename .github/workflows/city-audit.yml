@@ -1,0 +1,58 @@
+name: Extended KraftCity city audit
+on:
+  push:
+    branches: [audit/final-neoforge-1.21.11]
+    paths: [.github/workflows/city-audit.yml]
+  workflow_dispatch:
+    inputs:
+      resume_run:
+        description: Run ID containing the two saved city checkpoints
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [controlled, urban]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - if: inputs.resume_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: city-${{ matrix.layout }}
+          path: city-evidence
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Run full Minecraft day/night cycles and reopen the save between them
+        env:
+          KRAFTCITY_AUDIT_EULA: ${{ runner.temp }}/kraftcity-ci-eula.txt
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          printf 'eula=true\n' > "$KRAFTCITY_AUDIT_EULA"
+          bash tools/comparative_audit/run-hosted-city.sh "$LAYOUT" "$PWD/city-evidence" 17100
+      - name: Upload saved city, tick measurements and individual observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: city-${{ matrix.layout }}
+          path: |
+            city-evidence/run/world/
+            city-evidence/run/audit-initialized
+            city-evidence/run/completed-phase
+            city-evidence/run/eula.txt
+            city-evidence/run/phase-*.log
+            city-evidence/run/ticks-*.bin
+            city-evidence/seed.log
+            city-evidence/result.json
+            city-evidence/uncompleted-phase-*.log
+          if-no-files-found: error
