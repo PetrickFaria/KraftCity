@@ -1,6 +1,7 @@
 package br.com.kraftcity.employment;
 
 import br.com.kraftcity.industry.IndustrialWork;
+import br.com.kraftcity.military.Military;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.logging.LogUtils;
 import java.nio.file.Files;
@@ -12,7 +13,10 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -57,6 +61,9 @@ public final class BoundaryRecoveryProbe {
             return;
         }
         long elapsed = level.getGameTime() - begin;
+        if (elapsed == 1 || elapsed == 20 || elapsed == 40 || elapsed == 60) {
+            clearInitialThreats(level, elapsed);
+        }
         if (elapsed % 20 == 0) {
             for (var resident : RESIDENTS) observe(level, resident, elapsed);
         }
@@ -69,7 +76,33 @@ public final class BoundaryRecoveryProbe {
         }
     }
 
+    private static void clearInitialThreats(ServerLevel level, long elapsed) {
+        int removed = 0;
+        for (var resident : RESIDENTS) {
+            var area = AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(resident.lastPosition)).inflate(24);
+            for (var hostile : level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof Enemy)) {
+                hostile.discard();
+                removed++;
+            }
+        }
+        LogUtils.getLogger().info("BOUNDARY_PROBE_THREATS elapsed={} removed={}", elapsed, removed);
+    }
+
     private static void observe(ServerLevel level, Resident resident, long elapsed) {
+        if (elapsed == 20 || elapsed % 1200 == 0) {
+            if (level.getEntity(resident.id) instanceof Villager worker) {
+                var station = EmploymentData.get(level).assigned(resident.id);
+                var mode = Military.military(station)
+                        ? Military.mode(station) : null;
+                LogUtils.getLogger().info("BOUNDARY_PROBE_STATE role={} elapsed={} pos={} ticking={} entityTick={} "
+                        + "mode={} shift={} awake={} noAi={} target={} health={}", resident.role, elapsed,
+                        worker.blockPosition(), level.isPositionEntityTicking(worker.blockPosition()), worker.tickCount,
+                        mode, mode == null ? null : Military.shift(station), !worker.isSleeping(),
+                        worker.isNoAi(), worker.getNavigation().getTargetPos(), worker.getHealth());
+            } else {
+                LogUtils.getLogger().info("BOUNDARY_PROBE_STATE role={} elapsed={} unloaded=true", resident.role, elapsed);
+            }
+        }
         if (!(level.getEntity(resident.id) instanceof Villager worker) || !worker.isAlive()
                 || !level.isPositionEntityTicking(worker.blockPosition())) return;
         if (!resident.lastPosition.equals(worker.blockPosition()) && MOVED.add(resident.id)) {
