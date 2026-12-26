@@ -38,8 +38,9 @@ jobs:
           cp -a tools/comparative_audit/neoforge tools/comparative_audit/run_final.sh tools/comparative_audit/run-cities.sh "$reference/tools/comparative_audit/"
           printf 'eula=true\n' > "$KRAFTCITY_AUDIT_EULA"
           seed="$RUNNER_TEMP/urban-profile-seed"
-          (cd "$reference" && bash tools/comparative_audit/run_final.sh "$seed" urban "$COHORTS" 2400 seed 25622) > "$evidence/seed.log" 2>&1
-          ticks=2400
+          (cd "$reference" && bash tools/comparative_audit/run_final.sh "$seed" urban "$COHORTS" 7200 seed 25622) > "$evidence/seed.log" 2>&1
+          grep -E "FINAL_AUDIT_SEED layout=urban cohorts=$COHORTS " "$evidence/seed.log"
+          ticks=7200
           for scenario in reference-1 candidate-1 candidate-2 reference-2; do
             source="$candidate"
             if [[ "$scenario" == reference-* ]]; then source="$reference"; fi
