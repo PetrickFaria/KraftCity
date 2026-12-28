@@ -1636,6 +1636,8 @@ public final class IndustryGameTests {
         second.setNoAi(true);
         extras.forEach(animal->animal.setNoAi(true));
         var crossed=new HashSet<UUID>();
+        var neighbor=new Villager[1];
+        var firstOpening=new double[]{Double.NaN};
         h.startSequence().thenWaitUntil(()->check(first.getPersistentData().read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
             &&second.getPersistentData().read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Waiting for the first two cow registrations"))
             .thenExecute(()->{
@@ -1648,6 +1650,18 @@ public final class IndustryGameTests {
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"Shrank before regularizing the herd");
                 check(HerdQuotas.total(f.s)==2&&HerdQuotas.configured(f.s,HerdQuotas.Species.COW)==2,
                     "Area change did not clamp species limits deterministically");
+                // A one-block aisle ends at the gate, with open standing room one block farther in.
+                for (int side : new int[]{-2,-1,1,2})
+                    f.l.setBlockAndUpdate(gate.north().east(side),Blocks.OAK_FENCE.defaultBlockState());
+                f.v.getNavigation().stop();
+                f.v.setDeltaMovement(Vec3.ZERO);
+                var center=Vec3.atBottomCenterOf(gate);
+                f.v.setPos(center.add(0,0,-1.7));
+                f.v.getMoveControl().setWantedPosition(f.v.getX(),f.v.getY(),f.v.getZ(),0);
+                neighbor[0]=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                neighbor[0].setNoAi(true);
+                neighbor[0].setPos(center.add(0,0,-2.58));
+                check(f.l.addFreshEntity(neighbor[0]),"Could not place the resident behind the butcher");
                 // A wide animal can reach the neighborhood of the opening while still off center.
                 extras.get(0).setPos(gate.getX()+.63,gate.getY(),gate.getZ()-.39);
                 for(var animal:extras){
@@ -1658,6 +1672,8 @@ public final class IndustryGameTests {
                     animal.setNoAi(false);
                 }
             }).thenWaitUntil(()->{
+                if (Double.isNaN(firstOpening[0]) && f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN))
+                    firstOpening[0]=Math.abs(f.v.getX()-gate.getX()-.5);
                 for(var animal:extras)
                     if(Math.abs(animal.getX()-gate.getX()-.5)<.5
                             &&animal.getZ()>gate.getZ()+.5&&animal.getZ()<gate.getZ()+1.5)
@@ -1669,8 +1685,9 @@ public final class IndustryGameTests {
                 check(first.isAlive()&&second.isAlive()&&extras.stream().allMatch(animal->animal.isAlive()
                     &&!animal.getPersistentData().read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent()),"Removal damaged the herd or retained an excess link");
                 check(crossed.size()==extras.size(),"An excess animal was not observed walking out through the gate");
+                check(firstOpening[0]>.60,"The butcher did not use the lateral position at the first opening: "+firstOpening[0]);
             }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Exit gate stayed open"))
-            .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+            .thenExecute(()->{neighbor[0].discard();f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1600,environment="residenciasaldeoes:batch/kc178_butcher_surplus")

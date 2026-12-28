@@ -489,9 +489,13 @@ final class ButcherFence {
         }
         var left = approach.getCounterClockWise();
         var right = approach.getClockWise();
-        var stands = new ArrayList<>(List.of(landing.relative(left), landing.relative(right), landing.relative(approach),
-                landing.relative(left, 2), landing.relative(right, 2)));
+        var fartherFromGate = landing.relative(approach);
+        // The sides immediately next to a narrow opening can be blocked by fences or livestock.
+        var stands = new ArrayList<>(List.of(landing.relative(left), landing.relative(right),
+                landing.relative(left, 2), landing.relative(right, 2),
+                fartherFromGate.relative(left), fartherFromGate.relative(right)));
         stands.sort(Comparator.comparingDouble(stand -> stand.distToCenterSqr(worker.position())));
+        stands.add(fartherFromGate);
         for(var stand:stands){
             var feet=Vec3.atBottomCenterOf(stand);
             if(feet.distanceToSqr(Vec3.atCenterOf(gate))>6.25
