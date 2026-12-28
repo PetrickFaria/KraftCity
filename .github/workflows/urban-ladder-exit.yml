@@ -1,4 +1,4 @@
-name: Reproduce the urban soldier stranded at a ladder top
+name: Verify the urban soldier's descent from a foreign ladder
 on:
   push:
     branches: [audit/validation-1.2.32]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [before, after]
+        variant: [after]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

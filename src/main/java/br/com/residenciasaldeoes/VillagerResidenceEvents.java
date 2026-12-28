@@ -1829,7 +1829,7 @@ public class VillagerResidenceEvents {
         if(path!=null&&!path.isDone()&&HOME_APPROACHES.get(villager)==path)return;
         HOME_APPROACHES.remove(villager);
         if ((path == null || path.isDone() || !path.canReach())
-                && br.com.kraftcity.employment.ResidentialLadderRoute.stepOffLadderTop(level, villager, home.pos, speed)) return;
+                && br.com.kraftcity.employment.ResidentialLadderRoute.leaveLadderTop(level, villager, home.pos, speed)) return;
         if((workerRest||storm)&&villager.getNavigation().isDone()&&startHomeStepDown(level,villager,speed))return;
         if(target!=null&&isSafeDestination(level,villager,target,home)&&finishWalkingTo(villager,target,speed))return;
         boolean alreadyHeadingHome=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&insideResidence(navTarget,home);
