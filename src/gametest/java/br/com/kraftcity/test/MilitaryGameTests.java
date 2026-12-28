@@ -573,7 +573,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
-            environment="residenciasaldeoes:batch/military_revision_shared_health")
+            environment="residenciasaldeoes:batch/knight_native_slime_contact")
     public static void knight_shared_slime_contact_respects_size_and_resident_damage(GameTestHelper h) {
         var knight=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
         var warrior=fixture(h,25,new BlockPos(22,0,0),MilitaryRole.WARRIOR);
@@ -612,7 +612,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
-            environment="residenciasaldeoes:batch/military_revision_lance")
+            environment="residenciasaldeoes:batch/knight_injured_integral")
     public static void knight_integral_defends_while_injured_and_mounted_at_night(GameTestHelper h) {
         var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
         clearTestHostiles(f);
@@ -642,13 +642,14 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
-            environment="residenciasaldeoes:batch/military_revision_lance")
+            environment="residenciasaldeoes:batch/knight_equivalent_lance_damage")
     public static void knight_stationary_lances_match_same_material_swords(GameTestHelper h) {
         var f=fixture(h,27,BlockPos.ZERO,MilitaryRole.KNIGHT);
         clearTestHostiles(f);
         mode(f,Military.Mode.GUARD);
         f.s.military.putString("shift","INTEGRAL");
         var warrior=fixture(h,27,new BlockPos(6,0,0),MilitaryRole.WARRIOR);
+        warrior.s.military.putString("shift","INTEGRAL");
         warrior.v.setPos(Vec3.atBottomCenterOf(f.p.west(2).above()));
         f.v.setNoAi(false);
         var sequence=h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
@@ -702,7 +703,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
-            environment="residenciasaldeoes:batch/military_revision_lance")
+            environment="residenciasaldeoes:batch/knight_following_combat_drops")
     public static void knight_follow_collects_local_drops_without_dismounting(GameTestHelper h) {
         var f=fixture(h,26,BlockPos.ZERO,MilitaryRole.KNIGHT);
         var floor=f.p.offset(-2,-1,-2);
