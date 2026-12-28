@@ -3,12 +3,18 @@
     "type": "minecraft:condition",
     "property": "minecraft:using_item",
     "on_false": {
-      "type": "minecraft:model",
-      "model": "residenciasaldeoes:item/stone_shield"
+      "type": "minecraft:special",
+      "base": "minecraft:item/shield",
+      "model": {
+        "type": "minecraft:shield"
+      }
     },
     "on_true": {
-      "type": "minecraft:model",
-      "model": "residenciasaldeoes:item/stone_shield_blocking"
+      "type": "minecraft:special",
+      "base": "minecraft:item/shield_blocking",
+      "model": {
+        "type": "minecraft:shield"
+      }
     }
   }
 }

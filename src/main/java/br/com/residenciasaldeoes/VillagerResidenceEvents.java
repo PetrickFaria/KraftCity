@@ -1485,7 +1485,8 @@ public class VillagerResidenceEvents {
             br.com.kraftcity.industry.ProfessionAppearance.update(level,
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
-        if (br.com.kraftcity.military.Military.interruptsResidentialRoutine(level, station, villager)) return;
+        if (br.com.kraftcity.military.Military.interruptsResidentialRoutine(level, station, villager)
+                || br.com.kraftcity.military.MilitaryMount.controlsResident(villager)) return;
         boolean storm=level.isThundering()&&!br.com.kraftcity.military.Military.military(station);
         if(ResidentialMeals.prioritizeHunger(level,villager,station!=null)){
             if(villager.getPersistentData().contains(NIGHT_DOOR_TASK))finishNightDoorClosure(villager);

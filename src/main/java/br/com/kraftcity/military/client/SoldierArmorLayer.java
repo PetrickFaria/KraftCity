@@ -68,9 +68,12 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
                 state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, false);
 
         poses.pushPose();
-        // Match the model-root space used for the sleeves and the held equipment.
-        root.translateAndRotate(poses);
+        FreshVillagerParts.upperBody(root, poses);
+        var torsoPose = sourcePose.body.storePose();
+        sourcePose.body.loadPose(PartPose.ZERO);
+        sourcePose.body.zScale = 1.3F;
         renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, Piece.STANDARD, false);
+        sourcePose.body.loadPose(torsoPose);
         poses.popPose();
         renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, Piece.WAIST, false);
         renderLeg(poses, collector, light, soldier, root, Piece.LEFT);

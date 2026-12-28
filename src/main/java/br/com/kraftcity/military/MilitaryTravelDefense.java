@@ -147,6 +147,8 @@ final class MilitaryTravelDefense {
         }
         boolean stalled = !incident.skeletonRetreat&&(now - incident.lastProgress > 160 || now - incident.lastSeen > 55);
         if (stalled || !valid(level, station, soldier, incident)) {
+            if (incident.started && !incident.attacker.isAlive())
+                MilitaryCombatContinuation.defeated(level,soldier,incident.attacker);
             INCIDENTS.remove(soldier);
             // A mob above a ledge can keep landing hits while a sword has no way to
             // reach it. Give the original journey time to move past that position.

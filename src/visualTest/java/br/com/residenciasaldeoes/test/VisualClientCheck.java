@@ -108,7 +108,8 @@ public final class VisualClientCheck {
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
         if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) {
-            br.com.kraftcity.test.MilitaryCombatVisualCheck.tick(mc);
+            if (Boolean.getBoolean("residencias.visualRestore")) br.com.kraftcity.test.MilitaryCombatVisualCheck.restore(mc);
+            else br.com.kraftcity.test.MilitaryCombatVisualCheck.tick(mc);
             return;
         }
         if (Boolean.getBoolean("kraftcity.herdPagesOnly")) {
@@ -482,8 +483,9 @@ public final class VisualClientCheck {
 
     private static void openFixture(Minecraft mc, TitleScreen title) {
         var worlds = mc.createWorldOpenFlows();
+        String fixture = Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual" : "visual-check";
         if (Boolean.getBoolean("residencias.visualRestore")) {
-            worlds.openWorld("visual-check", () -> mc.setScreen(title));
+            worlds.openWorld(fixture, () -> mc.setScreen(title));
             return;
         }
         var settings = new net.minecraft.world.level.LevelSettings("KraftCity Visual Test",
@@ -492,8 +494,7 @@ public final class VisualClientCheck {
             net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
         var options = new net.minecraft.world.level.levelgen.WorldOptions(0, false, false);
         // Visual scenes use coordinates relative to the standard flat grass layer at Y=-61.
-        worlds.createFreshLevel(Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual" : "visual-check",
-            settings, options, registries -> registries
+        worlds.createFreshLevel(fixture, settings, options, registries -> registries
             .lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
             .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
             .value().createWorldDimensions(), title);

@@ -346,11 +346,14 @@ public final class Employment {
     }
     /** Access granted by an already-open menu for a specific resident and job. */
     public static boolean validWorkerMenu(Player player,EmploymentData.Station station,UUID worker,long epoch) {
-        if(!(player instanceof ServerPlayer server)||station==null||!station.hasWorker(worker)
+        if(!(player instanceof ServerPlayer server)||station==null
                 ||epoch(station)!=epoch||station.profession==null||!player.isAlive()||player.isSpectator()||!player.mayBuild())
             return false;
         var level=server.level();
-        return station.at(level,station.pos)&&level.getEntity(worker) instanceof Villager villager&&villager.isAlive()
+        if (br.com.kraftcity.military.MilitaryMount.validMountMenu(server,station,worker))
+            return station.at(level,station.pos) && level.mayInteract(player,station.pos)
+                    && valid(level,station.worker) && EmploymentData.get(level).assigned(station.worker)==station;
+        return station.hasWorker(worker)&&station.at(level,station.pos)&&level.getEntity(worker) instanceof Villager villager&&villager.isAlive()
                 &&level.mayInteract(player,station.pos)&&valid(level,worker)
                 &&EmploymentData.get(level).assigned(worker)==station;
     }

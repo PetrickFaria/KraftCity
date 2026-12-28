@@ -401,7 +401,8 @@ public final class Military {
             boolean remembered=!visible&&candidate.getUUID().equals(previous)&&MilitaryPursuit.remembered(v,candidate);
             if(nextRank==Integer.MAX_VALUE&&!remembered)continue;
             boolean territorial=protectsTerritory&&nextRank<=2;
-            if(!visible&&!remembered&&(!territorial||MilitaryPursuit.seenBefore(v,candidate)))continue;
+            boolean mountedRetaliation=MilitaryMount.ridden(v)!=null&&struck(v,candidate);
+            if(!visible&&!remembered&&!mountedRetaliation&&(!territorial||MilitaryPursuit.seenBefore(v,candidate)))continue;
             double nextDistance=v.distanceToSqr(candidate);
             if(ranged&&candidate.getUUID().equals(previous))nextDistance=Math.max(0,nextDistance-2);
             boolean local=(stationary || mode == Mode.FOLLOW && ranged) && nextDistance<=100;
@@ -410,7 +411,7 @@ public final class Military {
                 ?local&&(!previousLocal||nextDistance<distance)
                 :nextRank<rank||nextRank==rank&&nextDistance<distance;
             if(best==null||better){
-                if(!stationary&&!territorial&&!remembered&&!canEngage(s,v,candidate,area,nextDistance,true))continue;
+                if(!stationary&&!territorial&&!remembered&&!mountedRetaliation&&!canEngage(s,v,candidate,area,nextDistance,true))continue;
                 best=candidate;rank=nextRank;distance=nextDistance;
             }
         }
@@ -432,9 +433,7 @@ public final class Military {
         if(visible&&ranged&&distance<=reach&&(MilitaryAmmo.slot((ServerLevel) soldier.level(),station)>=0||CrossbowItem.isCharged(weapon)))return true;
         var mount = MilitaryMount.ridden(soldier);
         if (mount == null) return area.canReach(soldier,target.position());
-        double mountedReach = MilitaryMount.weaponReach(weapon.is(net.minecraft.tags.ItemTags.SPEARS));
-        return visible && mount.hasLineOfSight(target) && mount.distanceToSqr(target) <= mountedReach * mountedReach
-                || MilitaryMount.canApproach(mount, area, target);
+        return visible || MilitaryMount.canApproach(mount, area, target);
     }
 
     public static Vec3 limitMovement(Villager soldier,Vec3 movement){
@@ -641,10 +640,12 @@ public final class Military {
         }
         if(Employment.fleeing(v)){
             MilitaryAmmo.cancel(v);
-            MilitaryMount.dismount(v);
+            if (MilitaryMount.ridden(v) != null) MilitaryMount.patrol(l,s,v,MilitaryMount.ridden(v),area);
             heal(l,v);
             return;
         }
+        var recorded = s.military.read("target",net.minecraft.core.UUIDUtil.CODEC).map(l::getEntity).orElse(null);
+        MilitaryCombatContinuation.defeated(l,v,recorded);
         if (v.tickCount % 20 == 0) MilitaryAmmo.notice(l, s, v);
         if (ResidentialDefense.tick(l, s, v)) return;
         if (MilitaryMount.beforeDuty(l,s,v)) return;
@@ -658,10 +659,15 @@ public final class Military {
             if (threat != null) {
                 MilitaryLoot.finish(v);
                 s.military.store("target", net.minecraft.core.UUIDUtil.CODEC, threat.getUUID());
-                MilitaryMount.attack(l,s,v,threat,area);
+                MilitaryMount.fight(l,s,v,threat,area);
                 return;
             }
             s.military.remove("target");
+            if (MilitaryCombatContinuation.waiting(l,v)) {
+                MilitaryCombatContinuation.hold(v);
+                return;
+            }
+            if (MilitaryMount.meal(l,s,v,mount,area)) return;
             if (mode(s)!=Mode.FOLLOW && MilitaryLoot.collect(l,s,v,area,true)) return;
             MilitaryLoot.finish(v);
             if (MilitaryDiscard.tick(l,s,v,area,linkedPlayer(l,s),false)) return;
@@ -799,6 +805,10 @@ public final class Military {
                 if(!leavingPost&&!area.approach(v,last,MilitaryArea.CHASE))v.getNavigation().stop();
             }
             s.setChanged();
+            return;
+        }
+        if (MilitaryCombatContinuation.waiting(l,v)) {
+            MilitaryCombatContinuation.hold(v);
             return;
         }
         if(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){

@@ -121,8 +121,11 @@ public final class MilitaryGameTests {
             target.setPos(mount.position().add(7,0,0));
             check(mount instanceof LivingEntity horse && !horse.hasLineOfSight(target), "Mounted obstacle did not block the direct attack");
             targets[0]=target;
+            f.v.hurtServer(f.l,f.l.damageSources().mobAttack(target),1);
         }).thenWaitUntil(()->check(targets[0].getHealth()<targets[0].getMaxHealth()&&lance.getDamageValue()>0,
-                "Knight's lance did not cause damage and wear")).thenExecute(()->{
+                "Knight's lance did not cause damage and wear: rider=" + f.v.position() + " vehicle=" + f.v.getVehicle()
+                    + " target=" + targets[0].position() + " hp=" + targets[0].getHealth()
+                    + " orders=" + f.s.military)).thenExecute(()->{
             targets[0].discard();
             for (var pos : wall) f.l.removeBlock(pos,false);
             f.s.equipment.setItem(0,ItemStack.EMPTY);
@@ -350,15 +353,25 @@ public final class MilitaryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=1000, environment="residenciasaldeoes:batch/military_logistics_emergency")
     public static void military_logistics_defends_worker_behind_closed_gate_and_door(GameTestHelper h) {
-        var area = new IsolatedGameTestArea(h, new BlockPos(458752, 0, 155648));
+        defendNarrowFarm(h, MilitaryRole.WARRIOR, new BlockPos(458752, 0, 155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/knight_narrow_farm")
+    public static void knight_parks_at_post_to_defend_an_inaccessible_farm(GameTestHelper h) {
+        defendNarrowFarm(h, MilitaryRole.KNIGHT, new BlockPos(480256, 0, 155648));
+    }
+
+    private static void defendNarrowFarm(GameTestHelper h, MilitaryRole role, BlockPos offset) {
+        var area = new IsolatedGameTestArea(h, offset);
         var origin = h.absolutePos(new BlockPos(8, 34, 8)).offset(area.offset);
         area.include(origin.offset(-8,0,-8), origin.offset(24,0,8));
         area.whenReady(h, () -> {
-            var f = fixture(h, 34, area.offset, MilitaryRole.WARRIOR);
+            var f = fixture(h, 34, area.offset, role);
             clearTestHostiles(f);
             mode(f, Military.Mode.GUARD);
             f.s.military.putString("shift","INTEGRAL");
             f.s.equipment.setItem(0,new ItemStack(Items.DIAMOND_SWORD));
+            boolean knight = role == MilitaryRole.KNIGHT;
             for (var pos : BlockPos.betweenClosed(f.p.offset(-4,-1,-7),f.p.offset(19,-1,7)))
                 f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             for (var pos : BlockPos.betweenClosed(f.p.offset(3,0,-1),f.p.offset(17,2,1)))
@@ -385,12 +398,28 @@ public final class MilitaryGameTests {
             zombie.setPos(Vec3.atBottomCenterOf(f.p.east(13)));
             zombie.setNoAi(true);
             zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+            var mount = new net.minecraft.world.entity.animal.equine.Horse[1];
+            if (knight) {
+                // Keep the threat outside detection until the horse and rider have started their shift.
+                zombie.setPos(Vec3.atBottomCenterOf(f.p.east(13).above(25)));
+            }
             f.v.setNoAi(false);
-            h.startSequence()
-                .thenWaitUntil(() -> check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN), "Emergency did not open gate"))
-                .thenWaitUntil(() -> check(f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Emergency did not open door"))
+            h.startSequence().thenWaitUntil(() -> {
+                if (!knight) return;
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                        "Knight started the emergency off its mount");
+                mount[0] = (net.minecraft.world.entity.animal.equine.Horse) f.v.getVehicle();
+            }).thenExecute(() -> {
+                if (knight) zombie.setPos(Vec3.atBottomCenterOf(f.p.east(13)));
+            }).thenWaitUntil(() -> {
+                check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN), "Emergency did not open gate");
+                if (knight) check(!mount[0].isVehicle() && mount[0].distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .14,
+                        "The Knight left its horse outside the post instead of parking it there");
+            }).thenWaitUntil(() -> check(f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Emergency did not open door"))
                 .thenWaitUntil(() -> check(!zombie.isAlive(), "Emergency did not defeat the hostile inside the farm"))
-                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.006
+                .thenWaitUntil(() -> check((knight
+                        ? f.v.getVehicle() == mount[0] && mount[0].distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .14
+                        : f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .006)
                     && !f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
                     && !f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Soldier did not return or did not restore both entrances"))
                 .thenExecute(() -> { farmer.discard(); f.v.discard(); area.release(); }).thenSucceed();
@@ -406,6 +435,192 @@ public final class MilitaryGameTests {
         post.setChanged();
         check(pos.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l, post)), "Barrel not linked");
     }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1550, environment="residenciasaldeoes:batch/knight_roundtrip")
+    public static void knight_roundtrip_guards_patrols_parks_sleeps_and_returns(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h,new BlockPos(463872,0,155648));
+        var origin=h.absolutePos(new BlockPos(8,34,8)).offset(area.offset);
+        area.include(origin.offset(-17,0,-17),origin.offset(17,1,17));
+        area.whenReady(h,() -> {
+            for (var floor:BlockPos.betweenClosed(origin.offset(-12,0,-12),origin.offset(12,0,12)))
+                h.getLevel().setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,34,area.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","DAY");
+            var bed=f.home.east().above();
+            var foot=ForgeFixtures.bed(DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+            f.l.setBlockAndUpdate(bed.south(),foot);
+            f.l.setBlockAndUpdate(bed,foot.setValue(BedBlock.PART,BedPart.HEAD));
+            var postCenter=Vec3.atBottomCenterOf(f.p.above());
+            var mounted=new net.minecraft.world.entity.animal.equine.Horse[1];
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse, "Knight did not mount");
+                mounted[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
+                check(mounted[0].distanceToSqr(postCenter)<.14, "Horse did not reach the actual guard post: "+mounted[0].position());
+            }).thenIdle(15).thenExecute(()->{
+                check(mounted[0].distanceToSqr(postCenter)<.14,"Mounted guard left a valid post");
+                clickKnightHorse(f,mounted[0]);
+                mode(f,Military.Mode.FREE);
+            }).thenWaitUntil(()->check(mounted[0].distanceToSqr(postCenter)>5 && f.v.getVehicle()==mounted[0],
+                    "Switching to patrol did not execute a mounted route: post="+postCenter+" horse="+mounted[0].position()
+                        +" rider="+f.v.position()+" vehicle="+f.v.getVehicle()+" nav="+mounted[0].getNavigation().getTargetPos()
+                        +" sleeping="+f.v.isSleeping()+" mode="+Military.mode(f.s)+" phase="+f.l.getDayTime()+" data="+f.s.military))
+            .thenExecute(()->ForgeFixtures.setDayTime(f.l,15500))
+            .thenWaitUntil(()->check(f.v.isSleeping() && !mounted[0].isVehicle() && mounted[0].distanceToSqr(postCenter)<.14,
+                    "The rider did not sleep after parking at its post: rider="+f.v.position()+" sleeping="+f.v.isSleeping()
+                        +" horse="+mounted[0].position()+" post="+postCenter+" state="+f.s.military))
+            .thenExecute(()->{
+                clickKnightHorse(f,mounted[0]);
+                var threat=mob(f,EntityType.ZOMBIE,3);
+                threat.setPos(postCenter.add(3,0,0));
+                threat.setTarget(mounted[0]);
+                check(threat.getTarget()!=mounted[0],"An enemy selected the parked mount");
+                threat.discard();
+                check(EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id)
+                        .military.read("horse",UUIDUtil.CODEC).orElseThrow().equals(mounted[0].getUUID()),
+                        "Mount association was lost while the rider slept");
+            }).thenIdle(35).thenExecute(()->{
+                check(mounted[0].distanceToSqr(postCenter)<.14 && !mounted[0].isVehicle(),"Parked horse wandered on a patrol setting");
+                mode(f,Military.Mode.GUARD);
+                ForgeFixtures.setDayTime(f.l,1000);
+            }).thenWaitUntil(()->check(f.v.getVehicle()==mounted[0] && mounted[0].distanceToSqr(postCenter)<.14,
+                    "Rider did not remount and resume guard duty: rider="+f.v.position()+" horse="+mounted[0].position()))
+            .thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=900, environment="residenciasaldeoes:batch/knight_mounted_meal")
+    public static void knight_eats_an_accessible_meal_without_dismounting(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(496640,0,155648));
+        var origin=h.absolutePos(new BlockPos(8,35,8)).offset(area.offset);
+        area.include(origin.offset(-15,0,-15),origin.offset(15,0,15));
+        area.whenReady(h,() -> {
+            for (var floor:BlockPos.betweenClosed(origin.offset(-13,0,-13),origin.offset(13,0,13)))
+                h.getLevel().setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,35,area.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            var data=ResidenceData.get(f.l);
+            var plate=f.home.east(2).above();
+            f.l.setBlockAndUpdate(plate,ResidenciasDosAldeoes.BREAD_PLATE.get().defaultBlockState());
+            f.v.setNoAi(false);
+            var mounted=new net.minecraft.world.entity.animal.equine.Horse[1];
+            h.startSequence().thenWaitUntil(()->{
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                        "The Knight did not mount before becoming hungry");
+                mounted[0]=(net.minecraft.world.entity.animal.equine.Horse) f.v.getVehicle();
+            }).thenExecute(()->data.setResidentHunger(f.v.getUUID(),6))
+                .thenWaitUntil(()->{
+                    check(f.v.getVehicle()==mounted[0],"Knight dismounted to eat in an accessible place");
+                    check(data.residentHunger(f.v.getUUID())==16,
+                            "Mounted resident did not eat all five portions: hunger="+data.residentHunger(f.v.getUUID())
+                                +", horse="+mounted[0].position()+", plate="+plate);
+                }).thenWaitUntil(()->check(f.v.getVehicle()==mounted[0]
+                        && mounted[0].distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.14,
+                        "Mounted resident did not return to its guard post after eating"))
+                .thenExecute(()->{
+                    check(f.l.getBlockState(plate).getValue(br.com.residenciasaldeoes.block.SharedPlateBlock.BITES)==5,
+                            "Mounted resident consumed the wrong number of portions");
+                    f.v.discard();
+                    area.release();
+                }).thenSucceed();
+        });
+    }
+
+    private static void clickKnightHorse(F f,net.minecraft.world.entity.animal.equine.Horse horse) {
+        f.player.setPos(horse.position().add(0,0,2));
+        var click=new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract(
+                f.player,InteractionHand.MAIN_HAND,horse);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(click);
+        check(click.isCanceled() && f.player.containerMenu instanceof SoldierMenu screen
+                && screen.stationId.equals(f.s.id) && screen.stillValid(f.player),
+                "Clicking the linked horse did not open the knight's existing menu");
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/knight_slimed_guard")
+    public static void knight_slime_guard_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.KNIGHT,Military.Mode.GUARD,new BlockPos(467968,0,155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/knight_slimed_archer")
+    public static void knight_slime_archer_guard_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.ARCHER,Military.Mode.GUARD,new BlockPos(472064,0,155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/knight_slimed_patrol")
+    public static void knight_slime_warrior_patrol_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.WARRIOR,Military.Mode.FREE,new BlockPos(476160,0,155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/knight_split_patrol")
+    public static void knight_slime_knight_patrol_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.KNIGHT,Military.Mode.FREE,new BlockPos(484352,0,155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/archer_split_patrol")
+    public static void knight_slime_archer_patrol_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.ARCHER,Military.Mode.FREE,new BlockPos(488448,0,155648));
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1500, environment="residenciasaldeoes:batch/warrior_split_guard")
+    public static void knight_slime_warrior_guard_holds_through_native_splits(GameTestHelper h) {
+        fightNativeSlimes(h,MilitaryRole.WARRIOR,Military.Mode.GUARD,new BlockPos(492544,0,155648));
+    }
+
+    private static void fightNativeSlimes(GameTestHelper h,MilitaryRole role,Military.Mode mode,BlockPos offset) {
+        var area=new IsolatedGameTestArea(h,offset);
+        var origin=h.absolutePos(new BlockPos(8,35,8)).offset(area.offset);
+        area.include(origin.offset(-14,0,-14),origin.offset(15,0,14));
+        area.whenReady(h,() -> {
+            for (var floor:BlockPos.betweenClosed(origin.offset(-12,0,-12),origin.offset(12,0,12)))
+                h.getLevel().setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,35,area.offset,role);
+            clearTestHostiles(f);
+            mode(f,mode);
+            f.s.military.putString("shift","INTEGRAL");
+            var weapon=new ItemStack(switch(role) {
+                case ARCHER -> Items.BOW;
+                case KNIGHT -> Items.NETHERITE_SPEAR;
+                case WARRIOR -> Items.NETHERITE_SWORD;
+            });
+            if(role==MilitaryRole.ARCHER) {
+                f.s.setItem(0,new ItemStack(Items.ARROW,50));
+                weapon.enchant(ForgeFixtures.enchantment(f.l,Enchantments.POWER),5);
+            } else {
+                weapon.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),5);
+            }
+            f.s.equipment.setItem(0,weapon);
+            var enemy=EntityType.SLIME.create(f.l,EntitySpawnReason.COMMAND);
+            enemy.setSize(4,true);
+            enemy.setNoAi(true);
+            enemy.setPersistenceRequired();
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(7).above()));
+            f.l.addFreshEntity(enemy);
+            var seen=new boolean[2];
+            var lastThreat=new long[]{f.l.getGameTime()};
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                var all=f.l.getEntitiesOfClass(net.minecraft.world.entity.monster.Slime.class,
+                    f.v.getBoundingBox().inflate(27),Entity::isAlive);
+                for (var slime:all) {
+                    if (slime.getSize()==2) seen[0]=true;
+                    if (slime.getSize()==1) seen[1]=true;
+                }
+                if (!all.isEmpty()) lastThreat[0]=f.l.getGameTime();
+                if (mode==Military.Mode.GUARD && seen[0] && !seen[1] && role==MilitaryRole.KNIGHT)
+                    check(f.v.isPassenger(),"Knight got off while chasing reachable split Slimes");
+                check(seen[0] && seen[1] && all.isEmpty() && f.l.getGameTime()-lastThreat[0]>32,
+                        "Native split cycle unfinished: "+role+", visible sizes="+all.stream().map(s->s.getSize()).toList()
+                            +", medium="+seen[0]+", small="+seen[1]+", soldier="+f.v.position()
+                            +", horse="+f.v.getVehicle()+", post="+f.p+", mob data="+all.stream().map(a->a.position()+" hp="+a.getHealth()).toList()
+                            +", station="+f.s.military);
+            }).thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
 
     private static F fixture(GameTestHelper h){
         return fixture(h,2);

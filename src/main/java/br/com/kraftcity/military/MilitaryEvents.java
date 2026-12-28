@@ -46,6 +46,7 @@ public final class MilitaryEvents {
         if(e.getEntity() instanceof Villager soldier){
             MilitaryLoot.finish(soldier);
             MilitaryAmmo.cancel(soldier);
+            MilitaryCombatContinuation.clear(soldier);
             MilitaryCombatMovement.clear(soldier);
             MilitaryMelee.clear(soldier);
             MilitaryTravelDefense.remove(soldier);
@@ -140,12 +141,33 @@ public final class MilitaryEvents {
 
     @SubscribeEvent
     public void mountedInteraction(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
-        if (MilitaryMount.bound(event.getTarget())) event.setCanceled(true);
+        if (!(event.getTarget() instanceof net.minecraft.world.entity.animal.equine.Horse horse)
+                || !MilitaryMount.bound(horse)) return;
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        event.setCanceled(true);
+        if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND
+                || !(event.getEntity() instanceof ServerPlayer player)) return;
+        var station = MilitaryMount.station(player.level(),horse);
+        if (station != null && Employment.validWorkerMenu(player,station,horse.getUUID(),Employment.epoch(station)))
+            WorkBlock.open(player,station,horse.getUUID());
     }
 
     @SubscribeEvent
-    public void mountedInteractionAt(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific event) {
-        if (MilitaryMount.bound(event.getTarget())) event.setCanceled(true);
+    public void maintainUnattendedMount(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof net.minecraft.world.entity.animal.equine.Horse horse)
+                || horse.isVehicle() || horse.tickCount%5!=0 || !(horse.level() instanceof ServerLevel level)) return;
+        var station=MilitaryMount.station(level,horse);
+        if (station!=null) MilitaryMount.holdParked(level,station,horse);
+    }
+
+    @SubscribeEvent
+    public void protectParkedMount(LivingChangeTargetEvent event) {
+        if (!(event.getNewAboutToBeSetTarget() instanceof net.minecraft.world.entity.animal.equine.Horse horse)
+                || !MilitaryMount.bound(horse) || !(horse.level() instanceof ServerLevel level)
+                || !(event.getEntity() instanceof Mob attacker)
+                || !(MilitaryHostility.automaticallyHostile(attacker) || MilitaryHostility.creeper(attacker))) return;
+        if (MilitaryMount.station(level,horse) != null)
+            event.setNewAboutToBeSetTarget(MilitaryMount.redirectParkedTarget(level,attacker,horse));
     }
 
     @SubscribeEvent(priority=EventPriority.LOWEST) public void onNeoSkeletonShot(LivingIncomingDamageEvent event) {

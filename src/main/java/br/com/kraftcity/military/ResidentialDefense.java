@@ -137,6 +137,11 @@ final class ResidentialDefense {
         var data = soldier.getPersistentData();
         if (incursion == null) {
             if (previous != null) {
+                MilitaryCombatContinuation.defeated(level,soldier,previous.incursion().attacker());
+                if (MilitaryCombatContinuation.waiting(level,soldier)) {
+                    MilitaryCombatContinuation.hold(soldier);
+                    return true;
+                }
                 RESPONSES.remove(soldier);
                 Military.finishTravelDefense(level, station, soldier);
             }
@@ -160,10 +165,8 @@ final class ResidentialDefense {
         }
         var target = incursion.attacker();
         var area = previous.routeArea();
-        if (MilitaryMount.ridden(soldier) != null) {
-            if (MilitaryMount.attack(level, station, soldier, target, area)) return true;
-            MilitaryMount.dismount(soldier);
-        }
+        if (MilitaryMount.ridden(soldier) != null
+                && MilitaryMount.fight(level,station,soldier,target,area)) return true;
         if (ResidentialLadderRoute.tick(level, soldier, MilitaryArea.CHASE)) return true;
         if (Math.abs(soldier.getY() - target.getY()) >= 2 && soldier.getNavigation().isDone()
                 && ResidentialLadderRoute.start(level, soldier, target.blockPosition(), MilitaryArea.CHASE)) return true;

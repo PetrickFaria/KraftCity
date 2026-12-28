@@ -115,6 +115,40 @@ public final class ResidentialMeals {
         return false;
     }
 
+    public static List<BlockPos> platesForMountedMeal(ServerLevel level,Villager resident) {
+        var home=ResidenceData.get(level).owner(resident.getUUID());
+        if (home==null || !home.dimension.equals(level.dimension()) || !level.hasChunkAt(home.pos)
+                || !(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity)) return List.of();
+        var plates=new ArrayList<BlockPos>();
+        for (var pos:home.cells()) {
+            if (level.hasChunkAt(pos) && edible(level.getBlockState(pos))) plates.add(pos.immutable());
+        }
+        plates.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(resident.position())));
+        return List.copyOf(plates);
+    }
+
+    public static boolean eatFromMount(ServerLevel level, Villager resident, BlockPos plate) {
+        var data=ResidenceData.get(level);
+        var home=data.owner(resident.getUUID());
+        if (home==null || !(resident.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse)
+                || !home.contains(plate) || !level.hasChunkAt(plate) || !edible(level.getBlockState(plate))
+                || horse.position().distanceToSqr(Vec3.atCenterOf(plate))>4 || !nearVisible(level,resident,plate)
+                || !safeMilitaryMeal(level,resident)) return false;
+        var tags=resident.getPersistentData();
+        var meal=tags.getCompoundOrEmpty(EATING);
+        var ticket=MealReservations.current(level,resident);
+        if (ticket==null) ticket=MealReservations.request(level,resident,home.pos,meal);
+        meal.putLong("anchor",home.pos.asLong());
+        tags.put(EATING,meal);
+        if (!plate.equals(ticket.plate)) {
+            if (MealReservations.diner(level,plate)!=null || !MealReservations.hasPriority(level,ticket)
+                    || MealReservations.positionTaken(level,resident,horse.blockPosition())) return true;
+            setMealTarget(meal,ticket,new Target(plate,horse.blockPosition()));
+        }
+        eat(level,data,home,resident);
+        return true;
+    }
+
     static boolean destination(Villager villager, BlockPos pos) {
         var walk=WALKS.get(villager);
         if(walk!=null&&pos.equals(walk.detour)&&ownsNavigation(villager))return true;
@@ -1033,7 +1067,8 @@ public final class ResidentialMeals {
             return nextMeal(level,data,home,resident,task,ticket,false);
         var feet=ticket.position;
         if(!ticket.makingProgress(resident,now))return nextMeal(level,data,home,resident,task,ticket,true);
-        int held=holdPosition(level,resident,feet);
+        int held=br.com.kraftcity.military.MilitaryMount.controlsResident(resident)
+                ? 1 : holdPosition(level,resident,feet);
         if(held<1||!nearVisible(level,resident,pos)){
             task.remove("bite_at");
             if(held==0||held<0&&eligiblePosition(level,resident,feet)&&walk(level,resident,feet)==0)return true;

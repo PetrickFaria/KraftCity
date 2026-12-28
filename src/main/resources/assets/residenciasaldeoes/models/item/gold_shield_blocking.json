@@ -1,6 +1,0 @@
-{
-  "parent": "residenciasaldeoes:item/military_shield_blocking",
-  "textures": {
-    "shield": "residenciasaldeoes:item/gold_shield"
-  }
-}

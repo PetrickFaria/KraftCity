@@ -7,7 +7,7 @@ import java.util.List;
 import net.minecraft.client.model.geom.ModelPart;
 
 /** Anchors supplied by the active Fresh Animations 1.8 model geometry. */
-final class FreshVillagerParts {
+public final class FreshVillagerParts {
     record Anchor(List<ModelPart> chain,ModelPart.Cube geometry){
         void transform(PoseStack poses,boolean head){
             for(var part:chain)part.translateAndRotate(poses);
@@ -22,6 +22,16 @@ final class FreshVillagerParts {
 
     static Anchor head(ModelPart root){
         return find("root",root,"nose",8,10,8,false,new ArrayList<>());
+    }
+
+    /** Aligns shoulders to the top of the actual torso, including nested CEM transforms. */
+    public static void upperBody(ModelPart root, PoseStack poses) {
+        var torso = find("root", root, "body", 8, 12, 6, false, new ArrayList<>());
+        if (torso != null) torso.transform(poses, false);
+        else {
+            root.translateAndRotate(poses);
+            root.getChild("body").translateAndRotate(poses);
+        }
     }
 
     static Anchor coat(ModelPart root){

@@ -1,0 +1,19 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:paletted_permutations",
+      "textures": [
+        "minecraft:entity/shield_base_nopattern"
+      ],
+      "palette_key": "residenciasaldeoes:colormap/kraftcity_shields/wood",
+      "permutations": {
+        "kraftcity_stone": "residenciasaldeoes:colormap/kraftcity_shields/stone",
+        "kraftcity_iron": "residenciasaldeoes:colormap/kraftcity_shields/iron",
+        "kraftcity_gold": "residenciasaldeoes:colormap/kraftcity_shields/gold",
+        "kraftcity_emerald": "residenciasaldeoes:colormap/kraftcity_shields/emerald",
+        "kraftcity_diamond": "residenciasaldeoes:colormap/kraftcity_shields/diamond",
+        "kraftcity_netherite": "residenciasaldeoes:colormap/kraftcity_shields/netherite"
+      }
+    }
+  ]
+}

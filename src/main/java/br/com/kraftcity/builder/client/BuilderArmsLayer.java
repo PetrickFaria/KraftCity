@@ -56,6 +56,11 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
             pose.popPose();
             return;
         }
+        if (resident.soldier) {
+            pose.popPose();
+            pose.pushPose();
+            br.com.kraftcity.military.client.FreshVillagerParts.upperBody(model.root(), pose);
+        }
         var right = root.getChild("right");
         var left = root.getChild("left");
         poseArms(worker, right, left, state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, resident.building);

@@ -1,6 +1,0 @@
-{
-  "parent": "residenciasaldeoes:item/military_shield",
-  "textures": {
-    "shield": "residenciasaldeoes:item/stone_shield"
-  }
-}
