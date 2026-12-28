@@ -649,6 +649,7 @@ public final class MilitaryGameTests {
         mode(f,Military.Mode.GUARD);
         f.s.military.putString("shift","INTEGRAL");
         var warrior=fixture(h,27,new BlockPos(6,0,0),MilitaryRole.WARRIOR);
+        warrior.v.setPos(Vec3.atBottomCenterOf(f.p.west(2).above()));
         f.v.setNoAi(false);
         var sequence=h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
                 instanceof net.minecraft.world.entity.animal.equine.Horse,"Knight never mounted"));
@@ -672,6 +673,12 @@ public final class MilitaryGameTests {
                 spear.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
             }).thenIdle(2).thenExecute(()->{
                 var opponent=target[0];
+                // These two residents may straddle the active template's chunk border.
+                // Run the normal equipment tick on both before measuring either weapon.
+                warrior.v.tick();
+                f.v.tick();
+                warrior.v.setLastHurtByMob(opponent);
+                check(Military.authorized(f.l,warrior.s,warrior.v,opponent),"Sword reference lacks a legal target: "+tier);
                 check(warrior.v.doHurtTarget(f.l,opponent),"Sword reference failed: "+tier);
                 float swordDamage=opponent.getMaxHealth()-opponent.getHealth();
 
