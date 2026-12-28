@@ -43,6 +43,8 @@ public final class MilitaryCombatVisualCheck {
     private static volatile UUID riderId, warriorId, archerId, opponentId;
     private static volatile boolean damaged;
     private static int stage, elapsed, stable, notices;
+    private static String pendingCapture;
+    private static Runnable afterCapture;
 
     private MilitaryCombatVisualCheck() {}
 
@@ -53,6 +55,7 @@ public final class MilitaryCombatVisualCheck {
     }
 
     public static void tick(Minecraft client) {
+        if (client.screen != null || client.getOverlay() != null || pendingCapture != null) return;
         if (++elapsed > 1000) throw new IllegalStateException("Military combat visual stage " + stage + " timed out");
         if (stage == 0) {
             verifyGraphicsStack(client);
@@ -79,7 +82,7 @@ public final class MilitaryCombatVisualCheck {
             WorkerPose.militaryArms(actor, RIGHT, LEFT, actor.tickCount + .5F);
             check(Math.abs(RIGHT.xRot - (spear ? -1.43F : -.73F)) < .01F, "Unexpected right riding arm");
             check(Math.abs(LEFT.xRot - (shield ? -.98F : -.73F)) < .01F, "Unexpected left riding arm");
-            capture(client, "pose-" + stage);
+            capture( "pose-" + stage);
             stable = 0;
             if (++stage <= 4) {
                 int next = stage;
@@ -91,7 +94,7 @@ public final class MilitaryCombatVisualCheck {
             if (WorkerPose.strikeAge(actor,.5F) < 0 || !actor.getMainHandItem().is(ItemTags.SPEARS)) return;
             WorkerPose.militaryArms(actor, RIGHT, LEFT, actor.tickCount + .5F);
             if (Math.abs(RIGHT.xRot + 1.43F) < .12F || !damaged) return;
-            capture(client,"spear-strike");
+            capture("spear-strike");
             stage++;
             server(client, player -> {
                 equip(player, 1);
@@ -105,7 +108,7 @@ public final class MilitaryCombatVisualCheck {
             float impact = ((HorseStrike.Visual) horse).kraftcity$strikeAge(.5F);
             if (impact < HorseStrike.IMPACT - 2 || impact > HorseStrike.IMPACT + 5 || horse.getStandAnim(.5F) < .2F) return;
             if (!damaged) return;
-            capture(client,"horse-impact");
+            capture("horse-impact");
             stage++;
             server(client, player -> {
                 var soldier = (Villager)player.level().getEntity(warriorId);
@@ -119,7 +122,7 @@ public final class MilitaryCombatVisualCheck {
             if (actor.getMainHandItem().is(ItemTags.SWORDS) != sword || WorkerPose.strikeAge(actor,.5F) < 0 || !damaged) return;
             WorkerPose.militaryArms(actor, RIGHT, LEFT, actor.tickCount + .5F);
             if (Math.abs(RIGHT.xRot) < .45F) return;
-            capture(client,sword ? "sword-strike" : "unarmed-strike");
+            capture(sword ? "sword-strike" : "unarmed-strike");
             stage++;
             if (sword) server(client, player -> {
                 var post = military(player, warriorId);
@@ -165,10 +168,20 @@ public final class MilitaryCombatVisualCheck {
         }
     }
 
-    private static void capture(Minecraft client,String name) {
+    private static void capture(String name) { pendingCapture = name; }
+
+    public static void frame(Minecraft client) {
+        if (pendingCapture == null || client.screen != null || client.getOverlay() != null) return;
+        var name = pendingCapture;
+        pendingCapture = null;
         String stack = Boolean.getBoolean("kraftcity.militaryWithGraphics") ? "graphics" : "base";
         Screenshot.grab(new File("../build"), "military-combat-" + stack + "-" + name + ".png",
                 client.getMainRenderTarget(), 1, message -> {});
+        if (afterCapture != null) {
+            var action = afterCapture;
+            afterCapture = null;
+            action.run();
+        }
     }
 
     private static Villager resident(Minecraft client,UUID id) {
@@ -270,7 +283,9 @@ public final class MilitaryCombatVisualCheck {
     private static void server(Minecraft client, java.util.function.Consumer<ServerPlayer> action) {
         var server = client.getSingleplayerServer();
         var uuid = client.player.getUUID();
-        server.execute(() -> action.accept(server.getPlayerList().getPlayer(uuid)));
+        Runnable schedule = () -> server.execute(() -> action.accept(server.getPlayerList().getPlayer(uuid)));
+        if (pendingCapture == null) schedule.run();
+        else afterCapture = schedule;
     }
 
     private static void check(boolean condition,String message) {

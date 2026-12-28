@@ -107,12 +107,15 @@ public final class MilitaryGameTests {
         f.s.equipment.setItem(0,lance);
         f.v.setNoAi(false);
         var targets=new LivingEntity[2];
+        var wall=new ArrayList<BlockPos>();
         h.startSequence().thenWaitUntil(()->check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
                 "Knight did not mount for combat")).thenExecute(()->{
             var mount = f.v.getVehicle();
             var obstruction = mount.blockPosition().east(3);
-            for (var pos : BlockPos.betweenClosed(obstruction.north(), obstruction.south().above(2)))
+            for (var pos : BlockPos.betweenClosed(obstruction.north(), obstruction.south().above(2))) {
+                wall.add(pos.immutable());
                 f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            }
             var target=mob(f,EntityType.ZOMBIE,2);
             target.setPos(mount.position().add(7,0,0));
             check(mount instanceof LivingEntity horse && !horse.hasLineOfSight(target), "Mounted obstacle did not block the direct attack");
@@ -120,13 +123,18 @@ public final class MilitaryGameTests {
         }).thenWaitUntil(()->check(targets[0].getHealth()<targets[0].getMaxHealth()&&lance.getDamageValue()>0,
                 "Knight's lance did not cause damage and wear")).thenExecute(()->{
             targets[0].discard();
+            for (var pos : wall) f.l.removeBlock(pos,false);
             f.s.equipment.setItem(0,ItemStack.EMPTY);
             var target=mob(f,EntityType.ZOMBIE,2);
+            target.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             target.setPos(f.v.getVehicle().position().add(1.9,0,0));
             targets[1]=target;
+            check(f.v.hasLineOfSight(target), "Open approach was blocked by the spear fixture");
         }).thenWaitUntil(()->check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse
                 && horse.isStanding() && targets[1].getHealth()==targets[1].getMaxHealth(),
-                "Mount did not rear before the impact")).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
+                "Mount did not rear before the impact: target=" + targets[1].getHealth()
+                    + " rider=" + f.v.position() + " mount=" + f.v.getVehicle()
+                    + " attackAt=" + f.s.military.getLongOr("attackAt", 0L))).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
                 "Unarmed mount did not damage its target")).thenExecute(()->{
             targets[1].discard();
             var mount = f.v.getVehicle();

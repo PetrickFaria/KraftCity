@@ -46,6 +46,11 @@ public final class MilitaryVisualCheck {
         if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) MilitaryCombatVisualCheck.updateDamage(event);
     }
 
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void frame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
+        if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) MilitaryCombatVisualCheck.frame(Minecraft.getInstance());
+    }
+
     private static final BlockPos POST=new BlockPos(174,-57,40), HOME=POST.offset(-3,-1,0);
     private static volatile UUID worker,enemy;
     private static volatile boolean won,finished;

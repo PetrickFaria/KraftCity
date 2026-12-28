@@ -236,6 +236,8 @@ public final class MilitaryMount {
         return true;
     }
 
+    static double weaponReach(boolean armed) { return armed ? 3.8 : 2.2; }
+
     static boolean canApproach(Horse horse, MilitaryArea area, LivingEntity target) {
         var level = (ServerLevel) horse.level();
         if (!area.contains(target.position()) || !level.hasChunkAt(target.blockPosition())) return false;
@@ -299,7 +301,7 @@ public final class MilitaryMount {
             }
         }
         if (horse.isStanding()) return true;
-        double reach = armed ? 3.8 : 2.2;
+        double reach = weaponReach(armed);
         double distance = horse.distanceToSqr(target);
         horse.getLookControl().setLookAt(target);
         if (distance > reach * reach || !rider.hasLineOfSight(target) || !horse.hasLineOfSight(target)) {

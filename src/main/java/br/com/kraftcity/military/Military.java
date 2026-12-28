@@ -431,8 +431,10 @@ public final class Military {
         double reach=weapon.getItem() instanceof BowItem?BOW_RANGE*BOW_RANGE:36;
         if(visible&&ranged&&distance<=reach&&(MilitaryAmmo.slot((ServerLevel) soldier.level(),station)>=0||CrossbowItem.isCharged(weapon)))return true;
         var mount = MilitaryMount.ridden(soldier);
-        return mount == null ? area.canReach(soldier,target.position())
-                : MilitaryMount.canApproach(mount, area, target);
+        if (mount == null) return area.canReach(soldier,target.position());
+        double mountedReach = MilitaryMount.weaponReach(weapon.is(net.minecraft.tags.ItemTags.SPEARS));
+        return visible && mount.hasLineOfSight(target) && mount.distanceToSqr(target) <= mountedReach * mountedReach
+                || MilitaryMount.canApproach(mount, area, target);
     }
 
     public static Vec3 limitMovement(Villager soldier,Vec3 movement){
