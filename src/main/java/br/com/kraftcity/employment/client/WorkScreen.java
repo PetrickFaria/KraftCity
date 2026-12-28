@@ -302,8 +302,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         int column=(imageWidth-152)/2;
         addLimits(column,94,152);
         boolean extra=menu.profession==Profession.COLLECTOR||menu.profession==Profession.WOLF_TRAINER;
-        boolean split=extra&&state!=null&&state.paymentBalance();
-        addLocator(split?156:column,198,split?128:152,state);
+        boolean balance=state!=null&&state.paymentBalance();
+        int locatorY=extra&&balance?215:extra||balance?198:172;
+        addLocator(column,locatorY,152,state);
         if(state==null)return;
         addDiscardButton(column,120,152,state.discardLinked());
         if(state.employed()){
@@ -320,7 +321,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addRenderableWidget(new KraftButton(leftPos+column,topPos+172,152,18,Component.literal("Lobos"),
                 b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
         if(state.paymentBalance()){
-            addRenderableWidget(new KraftButton(leftPos+(split?22:column),topPos+(extra?198:172),split?128:152,18,Component.literal("Saldo"),b->hireAction(-3),
+            addRenderableWidget(new KraftButton(leftPos+column,topPos+(extra?194:172),152,18,Component.literal("Saldo"),b->hireAction(-3),
                 net.minecraft.client.gui.components.Tooltip.create(Component.literal("Receber esmeraldas do pagamento anterior"))));
         }
     }
