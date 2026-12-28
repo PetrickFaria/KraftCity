@@ -1,0 +1,34 @@
+name: Verify the exact evening delivery shard and collect native diagnostics
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/evening-exact-shard.yml]
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2745cd38cc9d87427cda53e7bf2aa8bcc2f5f86c
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the shard that failed the official validation
+        run: python3 tools/run_gametest_shards.py run ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-evening-shard-${{ matrix.part }}
+          path: |
+            build/gametest-part/
+            run-gametest/logs/debug.log
+            run-gametest/gametest-results.xml
