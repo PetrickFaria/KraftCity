@@ -1244,6 +1244,10 @@ public final class FarmerLogistics {
             if(tried.contains(pos.asLong())||!DiscardChests.accepts(level,station,worker,pos,items))continue;
             station.industry.putLong("farmer_discard_pos",pos.asLong());
             int result=approachDiscard(level,worker,pos,station,items);
+            if (husbandry && now % 10 == 0) com.mojang.logging.LogUtils.getLogger().info(
+                    "CHAIN_PATH time={} worker={} target={} result={} path={} state={}",
+                    now, worker.position(), pos, result, worker.getNavigation().getTargetPos(), station.industry);
+
             if(result==0){
                 station.setChanged();
                 return true;

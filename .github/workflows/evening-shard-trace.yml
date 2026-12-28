@@ -1,0 +1,29 @@
+name: Trace the evening butcher delivery in its integrated shard
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/evening-shard-trace.yml]
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the shard that failed the official validation
+        run: python3 tools/run_gametest_shards.py run ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evening-trace-shard-${{ matrix.part }}
+          path: build/gametest-part/
