@@ -2110,9 +2110,19 @@ public class VillagerResidenceEvents {
         float delta=net.minecraft.util.Mth.wrapDegrees(target-current);
         villager.setYHeadRot(current+Math.clamp(delta,-2.0F,2.0F));
 
+        var brain=villager.getBrain();
+        var walk=brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null);
+        if(walk!=null&&!insideResidence(walk.getTarget().currentBlockPosition(),home)){
+            // Vanilla's bed-search target can point outside a bedless home.
+            // Keep the resident's pause or stroll instead of restarting it each tick.
+            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+            brain.eraseMemory(MemoryModuleType.PATH);
+            villager.getNavigation().stop();
+            walk=null;
+        }
+
         if(state.getIntOr("phase", 0)==0){
             BlockPos targetPos=BlockPos.of(state.getLongOr("target", 0L));
-            var walk=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null);
             if(walk!=null&&!walk.getTarget().currentBlockPosition().equals(targetPos)){
                 // A different vanilla goal took navigation; do not fight it.
                 clearNightWander(villager,false);return;
@@ -2128,7 +2138,7 @@ public class VillagerResidenceEvents {
             return;
         }
 
-        if(villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).isPresent()){
+        if(walk!=null){
             // Preserve higher-priority vanilla behavior if it starts while resting.
             clearNightWander(villager,false);return;
         }

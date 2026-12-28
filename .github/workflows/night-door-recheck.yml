@@ -1,4 +1,4 @@
-name: Recheck bedside-free nighttime door closure
+name: Verify the confined bedless nighttime return
 on:
   push:
     branches: [audit/validation-1.2.32]
@@ -26,6 +26,7 @@ jobs:
         env:
           TEST: ${{ matrix.test }}
         run: |
+          set +e
           set -uo pipefail
           mkdir evidence
           status=0
