@@ -1,0 +1,146 @@
+{
+  "parent": "minecraft:item/shield",
+  "gui_light": "front",
+  "textures": {
+    "shield": "residenciasaldeoes:item/gold_shield",
+    "particle": "residenciasaldeoes:item/gold_shield"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        -3,
+        9
+      ],
+      "to": [
+        14,
+        19,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.5,
+            0.25,
+            6.5,
+            5.75
+          ],
+          "texture": "#shield"
+        },
+        "south": {
+          "uv": [
+            0.25,
+            0.25,
+            3.25,
+            5.75
+          ],
+          "texture": "#shield"
+        },
+        "west": {
+          "uv": [
+            0.0,
+            0.25,
+            0.25,
+            5.75
+          ],
+          "texture": "#shield"
+        },
+        "east": {
+          "uv": [
+            3.25,
+            0.25,
+            3.5,
+            5.75
+          ],
+          "texture": "#shield"
+        },
+        "up": {
+          "uv": [
+            0.25,
+            0.0,
+            3.25,
+            0.25
+          ],
+          "texture": "#shield"
+        },
+        "down": {
+          "uv": [
+            3.25,
+            0.0,
+            6.25,
+            0.25
+          ],
+          "texture": "#shield"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        5,
+        4
+      ],
+      "to": [
+        9,
+        11,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.0,
+            1.5,
+            10.5,
+            3.0
+          ],
+          "texture": "#shield"
+        },
+        "south": {
+          "uv": [
+            8.0,
+            1.5,
+            8.5,
+            3.0
+          ],
+          "texture": "#shield"
+        },
+        "west": {
+          "uv": [
+            6.5,
+            1.5,
+            8.0,
+            3.0
+          ],
+          "texture": "#shield"
+        },
+        "east": {
+          "uv": [
+            8.5,
+            1.5,
+            10.0,
+            3.0
+          ],
+          "texture": "#shield"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            0.0,
+            8.5,
+            1.5
+          ],
+          "texture": "#shield"
+        },
+        "down": {
+          "uv": [
+            8.5,
+            0.0,
+            9.0,
+            1.5
+          ],
+          "texture": "#shield"
+        }
+      }
+    }
+  ]
+}

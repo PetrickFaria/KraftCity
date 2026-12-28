@@ -67,14 +67,13 @@ final class MilitaryLoot {
     static boolean collect(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area,boolean approach){
         if(full(station))return false;
         var mode=Military.mode(station);
-        var center=Vec3.atCenterOf(station.pos);
         var horse=MilitaryMount.ridden(soldier);
         var survey=SURVEYS.get(soldier);
         List<ItemEntity> items;
         if(!approach)items=level.getEntitiesOfClass(ItemEntity.class,soldier.getBoundingBox().inflate(1.2));
         else if(survey==null||survey.mode()!=mode||level.getGameTime()-survey.tick()>=15){
-            items=level.getEntitiesOfClass(ItemEntity.class,mode==Military.Mode.GUARD
-                ?AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(25):area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier));
+            items=level.getEntitiesOfClass(ItemEntity.class,area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier)
+                &&MilitaryDropOrigin.within(station,item));
             items.sort(Comparator.<ItemEntity>comparingDouble(soldier::distanceToSqr).thenComparingInt(ItemEntity::getId));
             SURVEYS.put(soldier,new Survey(level.getGameTime(),mode,items));
         }else items=survey.items();
@@ -86,25 +85,20 @@ final class MilitaryLoot {
             var point=item.position();
             var claim=CLAIMS.get(item);
             if(claim!=null&&claim.expires()>level.getGameTime()&&!claim.worker().equals(soldier.getUUID()))continue;
-            if(!item.isAlive()||!MilitaryDropOrigin.belongsTo(item,soldier)||item.hasPickUpDelay()||!area.contains(point)||capacity(station,item.getItem())==0
-                ||mode==Military.Mode.GUARD&&center.distanceToSqr(point)>625
-                ||blocked(homes,point))continue;
+            var stack = item.getItem();
+            int room = capacity(station, stack);
+            if (MilitaryRole.of(station) == MilitaryRole.ARCHER && MilitaryAmmo.arrow(stack))
+                room = Math.min(room, MilitaryAmmo.LIMIT - MilitaryAmmo.count(station));
+            boolean combatLoot = MilitaryDropOrigin.combatLoot(item);
+            if(!item.isAlive()||!MilitaryDropOrigin.belongsTo(item,soldier)||item.hasPickUpDelay()
+                ||!MilitaryDropOrigin.within(station,item)||room<=0||!combatLoot&&blocked(homes,point))continue;
             if (!checkedSafety) {
                 if (!Military.mealIsSafe(level, station, soldier)) return false;
                 checkedSafety = true;
             }
             if((horse==null?soldier:horse).distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)){
-                var stack=item.getItem();
-                int before=stack.getCount();
-                for(int i=0;i<SoldierMenu.STORAGE&&!stack.isEmpty();i++){
-                    var stored=station.getItem(i);
-                    int amount=Math.min(space(stored,stack),stack.getCount());
-                    if(amount==0)continue;
-                    if(stored.isEmpty()){var transfer=stack.copy();transfer.setCount(amount);station.setItem(i,transfer);}
-                    else stored.grow(amount);
-                    stack.shrink(amount);
-                }
-                soldier.take(item,before-stack.getCount());
+                int moved = store(station, stack, room);
+                soldier.take(item, moved);
                 if(stack.isEmpty())item.discard();
                 else item.setItem(stack.copy());
                 station.setChanged();
@@ -112,15 +106,18 @@ final class MilitaryLoot {
                 return true;
             }
             if(approach&&attempts++<16){
-                boolean moving = horse == null ? area.move(soldier,point,MilitaryArea.WALK,node->!blocked(homes,node))
-                        : MilitaryMount.move(level,horse,area,point,.8,node->!blocked(homes,node));
+                java.util.function.Predicate<Vec3> allowed = node -> combatLoot || !blocked(homes,node);
+                boolean moving = horse == null ? area.move(soldier,point,MilitaryArea.WALK,allowed)
+                        : MilitaryMount.move(level,horse,area,point,.8,allowed);
+                if (!moving && horse == null && mode == Military.Mode.GUARD)
+                    moving = area.leaveGuardPost(station.pos, soldier, point);
                 if(moving){
                     if (DESTINATIONS.get(soldier) != item) {
                         release(soldier);
                         DESTINATIONS.put(soldier, item);
                     }
                     CLAIMS.put(item, new Claim(soldier.getUUID(), level.getGameTime() + 40));
-                    protectRoute(soldier,homes);
+                    if (!combatLoot) protectRoute(soldier,homes);
                     return true;
                 }
             }
@@ -160,11 +157,26 @@ final class MilitaryLoot {
     }
 
     static int capacity(EmploymentData.Station station,ItemStack stack){
-        for(int i=0;i<SoldierMenu.STORAGE;i++){
-            int space=space(station.getItem(i),stack);
-            if(space>0)return space;
+        int total = 0;
+        for (int slot = 0; slot < SoldierMenu.STORAGE; slot++)
+            total += space(station.getItem(slot), stack);
+        return total;
+    }
+
+    static int store(EmploymentData.Station station, ItemStack stack, int limit) {
+        int remaining = Math.min(limit, stack.getCount());
+        int requested = remaining;
+        for (int slot = 0; slot < SoldierMenu.STORAGE && remaining > 0; slot++) {
+            var stocked = station.getItem(slot);
+            int amount = Math.min(remaining, space(stocked, stack));
+            if (amount <= 0) continue;
+            if (stocked.isEmpty()) station.setItem(slot, stack.copyWithCount(amount));
+            else stocked.grow(amount);
+            remaining -= amount;
         }
-        return 0;
+        int accepted = requested - remaining;
+        stack.shrink(accepted);
+        return accepted;
     }
 
     private static int space(ItemStack stored,ItemStack stack){

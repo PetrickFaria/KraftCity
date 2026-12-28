@@ -20,6 +20,7 @@ public final class ResidentVillagerRenderState extends VillagerRenderState {
     public boolean workArms;
     public boolean soldier;
     public float swimTilt;
+    public float mountedRear;
     public int opacity;
 
     public void extractResident(Villager villager, float partialTick) {
@@ -33,6 +34,8 @@ public final class ResidentVillagerRenderState extends VillagerRenderState {
         workArms = WorkerPose.usesWorkArms(villager);
         soldier = WorkerPose.soldier(villager);
         swimTilt = WorkerPose.aquaristTilt(villager, partialTick);
+        mountedRear = WorkerPose.mountedKnight(villager)
+                ? ((net.minecraft.world.entity.animal.equine.Horse) villager.getVehicle()).getStandAnim(partialTick) : 0;
         opacity = ResidentOpacity.get(id);
     }
 

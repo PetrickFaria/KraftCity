@@ -27,6 +27,7 @@ public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
     @net.neoforged.bus.api.SubscribeEvent
     public static void chat(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event){
+        if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) MilitaryCombatVisualCheck.chat(event);
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
         switch(text.getKey()){
@@ -40,6 +41,11 @@ public final class MilitaryVisualCheck {
             default->{}
         }
     }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void damage(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event) {
+        if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) MilitaryCombatVisualCheck.updateDamage(event);
+    }
+
     private static final BlockPos POST=new BlockPos(174,-57,40), HOME=POST.offset(-3,-1,0);
     private static volatile UUID worker,enemy;
     private static volatile boolean won,finished;

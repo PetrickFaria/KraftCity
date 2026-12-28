@@ -23,6 +23,7 @@ public final class MilitaryModule {
     public static void initialize(IEventBus bus, net.neoforged.fml.ModContainer context){
         ENTITIES.register(bus);
         MENUS.register(bus);
+        MilitaryShields.ITEMS.register(bus);
         bus.addListener(MilitaryModule::attributes);
         bus.addListener(MilitaryModule::villagerAttributes);
         context.registerConfig(ModConfig.Type.SERVER,SPEC,"kraftcity-military-server.toml");

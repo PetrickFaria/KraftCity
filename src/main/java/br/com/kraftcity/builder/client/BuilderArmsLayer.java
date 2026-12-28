@@ -76,7 +76,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
                 arm.loadPose(previous);
             });
         }
-        if (WorkerPose.active(worker)) {
+        if (WorkerPose.active(worker) || WorkerPose.mountedKnight(worker)) {
             renderTool(pose, collector, light, resident, right);
             if (resident.soldier) renderShield(pose, collector, light, resident, left);
         }
@@ -95,6 +95,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         right.yRot=left.yRot=0;
         right.zRot=left.zRot=0;
         WorkerPose.produce(worker,right,left,age);
+        WorkerPose.militaryArms(worker,right,left,age);
         WorkerPose.aim(worker,right,left);
     }
 
@@ -147,6 +148,8 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         pose.pushPose();
         arm.translateAndRotate(pose);
         pose.translate(-1.0 / 16, 9.0 / 16, 0);
+        if (item.is(net.minecraft.tags.ItemTags.SPEARS) && WorkerPose.mountedKnight(state.villager))
+            pose.mulPose(Axis.XP.rotationDegrees(65));
         pose.mulPose(Axis.XP.rotationDegrees(-90));
         pose.mulPose(Axis.YP.rotationDegrees(180));
         if (br.com.kraftcity.industry.IndustrialWork.isFarmerHoeDisplay(item))

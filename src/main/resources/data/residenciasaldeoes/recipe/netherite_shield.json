@@ -1,0 +1,18 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "passiveshield"
+      }
+    }
+  ],
+  "type": "minecraft:smithing_transform",
+  "template": "minecraft:netherite_upgrade_smithing_template",
+  "base": "residenciasaldeoes:diamond_shield",
+  "addition": "minecraft:netherite_ingot",
+  "result": {
+    "id": "residenciasaldeoes:netherite_shield"
+  }
+}

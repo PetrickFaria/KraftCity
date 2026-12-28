@@ -99,5 +99,12 @@
   "block.residenciasaldeoes.work_aquarist": "Aquarist Workstation",
   "item.residenciasaldeoes.squid_bucket": "Squid Bucket",
   "item.residenciasaldeoes.glow_squid_bucket": "Glow Squid Bucket",
-  "item.residenciasaldeoes.nautilus_bucket": "Nautilus Bucket"
+  "item.residenciasaldeoes.nautilus_bucket": "Nautilus Bucket",
+  "message.kraftcity.archer.no_arrows": "[KraftCity] %s, the Archer, is out of arrows.",
+  "item.residenciasaldeoes.stone_shield": "Stone Shield",
+  "item.residenciasaldeoes.iron_shield": "Iron Shield",
+  "item.residenciasaldeoes.gold_shield": "Golden Shield",
+  "item.residenciasaldeoes.emerald_shield": "Emerald Shield",
+  "item.residenciasaldeoes.diamond_shield": "Diamond Shield",
+  "item.residenciasaldeoes.netherite_shield": "Netherite Shield"
 }

@@ -14,6 +14,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 public final class MilitaryDropOrigin {
     private static final String HOSTILE = "KraftCityHostileDrop";
     private static final String PASSIVE = "KraftCityNonHostileDrop";
+    private static final String COMBAT = "KraftCityCombatLoot";
     private static final String PERSONAL = "KraftCityPlayerToss";
     private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> COMMON =
             net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
@@ -26,7 +27,10 @@ public final class MilitaryDropOrigin {
         Villager soldier = event.getSource().getEntity() instanceof Villager v && Military.isSoldier(v) ? v : null;
         var station = soldier == null ? null : Military.station(soldier);
         for (var drop : event.getDrops()) {
-            if (station != null && within(station, event.getEntity().position()))
+            boolean killedInCombat = (hostile || station != null)
+                    && drop.distanceToSqr(event.getEntity()) <= 9;
+            if (killedInCombat) drop.getPersistentData().putBoolean(COMBAT, true);
+            if (station != null && Military.insideArea(station, event.getEntity().position()))
                 drop.getPersistentData().store(ORIGIN, net.minecraft.core.UUIDUtil.CODEC, soldier.getUUID());
             drop.getPersistentData().putBoolean(hostile ? HOSTILE : PASSIVE, true);
         }
@@ -41,15 +45,25 @@ public final class MilitaryDropOrigin {
         return data.read(ORIGIN, net.minecraft.core.UUIDUtil.CODEC).isPresent() ? data.read(ORIGIN, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
+    static boolean combatLoot(ItemEntity item) {
+        return item.getPersistentData().getBooleanOr(COMBAT, false);
+    }
+
+    static boolean within(EmploymentData.Station station, ItemEntity item) {
+        return Military.insideArea(station, item.position())
+                && (combatLoot(item) || Military.mode(station) != Military.Mode.GUARD
+                    || Vec3.atCenterOf(station.pos).distanceToSqr(item.position()) <= 625);
+    }
+
     static boolean belongsTo(ItemEntity item, Villager soldier) {
-        if (item.getOwner() != null) return false;
-        return item.getItem().is(COMMON) || item.getPersistentData().getBooleanOr(HOSTILE, false)
+        if (item.getOwner() != null || item.getPersistentData().getBooleanOr(PERSONAL, false)) return false;
+        return combatLoot(item) || item.getItem().is(COMMON) || item.getPersistentData().getBooleanOr(HOSTILE, false)
                 || soldier.getUUID().equals(worker(item))
                 || br.com.kraftcity.employment.WorkerPickup.allows(soldier, item.getItem());
     }
 
     public static boolean same(ItemEntity a, ItemEntity b) {
-        return Objects.equals(worker(a), worker(b))
+        return combatLoot(a) == combatLoot(b) && Objects.equals(worker(a), worker(b))
                 && a.getPersistentData().getBooleanOr(HOSTILE, false) == b.getPersistentData().getBooleanOr(HOSTILE, false)
                 && a.getPersistentData().getBooleanOr(PASSIVE, false) == b.getPersistentData().getBooleanOr(PASSIVE, false)
                 && a.getPersistentData().getBooleanOr(PERSONAL, false) == b.getPersistentData().getBooleanOr(PERSONAL, false);
@@ -59,14 +73,16 @@ public final class MilitaryDropOrigin {
         if (item.getOwner() != null) return false;
         for(var station : EmploymentData.get(level).stations()){
             if(!Military.military(station)||!station.active||station.worker==null
-                    ||!station.dimension.equals(level.dimension())||!within(station,item.position())
+                    ||!station.dimension.equals(level.dimension())||!within(station,item)
                     ||!Military.onDuty(level,station)||!level.hasChunkAt(station.pos)
                     ||!(level.getBlockEntity(station.pos) instanceof WorkBlockEntity post)
                     ||!station.id.equals(post.identity())
                     ||!(level.getEntity(station.worker) instanceof Villager soldier)||!soldier.isAlive()
                     ||soldier.isSleeping()||soldier.isNoAi()
                     ||!belongsTo(item,soldier)||MilitaryLoot.capacity(station,item.getItem())==0
-                    ||MilitaryLoot.blocked(MilitaryLoot.residentialAreas(level,new MilitaryArea(station)),item.position())
+                    ||MilitaryRole.of(station)==MilitaryRole.ARCHER && MilitaryAmmo.arrow(item.getItem())
+                        && MilitaryAmmo.count(station)>=MilitaryAmmo.LIMIT
+                    ||!combatLoot(item)&&MilitaryLoot.blocked(MilitaryLoot.residentialAreas(level,new MilitaryArea(station)),item.position())
                     ||soldier.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false))continue;
             if(Military.mode(station)!=Military.Mode.FOLLOW
                     ||(Military.linkedPlayer(level,station)!=null
@@ -76,8 +92,4 @@ public final class MilitaryDropOrigin {
         return false;
     }
 
-    private static boolean within(EmploymentData.Station station, Vec3 position) {
-        return Military.insideArea(station, position)
-                && (Military.mode(station) != Military.Mode.GUARD || Vec3.atCenterOf(station.pos).distanceToSqr(position) <= 625);
-    }
 }

@@ -1,6 +1,7 @@
 package br.com.kraftcity.employment.client;
 
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.military.MilitaryStrike;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -44,12 +45,20 @@ public final class WorkerPose {
     }
 
     public static boolean active(Entity entity){
-        if(!(entity instanceof Villager worker)||worker.isSleeping()||worker.isPassenger())return false;
+        if(!(entity instanceof Villager worker)||worker.isSleeping()||worker.isPassenger()&&!mountedKnight(worker))return false;
         var state=current(worker);
         return state!=null&&state.working;
     }
 
+    public static boolean mountedKnight(Villager worker) {
+        var pose = current(worker);
+        return worker.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse
+                && pose != null && pose.profession() == Profession.SOLDIER
+                && pose.militaryLabel().equals(br.com.kraftcity.military.MilitaryRole.KNIGHT.label);
+    }
+
     public static boolean usesWorkArms(Villager worker) {
+        if (mountedKnight(worker) || soldier(worker) && strikeAge(worker, 0) >= 0) return true;
         return active(worker) && (profession(worker) != Profession.AQUARIST
                 || worker.isInWater() && (aquaristSwimming(worker) || aquaristFloating(worker)));
     }
@@ -75,7 +84,7 @@ public final class WorkerPose {
         if(activity!=null&&activity.profession==Profession.LUMBERJACK&&!chopping(worker))return 0;
         if(activity==null)return 0;
         return switch(activity.profession){
-            case FARMER,SOLDIER,BEEKEEPER,LUMBERJACK,MINER,FISHERMAN ->
+            case FARMER,BEEKEEPER,LUMBERJACK,MINER,FISHERMAN ->
                 Mth.sin(Mth.PI*Math.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
             default -> 0;
         };
@@ -172,8 +181,52 @@ public final class WorkerPose {
         return Mth.lerp(partialTick, last.previous, last.angle);
     }
 
+    public static void militaryArms(Villager worker, ModelPart right, ModelPart left, float age) {
+        boolean mounted = mountedKnight(worker);
+        var main = worker.getMainHandItem();
+        var offhand = worker.getOffhandItem();
+        boolean spear = main.is(net.minecraft.tags.ItemTags.SPEARS);
+        boolean sword = main.is(net.minecraft.tags.ItemTags.SWORDS)
+                || main.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP);
+        if (mounted) {
+            var horse = (net.minecraft.world.entity.animal.equine.Horse) worker.getVehicle();
+            float rear = horse.getStandAnim(Mth.clamp(age - worker.tickCount, 0, 1));
+            boolean shield = offhand.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
+            right.xRot = spear ? -1.43F : -.73F - .15F * rear;
+            right.yRot = spear ? -.05F : .10F;
+            right.zRot = .06F;
+            left.xRot = shield ? -.98F : -.73F - .15F * rear;
+            left.yRot = shield ? .25F : -.10F;
+            left.zRot = -.06F;
+        }
+        float swing = strikeAge(worker, age - worker.tickCount);
+        if (!soldier(worker) || swing < 0 || !(spear || sword || !mounted)) return;
+        float progress = swing / MilitaryStrike.DURATION;
+        float ready = mounted ? right.xRot : sword ? -.30F : 0;
+        if (spear) {
+            right.xRot = strike(progress, ready, -.90F, -1.82F);
+            right.yRot = -.12F * Mth.sin(progress * Mth.PI);
+        } else {
+            right.xRot = strike(progress, ready, sword ? -2.43F : -.85F, sword ? -.42F : -1.52F);
+            right.yRot = strike(progress, 0, -.28F, .22F);
+        }
+    }
+
+    public static float strikeAge(Villager worker, float partialTick) {
+        return ((MilitaryStrike.Visual) worker).kraftcity$militaryStrikeAge(Mth.clamp(partialTick, 0, 1));
+    }
+
+    private static float strike(float progress, float idle, float windup, float impact) {
+        if (progress < .33F) return Mth.lerp(progress / .33F, idle, windup);
+        if (progress < .58F) return Mth.lerp((progress - .33F) / .25F, windup, impact);
+        return Mth.lerp((progress - .58F) / .42F, impact, idle);
+    }
+
     public static void aim(Villager worker,ModelPart right,ModelPart left){
-        if(!soldier(worker))return;
+        if(!soldier(worker)||mountedKnight(worker))return;
+        var held=worker.getMainHandItem();
+        if(worker.swinging && (held.is(net.minecraft.tags.ItemTags.SWORDS) || held.is(net.minecraft.tags.ItemTags.SPEARS)
+                || held.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP) || held.isEmpty()))return;
         right.yRot=left.yRot=0;
         if(worker.isUsingItem()&&worker.getUsedItemHand()==InteractionHand.OFF_HAND){
             left.xRot=-1.15F;

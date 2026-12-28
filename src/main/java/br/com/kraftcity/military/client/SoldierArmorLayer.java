@@ -67,7 +67,11 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
         BuilderArmsLayer.poseArms(soldier.villager, sourcePose.rightArm, sourcePose.leftArm,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, false);
 
+        poses.pushPose();
+        // Match the model-root space used for the sleeves and the held equipment.
+        root.translateAndRotate(poses);
         renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, Piece.STANDARD, false);
+        poses.popPose();
         renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, Piece.WAIST, false);
         renderLeg(poses, collector, light, soldier, root, Piece.LEFT);
         renderLeg(poses, collector, light, soldier, root, Piece.RIGHT);

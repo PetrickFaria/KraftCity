@@ -141,5 +141,12 @@
   "block.residenciasaldeoes.work_aquarist": "Bloco de Aquarista",
   "item.residenciasaldeoes.squid_bucket": "Balde com Lula",
   "item.residenciasaldeoes.glow_squid_bucket": "Balde com Lula Brilhante",
-  "item.residenciasaldeoes.nautilus_bucket": "Balde com Náutilo"
+  "item.residenciasaldeoes.nautilus_bucket": "Balde com Náutilo",
+  "message.kraftcity.archer.no_arrows": "[KraftCity] %s, o Arqueiro, está sem flechas.",
+  "item.residenciasaldeoes.stone_shield": "Escudo de Pedra",
+  "item.residenciasaldeoes.iron_shield": "Escudo de Ferro",
+  "item.residenciasaldeoes.gold_shield": "Escudo de Ouro",
+  "item.residenciasaldeoes.emerald_shield": "Escudo de Esmeralda",
+  "item.residenciasaldeoes.diamond_shield": "Escudo de Diamante",
+  "item.residenciasaldeoes.netherite_shield": "Escudo de Netherita"
 }

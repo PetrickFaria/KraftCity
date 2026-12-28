@@ -19,7 +19,7 @@ public final class SteveWorkerToolLayer extends RenderLayer<VillagerRenderState,
         if (!(state instanceof ResidentVillagerRenderState resident) || !(getParentModel() instanceof SteveVillagerModel steve)
                 || state.isInvisible) return;
         var model = steve.playerModel();
-        if (WorkerPose.active(resident.villager)) {
+        if (WorkerPose.active(resident.villager) || WorkerPose.mountedKnight(resident.villager)) {
             BuilderArmsLayer.renderTool(pose, collector, light, resident, model.rightArm);
             if (resident.soldier) BuilderArmsLayer.renderShield(pose, collector, light, resident, model.leftArm);
         } else BuilderArmsLayer.renderBack(pose, collector, light, resident, model.body, model.jacket.visible ? 2.25F : 2F);

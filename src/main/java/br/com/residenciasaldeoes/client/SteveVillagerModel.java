@@ -35,6 +35,8 @@ public final class SteveVillagerModel extends EntityModel<VillagerRenderState> {
         pose.walkAnimationPos = state.walkAnimationPos;
         pose.walkAnimationSpeed = state.walkAnimationSpeed;
         pose.ageScale = state.ageScale;
+        pose.isPassenger = state instanceof ResidentVillagerRenderState mounted
+                && mounted.villager != null && WorkerPose.mountedKnight(mounted.villager);
         playerModel.setupAnim(pose);
         if (!(state instanceof ResidentVillagerRenderState resident) || resident.villager == null
                 || !(resident.building || resident.workArms)) return;

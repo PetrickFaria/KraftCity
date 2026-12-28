@@ -32,6 +32,7 @@ public final class KraftCity {
                 output.accept(WorkModule.INDUSTRIAL.get());
                 output.accept(WorkModule.COMMERCIAL.get());
                 output.accept(WorkModule.MILITARY.get());
+                br.com.kraftcity.military.MilitaryShields.addCreative(output);
                 output.accept(WorkModule.BUILDER.get());
                 output.accept(BuilderModule.BLANK.get());
                 output.accept(BuilderModule.PAPER.get());

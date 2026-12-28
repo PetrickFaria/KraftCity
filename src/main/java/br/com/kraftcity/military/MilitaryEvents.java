@@ -45,6 +45,7 @@ public final class MilitaryEvents {
         if(!(e.getLevel() instanceof ServerLevel l))return;
         if(e.getEntity() instanceof Villager soldier){
             MilitaryLoot.finish(soldier);
+            MilitaryAmmo.cancel(soldier);
             MilitaryCombatMovement.clear(soldier);
             MilitaryMelee.clear(soldier);
             MilitaryTravelDefense.remove(soldier);

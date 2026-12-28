@@ -1,6 +1,12 @@
 {
   "replace": false,
   "values": [
-    "#minecraft:enchantable/bow"
+    "#minecraft:enchantable/bow",
+    "residenciasaldeoes:stone_shield",
+    "residenciasaldeoes:iron_shield",
+    "residenciasaldeoes:gold_shield",
+    "residenciasaldeoes:emerald_shield",
+    "residenciasaldeoes:diamond_shield",
+    "residenciasaldeoes:netherite_shield"
   ]
 }

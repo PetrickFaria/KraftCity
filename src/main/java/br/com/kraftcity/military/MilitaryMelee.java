@@ -6,7 +6,6 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -63,7 +62,7 @@ final class MilitaryMelee {
         hold(soldier,target);
         if(now<attackAt)return;
         soldier.stopUsingItem();
-        soldier.swing(InteractionHand.MAIN_HAND);
+        MilitaryStrike.swing((net.minecraft.server.level.ServerLevel) soldier.level(), soldier);
         if(soldier.doHurtTarget((net.minecraft.server.level.ServerLevel) soldier.level(),target)){
             station.military.putLong("lastMeleeHitAt",now);
             if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(ItemAbilities.SWORD_SWEEP))

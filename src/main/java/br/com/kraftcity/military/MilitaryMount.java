@@ -19,7 +19,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -38,9 +37,12 @@ public final class MilitaryMount {
     private static final String HORSE = "horse";
     private static final String PENDING_HEALTH = "mount_pending_health";
     private static final Map<Horse, Long> NEXT_ROUTE = new WeakHashMap<>();
+    private static final Map<Horse, Kick> KICKS = new WeakHashMap<>();
     private static final Map<Horse, Boolean> PREPARED = new WeakHashMap<>();
     private static final Map<Villager, DamageInTick> DAMAGE = new WeakHashMap<>();
     private static final Map<Villager, Boolean> REDIRECTING = new WeakHashMap<>();
+
+    private record Kick(LivingEntity target, long impactAt) {}
 
     private record Hit(Entity source, Entity direct, Object type, Vec3 origin) {}
     private record DamageInTick(long tick, Map<Hit, Boolean> origins) {}
@@ -148,6 +150,7 @@ public final class MilitaryMount {
         if (horse == null) return;
         horse.getNavigation().stop();
         NEXT_ROUTE.remove(horse);
+        if (KICKS.remove(horse) != null) horse.clearStanding();
     }
 
     static void dismount(Villager rider) {
@@ -241,7 +244,8 @@ public final class MilitaryMount {
     }
 
     static void patrol(ServerLevel level, EmploymentData.Station station, Villager rider, Horse horse, MilitaryArea area) {
-        if (!horse.getNavigation().isDone()) return;
+        if (KICKS.remove(horse) != null) horse.clearStanding();
+        if (horse.isStanding() || !horse.getNavigation().isDone()) return;
         long now = level.getGameTime();
         if (now < NEXT_ROUTE.getOrDefault(horse, Long.MIN_VALUE)) return;
         var mode = Military.mode(station);
@@ -272,12 +276,29 @@ public final class MilitaryMount {
         NEXT_ROUTE.put(horse, now + 25);
     }
 
-    static void attack(ServerLevel level, EmploymentData.Station station, Villager rider, LivingEntity target,
+    static boolean attack(ServerLevel level, EmploymentData.Station station, Villager rider, LivingEntity target,
                        MilitaryArea area) {
         var horse = ridden(rider);
-        if (horse == null) return;
+        if (horse == null) return false;
         var lance = rider.getMainHandItem();
         boolean armed = lance.is(ItemTags.SPEARS);
+        long now = level.getGameTime();
+        var kick = KICKS.get(horse);
+        if (kick != null) {
+            if (armed || kick.target() != target) {
+                KICKS.remove(horse);
+                horse.clearStanding();
+            } else {
+                if (now >= kick.impactAt()) {
+                    KICKS.remove(horse);
+                    if (horse.distanceToSqr(target) <= 7.29 && horse.hasLineOfSight(target)
+                            && rider.hasLineOfSight(target) && Military.authorized(level, station, rider, target))
+                        target.hurtServer(level, level.damageSources().mobAttack(rider), 3.0F);
+                }
+                return true;
+            }
+        }
+        if (horse.isStanding()) return true;
         double reach = armed ? 3.8 : 2.2;
         double distance = horse.distanceToSqr(target);
         horse.getLookControl().setLookAt(target);
@@ -288,24 +309,35 @@ public final class MilitaryMount {
                     approaches.add(target.blockPosition().relative(direction, armed ? 3 : 2));
                 approaches.sort(Comparator.comparingDouble(cell -> cell.distToCenterSqr(horse.position())));
                 for (var cell : approaches) {
-                    if (move(level,horse,area,Vec3.atBottomCenterOf(cell),1.0, point -> true)) break;
+                    if (move(level,horse,area,Vec3.atBottomCenterOf(cell),1.0, point -> true)) {
+                        NEXT_ROUTE.put(horse, level.getGameTime()+12);
+                        return true;
+                    }
                 }
                 NEXT_ROUTE.put(horse, level.getGameTime()+12);
+                return false;
             }
-            return;
+            return !horse.getNavigation().isDone();
+
         }
         horse.getNavigation().stop();
-        long now = level.getGameTime();
-        if (now < station.military.getLongOr("attackAt", 0L)) return;
+        if (now < station.military.getLongOr("attackAt", 0L)) return true;
         if (armed) {
-            rider.swing(InteractionHand.MAIN_HAND);
+            MilitaryStrike.swing(level, rider);
             if (rider.doHurtTarget(level, target)) lance.hurtAndBreak(1, rider, EquipmentSlot.MAINHAND);
         } else {
-            horse.standIfPossible();
-            target.hurtServer(level, level.damageSources().mobAttack(rider), 3.0F);
+            var step = target.position().subtract(horse.position());
+            float facing = (float) Math.toDegrees(Math.atan2(step.z,step.x)) - 90;
+            horse.setYRot(facing);
+            horse.setYBodyRot(facing);
+            horse.getLookControl().setLookAt(target);
+            horse.setStanding(HorseStrike.DURATION);
+            KICKS.put(horse, new Kick(target, now + HorseStrike.IMPACT));
+            level.broadcastEntityEvent(horse, HorseStrike.START);
         }
         station.military.putLong("attackAt", now+26);
         station.setChanged();
+        return true;
     }
 
     static boolean incoming(ServerLevel level, LivingEntity target, DamageSource source, float amount) {

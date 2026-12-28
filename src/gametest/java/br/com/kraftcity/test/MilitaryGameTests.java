@@ -124,7 +124,9 @@ public final class MilitaryGameTests {
             var target=mob(f,EntityType.ZOMBIE,2);
             target.setPos(f.v.getVehicle().position().add(1.9,0,0));
             targets[1]=target;
-        }).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
+        }).thenWaitUntil(()->check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse
+                && horse.isStanding() && targets[1].getHealth()==targets[1].getMaxHealth(),
+                "Mount did not rear before the impact")).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
                 "Unarmed mount did not damage its target")).thenExecute(()->{
             targets[1].discard();
             var mount = f.v.getVehicle();
@@ -167,6 +169,233 @@ public final class MilitaryGameTests {
             .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
                 "Archer did not climb back to its original post: "+f.v.position()+" "+f.s.military))
             .thenExecute(()->f.v.discard()).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1300, environment="residenciasaldeoes:batch/military_logistics_slime")
+    public static void military_logistics_guard_collects_real_slime_drops_outside_old_radius(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(450560, 0, 155648));
+        var origin = h.absolutePos(new BlockPos(8, 32, 8)).offset(area.offset);
+        area.include(origin.offset(-6, 0, -6), origin.offset(34, 0, 6));
+        area.whenReady(h, () -> {
+            var f = fixture(h, 32, area.offset, MilitaryRole.ARCHER);
+            for (var tile : BlockPos.betweenClosed(f.p.offset(-4,-1,-4), f.p.offset(33,-1,4)))
+                f.l.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.military.putString("shift", "INTEGRAL");
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 50));
+            var dropSite = Vec3.atBottomCenterOf(f.p.east(29));
+            for (int i = 0; i < 8; i++) {
+                var slime = EntityType.SLIME.create(f.l, EntitySpawnReason.COMMAND);
+                slime.setSize(1, true);
+                slime.setNoAi(true);
+                var state = ForgeFixtures.saveEntity(slime);
+                state.putString("DeathLootTable", "residenciasaldeoes:military_test_slime");
+                ForgeFixtures.loadEntity(slime, state);
+                slime.setPos(dropSite);
+                f.l.addFreshEntity(slime);
+                slime.hurtServer(f.l, f.player.damageSources().playerAttack(f.player), 50);
+            }
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(() -> check(f.s.countItem(Items.SLIME_BALL) == 8,
+                    "Guard did not collect all real slime drops beyond 25 blocks: " + f.v.position()))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
+                    "Archer did not return to the original post after slime loot"))
+                .thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1100, environment="residenciasaldeoes:batch/military_logistics_ammo")
+    public static void military_logistics_reuses_surplus_and_stops_at_fifty(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(454656, 0, 155648));
+        var origin = h.absolutePos(new BlockPos(8, 35, 8)).offset(area.offset);
+        area.include(origin.offset(-5,0,-6), origin.offset(28,0,8));
+        area.whenReady(h, () -> {
+            var f = fixture(h,35,area.offset,MilitaryRole.ARCHER);
+            clearTestHostiles(f);
+            for (var tile : BlockPos.betweenClosed(f.p.offset(-4,-1,-6), f.p.offset(26,-1,6)))
+                f.l.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift", "INTEGRAL");
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            var own = f.p.east(4).south(2);
+            var guest = f.p.east(17).north(2);
+            var supplier = f.p.east(19);
+            f.l.setBlockAndUpdate(own, Blocks.BARREL.defaultBlockState());
+            f.l.setBlockAndUpdate(guest, Blocks.BARREL.defaultBlockState());
+            f.l.setBlockAndUpdate(supplier, WorkModule.MILITARY.get().defaultBlockState());
+            var peer = ((WorkBlockEntity) f.l.getBlockEntity(supplier)).station();
+            linkMilitaryBarrel(f, f.s, own);
+            peer.profession = Profession.SOLDIER;
+            linkMilitaryBarrel(f, peer, guest);
+            var privateStock = (net.minecraft.world.level.block.entity.BarrelBlockEntity) f.l.getBlockEntity(own);
+            var sharedStock = (net.minecraft.world.level.block.entity.BarrelBlockEntity) f.l.getBlockEntity(guest);
+            sharedStock.setItem(0,new ItemStack(Items.ARROW,64));
+            f.s.setItem(0,new ItemStack(Items.ARROW,64));
+            f.s.setItem(1,new ItemStack(Items.ARROW,36));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(() -> check(f.s.countItem(Items.ARROW) == 50
+                        && privateStock.countItem(Items.ARROW) == 50 && sharedStock.countItem(Items.ARROW) == 64,
+                    "Archer did not deposit its fifty surplus arrows"))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
+                    "Archer did not return from the deposit"))
+                .thenExecute(() -> {
+                    f.s.setItem(0, ItemStack.EMPTY);
+                    f.s.setItem(1, ItemStack.EMPTY);
+                    privateStock.setItem(0,new ItemStack(Items.ARROW,15));
+                    for (int slot = 1; slot < privateStock.getContainerSize(); slot++) privateStock.setItem(slot,ItemStack.EMPTY);
+                })
+                .thenWaitUntil(() -> check(f.s.countItem(Items.ARROW) == 50 && privateStock.isEmpty()
+                        && sharedStock.countItem(Items.ARROW) == 29, "Archer did not top up from the private and shared barrels"))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
+                    "Archer did not return after restocking"))
+                .thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/military_logistics_infinity")
+    public static void military_logistics_infinity_prefers_ordinary_arrows(GameTestHelper h) {
+        var f = fixture(h, 33, BlockPos.ZERO, MilitaryRole.ARCHER);
+        mode(f, Military.Mode.GUARD);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(ForgeFixtures.enchantment(f.l, Enchantments.INFINITY), 1);
+        f.s.equipment.setItem(0, bow);
+        f.s.setItem(0, new ItemStack(Items.SPECTRAL_ARROW, 8));
+        f.s.setItem(1, new ItemStack(Items.ARROW));
+        var enemy = mob(f, EntityType.ZOMBIE, 5);
+        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(5).above()));
+        for (int n=1;n<=6;n++) f.l.setBlockAndUpdate(f.p.east(n),Blocks.STONE.defaultBlockState());
+        Military.bind(f.s,f.v);
+        f.s.military.putLong("drawAt", f.l.getGameTime()-30);
+        Military.combat(f.l,f.s,f.v,enemy);
+        check(f.s.countItem(Items.SPECTRAL_ARROW)==8 && f.s.countItem(Items.ARROW)==1 && bow.getDamageValue()==1,
+            "Infinity selected the spectral stack or consumed the ordinary arrow");
+        f.s.setItem(1, ItemStack.EMPTY);
+        f.s.military.remove("bowReadyAt");
+        f.v.getPersistentData().remove("KraftCityBowReadyAt");
+        var crossbow = new ItemStack(Items.CROSSBOW);
+        crossbow.enchant(ForgeFixtures.enchantment(f.l, Enchantments.INFINITY), 1);
+        f.s.equipment.setItem(0, crossbow);
+        Military.bind(f.s,f.v);
+        f.s.military.putLong("drawAt", f.l.getGameTime()-30);
+        Military.combat(f.l,f.s,f.v,enemy);
+        check(f.s.countItem(Items.SPECTRAL_ARROW)==7 && crossbow.getDamageValue()==1, "Infinity applied to a crossbow");
+        enemy.discard();
+        f.v.discard();
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/military_logistics_mending")
+    public static void military_logistics_mending_spends_earned_xp_once_in_every_specialty(GameTestHelper h) {
+        var f = fixture(h, 32);
+        var weapons = List.of(Items.IRON_SWORD, Items.BOW, Items.CROSSBOW, Items.IRON_SPEAR, MilitaryShields.IRON.get(), Items.IRON_CHESTPLATE);
+        for (int index=0;index<weapons.size();index++) {
+            MilitaryRole.assign(f.s,switch(index) {
+                case 1,2 -> MilitaryRole.ARCHER;
+                case 3 -> MilitaryRole.KNIGHT;
+                default -> MilitaryRole.WARRIOR;
+            });
+            int slot = index<4 ? 0 : index==4 ? 1 : 3;
+            var gear = new ItemStack(weapons.get(index));
+            gear.enchant(ForgeFixtures.enchantment(f.l, Enchantments.MENDING),1);
+            gear.setDamageValue(25);
+            f.s.equipment.setItem(slot, gear);
+            var target = mob(f, EntityType.ZOMBIE, 3);
+            var ledger = WorkforceData.get(f.l);
+            long before = ledger.progress(f.v.getUUID(), Profession.SOLDIER.id()).xp();
+            int reward = target.getExperienceReward(f.l, f.v);
+            check(reward > 0, "Mending fixture spawned a mob without XP");
+            Military.contribute(f.l, target, f.v.getUUID());
+            Military.award(f.l, target, f.v);
+            Military.award(f.l, target, f.v);
+            int repaired = 25 - gear.getDamageValue();
+            long earned = ledger.progress(f.v.getUUID(), Profession.SOLDIER.id()).xp() - before;
+            check(repaired == reward*2 && earned == 0 && f.s.equipment.getItem(slot).getDamageValue() == 25-repaired,
+                "Mending did not spend the XP once on " + gear.getItem());
+            f.s.equipment.setItem(slot, ItemStack.EMPTY);
+            target.discard();
+        }
+        f.v.discard();
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/military_logistics_shields")
+    public static void military_logistics_seven_shields_use_equipment_slots_and_six_new_recipes(GameTestHelper h) {
+        var f = fixture(h, 22);
+        var menu = new SoldierMenu(1, f.player.getInventory(), f.s, null);
+        var shields = List.of(Items.SHIELD,MilitaryShields.STONE.get(),MilitaryShields.IRON.get(),MilitaryShields.GOLD.get(),
+                MilitaryShields.EMERALD.get(),MilitaryShields.DIAMOND.get(),MilitaryShields.NETHERITE.get());
+        for (var shield : shields) {
+            var stack = new ItemStack(shield);
+            check(menu.getSlot(SoldierMenu.GEAR_START+1).mayPlace(stack) && stack.isDamageableItem(), "Shield rejected " + shield);
+            var id = BuiltInRegistries.ITEM.getKey(shield);
+            var recipe = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id);
+            if (shield != Items.SHIELD)
+                check(f.l.getServer().getRecipeManager().byKey(recipe).isPresent(), "Missing shield recipe " + id);
+        }
+        f.v.discard();
+        h.succeed();
+    }
+
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1000, environment="residenciasaldeoes:batch/military_logistics_emergency")
+    public static void military_logistics_defends_worker_behind_closed_gate_and_door(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(458752, 0, 155648));
+        var origin = h.absolutePos(new BlockPos(8, 34, 8)).offset(area.offset);
+        area.include(origin.offset(-8,0,-8), origin.offset(24,0,8));
+        area.whenReady(h, () -> {
+            var f = fixture(h, 34, area.offset, MilitaryRole.WARRIOR);
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            f.s.equipment.setItem(0,new ItemStack(Items.DIAMOND_SWORD));
+            for (var pos : BlockPos.betweenClosed(f.p.offset(-4,-1,-7),f.p.offset(19,-1,7)))
+                f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            for (var pos : BlockPos.betweenClosed(f.p.offset(3,0,-1),f.p.offset(17,2,1)))
+                if (pos.getZ()!=f.p.getZ() || pos.getX()==f.p.getX()+17)
+                    f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            var gate = f.p.east(6);
+            var door = f.p.east(9);
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.EAST));
+            var closed = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
+            f.l.setBlockAndUpdate(door,closed);
+            f.l.setBlockAndUpdate(door.above(),closed.setValue(DoorBlock.HALF,
+                    net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+            var farmerPost = f.p.east(15);
+            f.l.setBlockAndUpdate(farmerPost, WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+            var farmer = IsolatedGameTestArea.spawnVillager(h, new BlockPos(24,34,8), area.offset);
+            farmer.setNoAi(true);
+            farmer.setPos(Vec3.atBottomCenterOf(farmerPost.east()));
+            check(ResidenceData.get(f.l).link(f.l,f.home,farmer).equals("ok"), "Farmer could not be housed");
+            var farm = ((WorkBlockEntity)f.l.getBlockEntity(farmerPost)).station();
+            farm.setItem(31,new ItemStack(Items.EMERALD,20));
+            f.player.setPos(Vec3.atBottomCenterOf(farmerPost));
+            check(Employment.hire(f.player,farm,farmer.getUUID(),Profession.FARMER).equals("ok"), "Farmer could not be hired");
+            var zombie = mob(f,EntityType.ZOMBIE,13);
+            zombie.setPos(Vec3.atBottomCenterOf(f.p.east(13)));
+            zombie.setNoAi(true);
+            zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+            f.v.setNoAi(false);
+            h.startSequence()
+                .thenWaitUntil(() -> check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN), "Emergency did not open gate"))
+                .thenWaitUntil(() -> check(f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Emergency did not open door"))
+                .thenWaitUntil(() -> check(!zombie.isAlive(), "Emergency did not defeat the hostile inside the farm"))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.006
+                    && !f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
+                    && !f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Soldier did not return or did not restore both entrances"))
+                .thenExecute(() -> { farmer.discard(); f.v.discard(); area.release(); }).thenSucceed();
+        });
+    }
+
+    private static void linkMilitaryBarrel(F f, EmploymentData.Station post, BlockPos pos) {
+        var id = UUID.randomUUID();
+        br.com.kraftcity.persistence.KraftBlockMetadata.get(f.l.getBlockEntity(pos))
+                .store("KraftCityDiscardIdentity", UUIDUtil.CODEC, id);
+        post.industry.store("discard_binding_id", UUIDUtil.CODEC, id);
+        post.industry.putLong("discard_binding_pos", pos.asLong());
+        post.setChanged();
+        check(pos.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l, post)), "Barrel not linked");
     }
 
     private static F fixture(GameTestHelper h){

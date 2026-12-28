@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:not",
+      "value": {
+        "type": "neoforge:mod_loaded",
+        "modid": "passiveshield"
+      }
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MFM",
+    "MMM",
+    " M "
+  ],
+  "key": {
+    "M": "minecraft:diamond",
+    "F": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "residenciasaldeoes:diamond_shield"
+  },
+  "category": "equipment"
+}
