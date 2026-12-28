@@ -74,9 +74,9 @@ public final class SoldierMenu extends AbstractContainerMenu {
         if(type==ClickType.PICKUP&&button==1&&getCarried().isEmpty()&&index>=PLAYER_START&&index<slots.size()){
             var source=getSlot(index);
             for(int gear=0;gear<6;gear++){
-                if(!acceptsGear(gear,source.getItem()))continue;
+                if(!validGear(gear,source.getItem()))continue;
                 var destination=getSlot(GEAR_START+gear);
-                if(!destination.hasItem()&&source.mayPickup(actor)){
+                if(!destination.hasItem()&&destination.mayPlace(source.getItem())&&source.mayPickup(actor)){
                     destination.set(source.remove(1));
                     syncEquipment();
                 }
@@ -103,7 +103,7 @@ public final class SoldierMenu extends AbstractContainerMenu {
             if(!moveItemStackTo(stack,PLAYER_START,slots.size(),true))return ItemStack.EMPTY;
         }else{
             int gear=-1;
-            for(int i=0;i<6;i++)if(acceptsGear(i,stack)){gear=i;break;}
+            for(int i=0;i<6;i++)if(validGear(i,stack)){gear=i;break;}
             if(gear>=0){
                 var destination=getSlot(GEAR_START+gear);
                 if(destination.hasItem()||!destination.mayPlace(stack))return ItemStack.EMPTY;

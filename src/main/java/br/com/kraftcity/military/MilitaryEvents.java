@@ -90,6 +90,10 @@ public final class MilitaryEvents {
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public void died(LivingDeathEvent e){
         if(!(e.getEntity().level() instanceof ServerLevel l))return;
+        if (e.getEntity() instanceof net.minecraft.world.entity.animal.equine.Horse horse && MilitaryMount.bound(horse)) {
+            MilitaryMount.died(l, horse);
+            return;
+        }
         if(Military.isSoldier(e.getEntity()))Military.death(l,e.getEntity());
         Military.award(l,e.getEntity(),e.getSource().getEntity()!=null?e.getSource().getEntity():e.getEntity().getKillCredit());
     }

@@ -108,8 +108,13 @@ public final class MilitaryGameTests {
         var targets=new LivingEntity[2];
         h.startSequence().thenWaitUntil(()->check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
                 "Knight did not mount for combat")).thenExecute(()->{
+            var mount = f.v.getVehicle();
+            var obstruction = mount.blockPosition().east(3);
+            for (var pos : BlockPos.betweenClosed(obstruction.north(), obstruction.south().above(2)))
+                f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
             var target=mob(f,EntityType.ZOMBIE,2);
-            target.setPos(f.v.getVehicle().position().add(7,0,0));
+            target.setPos(mount.position().add(7,0,0));
+            check(mount instanceof LivingEntity horse && !horse.hasLineOfSight(target), "Mounted obstacle did not block the direct attack");
             targets[0]=target;
         }).thenWaitUntil(()->check(targets[0].getHealth()<targets[0].getMaxHealth()&&lance.getDamageValue()>0,
                 "Knight's lance did not cause damage and wear")).thenExecute(()->{
@@ -121,8 +126,10 @@ public final class MilitaryGameTests {
         }).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
                 "Unarmed mount did not damage its target")).thenExecute(()->{
             targets[1].discard();
-            Employment.release(f.l,f.v.getUUID());
-            f.v.discard();
+            var mount = f.v.getVehicle();
+            check(mount != null, "Knight dismounted while routing around an obstacle");
+            mount.kill(f.l);
+            check(!mount.isAlive() && !f.v.isAlive(), "Forced death left an independent horse or rider");
         }).thenSucceed();
     }
 
@@ -891,9 +898,9 @@ public final class MilitaryGameTests {
                 &&f.s.equipment.getItem(i).getDamageValue()==3&&br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(f.s.equipment.getItem(i)).getIntOr("MilitaryTest", 0)==i,
                 "Invalid quick equip or changed equipment data at "+i);
         }
-        menu.getSlot(SoldierMenu.PLAYER_START).set(new ItemStack(Items.BOW));
+        menu.getSlot(SoldierMenu.PLAYER_START).set(new ItemStack(Items.DIAMOND_SWORD));
         menu.clicked(SoldierMenu.PLAYER_START,1,net.minecraft.world.inventory.ClickType.PICKUP,f.player);
-        check(menu.getSlot(SoldierMenu.PLAYER_START).getItem().is(Items.BOW)&&f.s.equipment.getItem(0).is(gear[0]),"Occupied destination overwritten");
+        check(menu.getSlot(SoldierMenu.PLAYER_START).getItem().is(Items.DIAMOND_SWORD)&&f.s.equipment.getItem(0).is(gear[0]),"Occupied destination overwritten");
         check(menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()<31&&slot.isActive()).count()==9,
             "Military inventory must show nine storage slots");
         h.succeed();
@@ -908,6 +915,7 @@ public final class MilitaryGameTests {
         for(int i=0;i<9;i++)f.s.setItem(i,new ItemStack(Items.COBBLESTONE,64));
         for(int i=0;i<kinds.size();i++){
             int gear=Math.max(0,i-3);
+            if (i == 2) MilitaryRole.assign(f.s, MilitaryRole.ARCHER);
             var stack=new ItemStack(kinds.get(i));
             stack.setDamageValue(3);
             stack.enchant(br.com.kraftcity.test.ForgeFixtures.enchantment(f.l, Enchantments.UNBREAKING),1);
@@ -928,6 +936,15 @@ public final class MilitaryGameTests {
             check(!menu.getSlot(source).hasItem()&&ItemStack.matches(stack,f.s.equipment.getItem(gear)),"Shift slot "+gear);
             f.s.equipment.setItem(gear,ItemStack.EMPTY);
         }
+        var incompatible = new ItemStack(Items.IRON_SWORD);
+        menu.getSlot(SoldierMenu.PLAYER_START).set(incompatible);
+        f.s.setItem(8, ItemStack.EMPTY);
+        menu.clicked(SoldierMenu.PLAYER_START, 1, net.minecraft.world.inventory.ClickType.PICKUP, f.player);
+        check(menu.quickMoveStack(f.player, SoldierMenu.PLAYER_START).isEmpty()
+                && menu.getCarried().isEmpty()
+                && menu.getSlot(SoldierMenu.PLAYER_START).getItem() == incompatible
+                && f.s.equipment.getItem(0).isEmpty() && f.s.getItem(8).isEmpty(),
+                "An archer equipped or stored a sword through an equipment shortcut");
         menu.legacyStorage=true;
         check(menu.getSlot(31).isActive()&&menu.getSlot(31).hasItem()&&!menu.getSlot(31).mayPlace(new ItemStack(Items.EMERALD)),
             "Legacy payment recovery");
@@ -1455,10 +1472,11 @@ public final class MilitaryGameTests {
             check(f.s.getItem(0).getCount()==2&&f.v.position().distanceToSqr(post)<.01,"Guard bow fired incorrectly or abandoned the post");
             f.s.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
             Military.bind(f.s,f.v);
-            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(10).above()));
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(16).above()));
             Military.combat(f.l,f.s,f.v,enemy);
-            check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone(),"Crossbow chased a target beyond its own range");
-            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(4).above()));
+            check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone(),"Crossbow chased a target beyond 15 blocks");
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(15).above()));
+            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target at 15 blocks did not enter crossbow range");
             Military.combat(f.l,f.s,f.v,enemy);
             check(f.v.isUsingItem()&&f.s.getItem(0).getCount()==2,"The crossbow skipped its load");
         }).thenIdle(26).thenExecute(()->{
@@ -2589,6 +2607,8 @@ public final class MilitaryGameTests {
     private static void exerciseDownhillProjectiles(GameTestHelper h,IsolatedGameTestArea area){
         var f=fixture(h,20,area.offset);
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
+        Military.select(f.s, net.minecraft.world.entity.EntityType.SPIDER, true);
+        Military.select(f.s, net.minecraft.world.entity.EntityType.CAVE_SPIDER, true);
         var spider=mob(f,net.minecraft.world.entity.EntityType.SPIDER,5);
         // Other batches can leave players far from this fixture, triggering vanilla despawn.
         spider.setPersistenceRequired();

@@ -142,6 +142,30 @@ public final class MilitaryMount {
         station.setChanged();
     }
 
+    static void stop(Villager rider) {
+        var horse = ridden(rider);
+        if (horse == null) return;
+        horse.getNavigation().stop();
+        NEXT_ROUTE.remove(horse);
+    }
+
+    static void dismount(Villager rider) {
+        if (ridden(rider) == null) return;
+        stop(rider);
+        rider.stopRiding();
+    }
+
+    static void died(ServerLevel level, Horse horse) {
+        var station = station(level, horse);
+        if (station == null) return;
+        if (level.getEntity(station.worker) instanceof Villager rider && rider.isAlive()) {
+            rider.kill(level);
+        } else {
+            station.military.putFloat(PENDING_HEALTH, 0);
+            station.setChanged();
+        }
+    }
+
     static boolean beforeDuty(ServerLevel level, EmploymentData.Station station, Villager rider) {
         if (!knight(station)) return false;
         var horse = linked(level, station);
@@ -162,10 +186,7 @@ public final class MilitaryMount {
         if (!rest && ridden(rider) != null && ResidenceData.get(level).residentHunger(rider.getUUID()) < ResidentHunger.MEAL_THRESHOLD)
             rest = ResidentialMeals.hasMealToApproach(level, rider);
         if (rest) {
-            if (ridden(rider) != null) {
-                rider.stopRiding();
-                horse.getNavigation().stop();
-            }
+            dismount(rider);
             return false;
         }
         if (horse == null && !station.military.contains(HORSE) && rider.tickCount % 20 == 0) horse = create(level, station, rider);

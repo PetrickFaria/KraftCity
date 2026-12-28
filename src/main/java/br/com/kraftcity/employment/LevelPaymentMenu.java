@@ -40,7 +40,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public LevelPaymentMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, data.readUUID(), data.readUUID(), data.readEnum(Profession.class),
                 data.readVarInt(), data.readLong(), data.readUtf(256),null,
-                data.readBoolean() ? data.readEnum(MilitaryRole.class) : null);
+                data.isReadable() && data.readBoolean() ? data.readEnum(MilitaryRole.class) : null);
     }
 
     LevelPaymentMenu(int id, Inventory inventory, UUID stationId, UUID worker, Profession profession,

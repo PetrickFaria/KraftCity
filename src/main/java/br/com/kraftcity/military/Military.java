@@ -477,6 +477,7 @@ public final class Military {
         MilitaryMelee.clear(soldier);
         MilitaryArea.clearRoutes(soldier);
         soldier.getNavigation().stop();
+        MilitaryMount.stop(soldier);
         soldier.stopUsingItem();
         station.military.remove("target");
         station.military.remove("drawAt");
@@ -624,11 +625,13 @@ public final class Military {
         stats(l,v);
         var area=new MilitaryArea(s);
         if (br.com.kraftcity.employment.ResidentWaterEscape.active(v)) {
+            MilitaryMount.dismount(v);
             if(s.military.contains("drawAt")){s.military.remove("drawAt");s.setChanged();}
             heal(l,v);
             return;
         }
         if(Employment.fleeing(v)){
+            MilitaryMount.dismount(v);
             heal(l,v);
             return;
         }
