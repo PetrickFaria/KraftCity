@@ -1,0 +1,43 @@
+name: Recheck bedside-free nighttime door closure
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/night-door-recheck.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: door
+            test: night_door_task_resumes_inside_wandering_without_bed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Exercise the residence fixture in four independent native runs
+        env:
+          TEST: ${{ matrix.test }}
+        run: |
+          set -uo pipefail
+          mkdir evidence
+          status=0
+          for attempt in 1 2 3 4; do
+            bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$TEST" runGameTestServer > "evidence/$attempt.log" 2>&1
+            code=$?
+            echo "Attempt $attempt exit: $code"
+            if (( code != 0 )); then status=$code; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herd-${{ matrix.name }}
+          path: evidence/
