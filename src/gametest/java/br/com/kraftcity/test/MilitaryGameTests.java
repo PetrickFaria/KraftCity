@@ -227,6 +227,46 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/knight_guard_approach_reopened")
+    public static void knight_stays_mounted_when_the_guard_approach_reopens(GameTestHelper h) {
+        var island=new IsolatedGameTestArea(h,new BlockPos(529408,0,155648));
+        var origin=h.absolutePos(new BlockPos(8,34,8)).offset(island.offset);
+        island.include(origin.offset(-14,0,-14),origin.offset(14,2,14));
+        island.whenReady(h,()->{
+            for (var tile:BlockPos.betweenClosed(origin.offset(-12,0,-12),origin.offset(12,0,12)))
+                h.getLevel().setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,34,island.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            f.v.setNoAi(false);
+            var post=f.p.above();
+            var center=Vec3.atBottomCenterOf(post);
+            var horse=new net.minecraft.world.entity.animal.equine.Horse[1];
+            var dismounted=new boolean[1];
+            h.startSequence().thenWaitUntil(()->{
+                if (f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse mount) horse[0]=mount;
+                check(horse[0]!=null && horse[0].distanceToSqr(center)<.0056,"Mounted guard not centered initially");
+            }).thenExecute(()->{
+                horse[0].setPos(center.add(7,0,0));
+                horse[0].setOnGround(true);
+                f.l.setBlockAndUpdate(post,Blocks.OAK_FENCE.defaultBlockState());
+            }).thenIdle(5).thenExecute(()->{
+                check(f.v.getVehicle()==horse[0],"The horse parked before reaching the post");
+                f.l.removeBlock(post,false);
+            }).thenWaitUntil(()->{
+                dismounted[0]|=f.v.getVehicle()!=horse[0];
+                check(horse[0].distanceToSqr(center)<.0056,"The guard failed to reach the reopened post");
+            }).thenIdle(16).thenExecute(()->{
+                check(!dismounted[0]&&f.v.getVehicle()==horse[0],"The guard dismounted even though the post reopened");
+                check(horse[0].distanceToSqr(center)<.0056,"The mounted guard left the post center");
+                f.v.discard();
+                island.release();
+            }).thenSucceed();
+        });
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=600, environment="residenciasaldeoes:batch/military_revision_patrol_ladder")
     public static void military_revision_archer_leaves_a_guard_tower_to_patrol_and_returns(GameTestHelper h) {
         var f=fixture(h,35,BlockPos.ZERO,MilitaryRole.ARCHER);
@@ -562,8 +602,12 @@ public final class MilitaryGameTests {
                 check(EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id)
                         .military.read("horse",UUIDUtil.CODEC).orElseThrow().equals(mounted[0].getUUID()),
                         "Mount association was lost while the rider slept");
+                var oldParking=f.p.west().above();
+                mounted[0].setPos(Vec3.atBottomCenterOf(oldParking));
+                mounted[0].setOnGround(true);
+                f.s.military.putLong("mount_parking_position",oldParking.asLong());
             }).thenIdle(35).thenExecute(()->{
-                check(mounted[0].distanceToSqr(postCenter)<.14 && !mounted[0].isVehicle(),"Parked horse wandered on a patrol setting");
+                check(mounted[0].distanceToSqr(postCenter)<.0056 && !mounted[0].isVehicle(),"Unattended horse did not reclaim its open post");
                 mode(f,Military.Mode.GUARD);
                 ForgeFixtures.setDayTime(f.l,1000);
             }).thenWaitUntil(()->check(f.v.getVehicle()==mounted[0] && mounted[0].distanceToSqr(postCenter)<.14,

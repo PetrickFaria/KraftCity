@@ -343,12 +343,34 @@ public final class MilitaryMount {
         var horse = ridden(rider);
         if (horse == null) return true;
         if (!arrangeParking(level,station,horse,reason)) return false;
+        if (reason==OnFoot.GUARD && resumeMountedGuard(level,station,horse)) return false;
         dismount(rider);
         recordParking(station,horse,reason);
         facePost(level, station, horse);
         var claim = horse.getBoundingBox().inflate(12);
         for (var attacker : level.getEntitiesOfClass(Mob.class,claim,mob -> mob.getTarget() == horse
                 && MilitaryHostility.automaticallyHostile(mob))) attacker.setTarget(redirectParkedTarget(level,attacker,horse));
+        return true;
+    }
+
+    private static boolean resumeMountedGuard(ServerLevel level, EmploymentData.Station station, Horse horse) {
+        var post=station.pos.above();
+        var parking=PARK_DESTINATIONS.get(horse);
+        if (parking==null) return false;
+        if (post.equals(parking.position())) {
+            PARK_DESTINATIONS.remove(horse);
+            facePost(level,station,horse);
+            return true;
+        }
+        // A fallback can become a straight approach while the horse is walking to it. Recheck
+        // the short corridor before dismounting, just as when the original approach reached center.
+        if (!clearShortApproach(level,horse,post)) return false;
+        var arrival=anchor(level,horse,new MilitaryArea(station),post,.8);
+        if (arrival==Arrival.BLOCKED) return false;
+        if (arrival==Arrival.ARRIVED) {
+            PARK_DESTINATIONS.remove(horse);
+            facePost(level,station,horse);
+        } else PARK_DESTINATIONS.put(horse,new Parking(OnFoot.GUARD,post,0));
         return true;
     }
 
@@ -362,8 +384,16 @@ public final class MilitaryMount {
 
     static void holdParked(ServerLevel level,EmploymentData.Station station,Horse horse) {
         if (horse.isVehicle() || !station.military.contains(PARK_POSITION)) return;
-        var point=BlockPos.of(station.military.getLongOr(PARK_POSITION,station.pos.above().asLong()));
-        var arrival=anchor(level,horse,new MilitaryArea(station),point,.55);
+        var post=station.pos.above();
+        var point=BlockPos.of(station.military.getLongOr(PARK_POSITION,post.asLong()));
+        var area=new MilitaryArea(station);
+        if (!point.equals(post) && horse.tickCount%10==0 && clearShortApproach(level,horse,post)
+                && anchor(level,horse,area,post,.55)!=Arrival.BLOCKED) {
+            station.military.putLong(PARK_POSITION,post.asLong());
+            station.setChanged();
+            return;
+        }
+        var arrival=anchor(level,horse,area,point,.55);
         if (arrival==Arrival.BLOCKED) {
             var reason=parkedFor(station);
             if (reason!=null && arrangeParking(level,station,horse,reason)) recordParking(station,horse,reason);
@@ -406,6 +436,18 @@ public final class MilitaryMount {
         }
         PARK_DESTINATIONS.put(horse,new Parking(reason,null,level.getGameTime()+16));
         return false;
+    }
+
+    private static boolean clearShortApproach(ServerLevel level, Horse horse, BlockPos feet) {
+        var from=horse.position();
+        var offset=Vec3.atBottomCenterOf(feet).subtract(from);
+        if (Math.abs(offset.y)>.18 || offset.horizontalDistanceSqr()>9.61 || !supported(level,feet)) return false;
+        for (int step=1;step<4;step++) {
+            var progress=offset.scale(step*.25);
+            if (!supported(level,BlockPos.containing(from.add(progress)))
+                    || !level.noBlockCollision(horse,horse.getBoundingBox().move(progress))) return false;
+        }
+        return true;
     }
 
     private static Arrival anchor(ServerLevel level, Horse horse, MilitaryArea area, BlockPos feet, double speed) {
