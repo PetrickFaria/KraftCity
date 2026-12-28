@@ -762,7 +762,7 @@ public final class CommerceGameTests {
         butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
         butcher.v.setNoAi(false);
         h.onEachTick(()->{
-            if (h.getTick()%20!=0 || grill.l.getDayTime()<12000) return;
+            if (h.getTick()%10!=0 || grill.l.getDayTime()<12000) return;
             var gate=butcher.p.west(3).above();
             com.mojang.logging.LogUtils.getLogger().info(
                 "CHAIN_DIAG tick={} time={} worker={} nav={} chest={} gate={} stock={} chestBeef={} state={}",
@@ -777,7 +777,13 @@ public final class CommerceGameTests {
         }).thenWaitUntil(()->{
             check(count(butcher,Items.BEEF)>0,"adult loot did not reach the butcher's stock");
             check(chest.countItem(Items.BEEF)==0,"adult loot was discarded during the shift");
-        }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l, 12000))
+        }).thenExecute(()->{
+            com.mojang.logging.LogUtils.getLogger().info(
+                "CHAIN_START tick={} gameTime={} worker={} post={} chest={} ground={} stock={}",
+                h.getTick(),grill.l.getGameTime(),butcher.v.position(),butcher.p,chestPos,
+                grill.l.getBlockState(butcher.v.blockPosition().below()),count(butcher,Items.BEEF));
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l, 12000);
+        })
             .thenWaitUntil(()->{
                 FarmerLogistics.beforeHome(grill.l,butcher.v);
                 check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard: worker="+butcher.v.position()
