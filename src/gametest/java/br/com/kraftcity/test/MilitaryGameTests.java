@@ -752,6 +752,37 @@ public final class MilitaryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=700,
+            environment="residenciasaldeoes:batch/knight_follow_rough_route")
+    public static void knight_follows_owner_around_a_wall_while_mounted(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(495616,0,155648));
+        var center=h.absolutePos(new BlockPos(8,35,8)).offset(area.offset);
+        area.include(center.offset(-14,0,-14),center.offset(16,0,14));
+        area.whenReady(h,()->{
+            for (var cell:BlockPos.betweenClosed(center.offset(-12,0,-12),center.offset(15,0,12)))
+                h.getLevel().setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,35,area.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.FOLLOW);
+            f.s.military.putString("shift","INTEGRAL");
+            for (var block:BlockPos.betweenClosed(f.p.offset(4,1,-5),f.p.offset(4,3,5)))
+                f.l.setBlockAndUpdate(block,Blocks.COBBLESTONE.defaultBlockState());
+            f.l.addNewPlayer(f.player);
+            f.v.setNoAi(false);
+            var first=new net.minecraft.world.entity.animal.equine.Horse[1];
+            h.startSequence().thenWaitUntil(()->{
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                        "The following knight did not mount");
+                first[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
+            }).thenExecute(()->f.player.setPos(Vec3.atBottomCenterOf(f.p.east(11).above())))
+            .thenWaitUntil(()->check(f.v.getVehicle()==first[0] && first[0].getX()>f.p.getX()+5
+                    && first[0].distanceToSqr(f.player)<=49,
+                    "The horse did not follow around the wall at "+first[0].position()
+                            +" for owner "+f.player.position()))
+            .thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
     private static void fightNativeSlimes(GameTestHelper h,MilitaryRole role,Military.Mode mode,BlockPos offset) {
         var area=new IsolatedGameTestArea(h,offset);
         var origin=h.absolutePos(new BlockPos(8,35,8)).offset(area.offset);

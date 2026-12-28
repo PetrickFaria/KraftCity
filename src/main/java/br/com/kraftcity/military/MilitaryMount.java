@@ -577,8 +577,8 @@ public final class MilitaryMount {
         if (now<NEXT_ROUTE.getOrDefault(horse,Long.MIN_VALUE)) return;
         if (mode==Military.Mode.FOLLOW) {
             var player=Military.linkedPlayer(level,station);
-            if (player!=null&&horse.distanceToSqr(player)>49)
-                move(level,horse,area,area.nearest(player.position()),.85, point -> true);
+            if (player!=null && horse.distanceToSqr(player)>49)
+                follow(level,horse,area,area.nearest(player.position()));
         } else {
             for (int attempt=0;attempt<8;attempt++) {
                 var point=horse.blockPosition().offset(horse.getRandom().nextInt(19)-9,0,horse.getRandom().nextInt(19)-9);
@@ -587,6 +587,25 @@ public final class MilitaryMount {
             }
         }
         NEXT_ROUTE.put(horse,now+25);
+    }
+
+    private static void follow(ServerLevel level,Horse horse,MilitaryArea area,Vec3 destination) {
+        if (move(level,horse,area,destination,.85,point -> true)) return;
+        var target=BlockPos.containing(destination);
+        for (var side:Direction.Plane.HORIZONTAL) {
+            var nearby=target.relative(side,3);
+            if (supported(level,nearby)
+                    && move(level,horse,area,Vec3.atBottomCenterOf(nearby),.85,point -> true)) return;
+        }
+        // A villager-sized opening can make the direct path to the player unusable by the horse.
+        // Try a short approach on either side before asking navigation for the endpoint again.
+        var forward=destination.subtract(horse.position()).multiply(1,0,1).normalize();
+        var across=new Vec3(forward.z,0,-forward.x);
+        for (int side : new int[]{1,-1}) {
+            var turn=BlockPos.containing(horse.position().add(forward.scale(2)).add(across.scale(5*side)));
+            if (supported(level,turn)
+                    && move(level,horse,area,Vec3.atBottomCenterOf(turn),.85,point -> true)) return;
+        }
     }
 
     static boolean attack(ServerLevel level, EmploymentData.Station station, Villager rider, LivingEntity target,
