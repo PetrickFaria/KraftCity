@@ -1,0 +1,48 @@
+name: Verify the foreign-ladder GameTest
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/foreign-ladder-regression.yml]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Verify the original behavior and the fix against the same test
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          if [[ "$VARIANT" == before ]]; then
+            reference=3b3ac5f43fb38f256357f529530a5ad62a56aecd
+            git fetch --quiet --depth=1 origin "$reference"
+            for file in src/main/java/br/com/residenciasaldeoes/VillagerResidenceEvents.java src/main/java/br/com/kraftcity/employment/ResidentialLadderRoute.java; do
+              git show "$reference:$file" > "$file"
+            done
+          fi
+          result=0
+          bash gradlew --no-daemon -Pgametest_filter='residenciasaldeoes:resting_soldier_descends_a_foreign_ladder_and_sleeps_at_home' runGameTestServer > foreign-ladder.log 2>&1 || result=$?
+          if [[ "$VARIANT" == before ]]; then
+            test "$result" -ne 0
+            grep -F 'Soldier did not reach its bed after starting above a foreign ladder' foreign-ladder.log
+          else
+            test "$result" -eq 0
+            grep -F 'All 1 required tests passed' foreign-ladder.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foreign-ladder-${{ matrix.variant }}
+          path: foreign-ladder.log

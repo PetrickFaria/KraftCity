@@ -1569,6 +1569,59 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,
+        environment="residenciasaldeoes:batch/soldier_foreign_ladder_top")
+    public static void resting_soldier_descends_a_foreign_ladder_and_sleeps_at_home(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(327680, 0, 263168));
+        var home = h.absolutePos(new BlockPos(2, 38, 2)).offset(area.offset);
+        area.include(home.offset(-5, 0, -5), home.offset(30, 0, 9));
+        area.whenReady(h, () -> {
+            var f = fixture(h, 38, area.offset);
+            clearTestHostiles(f);
+            var shaft = home.east(24).south(2);
+            var top = shaft.above(5);
+            for (var cell : BlockPos.betweenClosed(home.offset(-5, 0, -5), home.offset(30, 0, 9))) {
+                if (!cell.equals(home) && !cell.equals(f.p)) f.l.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+            }
+            for (var cell : BlockPos.betweenClosed(top.offset(-1, -1, -2), top.offset(4, -1, 2))) {
+                if (!cell.equals(top.below())) f.l.setBlockAndUpdate(cell, Blocks.OAK_PLANKS.defaultBlockState());
+                if (cell.getX() == top.getX() - 1 || cell.getX() == top.getX() + 4
+                        || Math.abs(cell.getZ() - top.getZ()) == 2) {
+                    f.l.setBlockAndUpdate(cell.above(), Blocks.STONE.defaultBlockState());
+                    f.l.setBlockAndUpdate(cell.above(2), Blocks.STONE.defaultBlockState());
+                }
+            }
+            var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST);
+            for (int y = 1; y <= 4; y++) {
+                var rung = shaft.above(y);
+                f.l.setBlockAndUpdate(rung.west(), Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(rung, ladder);
+            }
+
+            var bed = protectionBed(f);
+            mode(f, Military.Mode.FREE);
+            f.s.military.putString("shift", Military.Shift.NIGHT.name());
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+            ForgeFixtures.setDayTime(f.l, 4000);
+            f.v.setPos(top.getX() + .31, top.getY(), top.getZ() + .5);
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+
+            var descended = new java.util.concurrent.atomic.AtomicBoolean();
+            h.onEachTick(() -> {
+                var feet = f.v.blockPosition();
+                if (feet.getX() == shaft.getX() && feet.getZ() == shaft.getZ()
+                        && feet.getY() > shaft.getY() && feet.getY() < top.getY()) descended.set(true);
+            });
+            h.startSequence().thenWaitUntil(() -> {
+                check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
+                        "Soldier did not reach its bed after starting above a foreign ladder: " + f.v.position());
+                check(descended.get(), "The soldier did not descend the connected ladder");
+                check(f.v.getUUID().equals(f.s.worker), "The soldier lost the original station");
+            }).thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
+        });
+    }
+
     private static void verifyRaisedArcher(GameTestHelper h,int height,boolean temporaryObstruction,boolean shareEntrance){
         var f=fixture(h,56);
         var shaft=f.p.north();
