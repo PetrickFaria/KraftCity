@@ -1,0 +1,27 @@
+name: Revalidate the affected NeoForge shard
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/revalidate-residential-shard.yml]
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b3ac5f43fb38f256357f529530a5ad62a56aecd
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the shard that failed the official validation
+        run: python3 tools/run_gametest_shards.py run 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-residential-shard-six
+          path: build/gametest-part/
