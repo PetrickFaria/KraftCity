@@ -53,7 +53,9 @@ public final class MilitaryVisualCheck {
 
     private static final BlockPos POST=new BlockPos(174,-57,40), HOME=POST.offset(-3,-1,0);
     private static volatile UUID worker,enemy;
-    private static volatile boolean won,finished;
+    private static volatile boolean won,guardReturned,finished;
+    private static final int GUARD_RETURN_TICKS=135;
+    private static long checkGuardAt;
     private static volatile ItemStack savedWeapon,savedAmmo;
     private static boolean bowPose,crossbowPose;
     private static volatile boolean bowFired,crossbowFired;
@@ -251,24 +253,11 @@ public final class MilitaryVisualCheck {
             check(!Military.authorized(l,station,guard,creeper)&&Military.selected(station,net.minecraft.world.entity.EntityType.ZOMBIE),"Integrated hostile policy");creeper.discard();
             Military.select(station(l),net.minecraft.world.entity.EntityType.COW,true);var cow=net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);l.addFreshEntity(cow);enemy=cow.getUUID();});
         if(t==230)capture(mc,"visual-military-attack.png");
-        if(t>210&&t%10==0&&!won)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var cow=l.getEntity(enemy);if(cow==null||!cow.isAlive()){var s=station(l);check(s.equipment.getItem(0).getDamageValue()>0&&WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp()>0,"No real military hit/XP");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);won=true;System.out.println("MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED");}});
-        if(won&&wonAt<0)wonAt=t;
+        if(t>210&&t%10==0&&!won)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var cow=l.getEntity(enemy);if(cow==null||!cow.isAlive()){var s=station(l);check(s.equipment.getItem(0).getDamageValue()>0&&WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp()>0,"No real military hit/XP");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);checkGuardAt=l.getGameTime()+GUARD_RETURN_TICKS;won=true;System.out.println("MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED");}});
+        // The render client can advance while a busy integrated server falls behind.
+        if(won&&!guardReturned&&t%5==0)mc.getSingleplayerServer().execute(()->checkGuardReturn(mc));
+        if(guardReturned&&wonAt<0)wonAt=t-GUARD_RETURN_TICKS;
         if(wonAt>=0){int elapsed=t-wonAt;
-            if(elapsed==135)mc.getSingleplayerServer().execute(()->{
-                var l=player(mc).level();var s=station(l);var v=(Villager)l.getEntity(worker);
-                var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)l.getBlockEntity(POST.west(2).south(2));
-                check(chest.isEmpty()&&s.countItem(Items.ARROW)==16,"Daytime patrol lost or prematurely unloaded partial stock");
-                check(l.isThundering()&&v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,
-                    "Guard did not physically return during thunder");
-                l.setWeatherParameters(12000,0,false,false);
-                l.setRainLevel(0);
-                l.setThunderLevel(0);
-                Military.select(s,net.minecraft.world.entity.EntityType.COW,false);
-                s.military.putString("mode","FREE");
-                System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");
-                System.out.println("MILITARY_GUARD_RETURN_PASSED");
-                System.out.println("MILITARY_GUARD_RETURN_IN_THUNDER_RENDERED");
-            });
             if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,net.minecraft.world.entity.EntityType.COW,false);});
             if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurtServer((net.minecraft.server.level.ServerLevel) cow.level(), player(mc).damageSources().playerAttack(player(mc)),1);check(s.military.read("orderedTarget", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Player hit did not authorize follow");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=net.minecraft.world.entity.EntityType.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 var living=(Villager)l.getEntity(worker);
@@ -289,6 +278,27 @@ public final class MilitaryVisualCheck {
         }
         check(t<1500,"Military visual combat/return timed out at ranged step "+rangedClock+" ("+rangedState+")");
     }
+    private static void checkGuardReturn(Minecraft client){
+        var level=player(client).level();
+        if(guardReturned||level.getGameTime()<checkGuardAt)return;
+        var station=station(level);
+        var workerEntity=(Villager)level.getEntity(worker);
+        var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)level.getBlockEntity(POST.west(2).south(2));
+        check(chest.isEmpty()&&station.countItem(Items.ARROW)==16,"Daytime patrol lost or prematurely unloaded partial stock");
+        check(level.isThundering()&&workerEntity.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,
+            "Guard did not physically return during thunder: position="+workerEntity.position()
+                +" path="+workerEntity.getNavigation().getTargetPos()+" weather="+level.isThundering());
+        level.setWeatherParameters(12000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+        Military.select(station,net.minecraft.world.entity.EntityType.COW,false);
+        station.military.putString("mode","FREE");
+        guardReturned=true;
+        System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");
+        System.out.println("MILITARY_GUARD_RETURN_PASSED");
+        System.out.println("MILITARY_GUARD_RETURN_IN_THUNDER_RENDERED");
+    }
+
     private static void verifyScreenFits(Minecraft mc){
         var screen=(SoldierScreen)mc.screen;
         int oldWidth=screen.width,oldHeight=screen.height;
