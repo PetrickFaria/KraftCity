@@ -769,8 +769,18 @@ public final class CommerceGameTests {
         }).thenWaitUntil(()->{
             check(count(butcher,Items.BEEF)>0,"adult loot did not reach the butcher's stock");
             check(chest.countItem(Items.BEEF)==0,"adult loot was discarded during the shift");
-        }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l, 12000))
-            .thenWaitUntil(()->{
+        }).thenExecute(()->{
+            // Keep the two surviving breeders in the east of the pen while the worker takes the west aisle.
+            var breeders=butcher.l.getEntitiesOfClass(net.minecraft.world.entity.animal.cow.Cow.class,
+                    IndustrialWork.area(grill.l,butcher.s),net.minecraft.world.entity.LivingEntity::isAlive);
+            check(breeders.size()==2,"Evening discard must preserve both adult breeders");
+            for (int index=0; index<breeders.size(); index++) {
+                var breeder=breeders.get(index);
+                breeder.setPos(Vec3.atBottomCenterOf(butcher.p.east(2).south(index).above()));
+                breeder.setNoAi(true);
+            }
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(grill.l,12000);
+        }).thenWaitUntil(()->{
                 FarmerLogistics.beforeHome(grill.l,butcher.v);
                 check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard: worker="+butcher.v.position()
                     +" path="+butcher.v.getNavigation().getTargetPos()+" station="+butcher.s.industry+" stock="+count(butcher,Items.BEEF));

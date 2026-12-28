@@ -119,6 +119,7 @@ jobs:
             build/screenshots/
             client-console.log
             client-restore-console.log
+            military-client-*.log
             run/crash-reports/
 
   publish:

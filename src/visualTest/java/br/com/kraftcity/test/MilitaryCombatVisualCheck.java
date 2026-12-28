@@ -183,7 +183,7 @@ public final class MilitaryCombatVisualCheck {
             server(client, player -> {
                 var knight=(Villager)player.level().getEntity(riderId);
                 var home=ResidenceData.get(player.level()).owner(riderId);
-                var bed=home.pos.east();
+                var bed=home.pos.east().above();
                 var foot=ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
                         .setValue(net.minecraft.world.level.block.BedBlock.FACING,net.minecraft.core.Direction.NORTH);
                 player.level().setBlockAndUpdate(bed.south(),foot);
@@ -222,6 +222,7 @@ public final class MilitaryCombatVisualCheck {
             stage++;
         } else if (stage == 20) {
             client.player.closeContainer();
+            client.options.keyUse.setDown(true);
             server(client, player -> holdShield(player, net.minecraft.world.InteractionHand.MAIN_HAND,
                     new ItemStack(MilitaryShields.EMERALD.get())));
             stage++;
@@ -238,6 +239,7 @@ public final class MilitaryCombatVisualCheck {
             capture("shield-third-person-off-blocking");
             stage++;
         } else if (stage == 23) {
+            client.options.keyUse.setDown(false);
             client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
             System.out.println("MILITARY_REAL_COMBAT_POSES_AND_TWO_SHORTAGE_EPISODES_PASSED");
             System.out.println("MILITARY_NATIVE_SHIELD_SPRITES_AND_BOTH_HORSE_INTERACTIONS_PASSED");

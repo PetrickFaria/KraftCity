@@ -738,10 +738,13 @@ public final class IndustryGameTests {
                     f.l.setBlockAndUpdate(floor.above(),Blocks.OAK_FENCE.defaultBlockState());
             }
             var adults=new ArrayList<Cow>();
-            for(int z:new int[]{-5,-2,3})for(int x:new int[]{-2,-1}){
-                var cow=penAnimal(f,net.minecraft.world.entity.EntityType.COW,f.p.offset(x,0,z));
-                cow.setNoAi(true);
-                adults.add(cow);
+            // Each pair has room to court without a nearby pair blocking its approach.
+            for (var paddock : List.of(f.p.offset(-6,0,-5), f.p.offset(4,0,-5), f.p.offset(-6,0,5))) {
+                for (int x=0; x<2; x++) {
+                    var cow=penAnimal(f,net.minecraft.world.entity.EntityType.COW,paddock.east(x));
+                    cow.setNoAi(true);
+                    adults.add(cow);
+                }
             }
             f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
             f.v.setNoAi(false);

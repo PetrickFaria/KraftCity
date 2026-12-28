@@ -328,3 +328,24 @@ missing=Path('build/screenshots/visual-builder-missing.png')
 if not missing.is_file() or missing.stat().st_mtime<restore_started:fail('Fresh builder material shortage screenshot missing.')
 complete=Path('build/screenshots/visual-builder-complete-world.png')
 if not complete.is_file() or complete.stat().st_mtime<restore_started:fail('Fresh completed builder world screenshot missing.')
+
+# Use an independent save with a mounted Knight and a parked horse.
+military_world = Path('run/saves/military-combat-visual')
+if military_world.exists():
+    shutil.rmtree(military_world)
+for stage, flags, marker in (
+    ('combat', [], 'MILITARY_NATIVE_SHIELD_SPRITES_AND_BOTH_HORSE_INTERACTIONS_PASSED'),
+    ('restore', ['-Pvisual_restore=true'], 'MILITARY_MOUNTED_AND_PARKED_KNIGHTS_REOPENED_AND_RESUMED_DUTY'),
+):
+    military_log = Path(f'military-client-{stage}.log')
+    started = time.time()
+    with military_log.open('w') as out:
+        status = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1920x1080x24', 'bash', 'gradlew',
+                                 '--no-daemon', '-Pvisual_check=true', '-Pmilitary_combat_poses=true', *flags, 'runClient'],
+                                stdout=out, stderr=subprocess.STDOUT)
+    military_output = military_log.read_text(errors='replace')
+    print('\n'.join(military_output.splitlines()[-20:]))
+    if status.returncode:
+        report_client_crash(started)
+    if status.returncode or marker not in military_output:
+        fail(f'Military real-client {stage} scenario did not complete.')

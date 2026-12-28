@@ -338,13 +338,15 @@ public final class MilitaryGameTests {
         var menu = new SoldierMenu(1, f.player.getInventory(), f.s, null);
         var shields = List.of(Items.SHIELD,MilitaryShields.STONE.get(),MilitaryShields.IRON.get(),MilitaryShields.GOLD.get(),
                 MilitaryShields.EMERALD.get(),MilitaryShields.DIAMOND.get(),MilitaryShields.NETHERITE.get());
+        boolean standalone = !net.neoforged.fml.ModList.get().isLoaded(MilitaryShields.PASSIVE_SHIELD);
         for (var shield : shields) {
             var stack = new ItemStack(shield);
             check(menu.getSlot(SoldierMenu.GEAR_START+1).mayPlace(stack) && stack.isDamageableItem(), "Shield rejected " + shield);
             var id = BuiltInRegistries.ITEM.getKey(shield);
             var recipe = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id);
             if (shield != Items.SHIELD)
-                check(f.l.getServer().getRecipeManager().byKey(recipe).isPresent(), "Missing shield recipe " + id);
+                check(f.l.getServer().getRecipeManager().byKey(recipe).isPresent() == standalone,
+                        "Incorrect shield recipe availability with Passive Shield: " + id);
         }
         f.v.discard();
         h.succeed();
