@@ -88,8 +88,8 @@ public final class ComparativeCityAudit {
                 int lastX = EXTENDED ? (Math.min(COHORTS, 3) * 112 + 5) / 16 : 20;
                 // Residents can retreat to the adjoining street chunks during combat or emergencies.
                 int first = EXTENDED ? -2 : -1;
-                // The urban western patrol can cross the street beyond chunk X=-3.
-                int firstX = EXTENDED && URBAN ? -5 : first;
+                // Both city layouts allow western patrols beyond the initial street chunks.
+                int firstX = EXTENDED ? -5 : first;
                 for (int x = firstX; x <= lastX; x++) for (int z = first; z <= lastZ; z++) {
                     level.getChunk(x, z);
                     level.setChunkForced(x, z, true);
