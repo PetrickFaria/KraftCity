@@ -7,16 +7,14 @@ import com.mojang.logging.LogUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -29,6 +27,7 @@ public final class BoundaryRecoveryProbe {
     private static final Set<UUID> MOVED = new HashSet<>();
     private static final Set<UUID> RETURNED = new HashSet<>();
     private static final Set<UUID> SLEPT_AT_HOME = new HashSet<>();
+    private static final HashMap<UUID, Integer> LAST_HUNGER = new HashMap<>();
     private static long begin;
 
     private record Resident(String role, UUID id, BlockPos lastPosition) {}
@@ -62,9 +61,6 @@ public final class BoundaryRecoveryProbe {
             return;
         }
         long elapsed = level.getGameTime() - begin;
-        if (elapsed == 1 || elapsed == 20 || elapsed == 40 || elapsed == 60) {
-            clearInitialThreats(level, elapsed);
-        }
         if (elapsed % 20 == 0) {
             for (var resident : RESIDENTS) observe(level, resident, elapsed);
         }
@@ -76,18 +72,6 @@ public final class BoundaryRecoveryProbe {
             }
             server.halt(false);
         }
-    }
-
-    private static void clearInitialThreats(ServerLevel level, long elapsed) {
-        int removed = 0;
-        for (var resident : RESIDENTS) {
-            var area = AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(resident.lastPosition)).inflate(24);
-            for (var hostile : level.getEntitiesOfClass(Mob.class, area, mob -> mob instanceof Enemy)) {
-                hostile.discard();
-                removed++;
-            }
-        }
-        LogUtils.getLogger().info("BOUNDARY_PROBE_THREATS elapsed={} removed={}", elapsed, removed);
     }
 
     private static void observe(ServerLevel level, Resident resident, long elapsed) {
@@ -112,7 +96,14 @@ public final class BoundaryRecoveryProbe {
                     resident.role, resident.id, elapsed, worker.blockPosition());
         }
         if (!MOVED.contains(resident.id)) return;
-        var home = ResidenceData.get(level).owner(resident.id);
+        var data = ResidenceData.get(level);
+        int hunger = data.residentHunger(resident.id);
+        var previousHunger = LAST_HUNGER.put(resident.id, hunger);
+        if (previousHunger != null && hunger > previousHunger) {
+            LogUtils.getLogger().info("BOUNDARY_PROBE_FOOD role={} id={} elapsed={} before={} after={}",
+                    resident.role, resident.id, elapsed, previousHunger, hunger);
+        }
+        var home = data.owner(resident.id);
         boolean inHome = home != null && home.contains(worker.blockPosition());
         if (inHome && worker.getSleepingPos().filter(home::contains).isPresent()
                 && SLEPT_AT_HOME.add(resident.id)) {
