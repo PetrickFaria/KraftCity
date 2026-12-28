@@ -669,9 +669,7 @@ public final class MilitaryGameTests {
                 Military.bind(f.s,f.v);
                 target[0]=mob(warrior,EntityType.ZOMBIE,2);
                 target[0].setPos(warrior.v.position().add(2,0,0));
-                target[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(8);
-                sword.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
-                spear.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
+                target[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
             }).thenIdle(2).thenExecute(()->{
                 var opponent=target[0];
                 // These two residents may straddle the active template's chunk border.
@@ -692,7 +690,24 @@ public final class MilitaryGameTests {
 
                 float spearDamage=opponent.getMaxHealth()-opponent.getHealth();
                 check(swordDamage>0 && Math.abs(swordDamage-spearDamage)<.01F && spear.getDamageValue()==1,
-                        tier+" sword dealt "+swordDamage+", spear "+spearDamage+", wear="+spear.getDamageValue());
+                        tier+" unarmored base damage: sword="+swordDamage+", spear="+spearDamage+", wear="+spear.getDamageValue());
+
+                opponent.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(8);
+                opponent.setHealth(opponent.getMaxHealth());
+                opponent.invulnerableTime=0;
+                f.s.military.remove("attackAt");
+                Military.combat(f.l,f.s,f.v,opponent);
+                float armored=opponent.getMaxHealth()-opponent.getHealth();
+                check(armored>0 && armored<spearDamage && spear.getDamageValue()==2,
+                        tier+" armor must mitigate a single strike");
+                opponent.setHealth(opponent.getMaxHealth());
+                opponent.invulnerableTime=0;
+                spear.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
+                f.s.military.remove("attackAt");
+                Military.combat(f.l,f.s,f.v,opponent);
+                float enchanted=opponent.getMaxHealth()-opponent.getHealth();
+                check(enchanted>armored && spear.getDamageValue()==3,
+                        tier+" Sharpness must increase damage without a second wear event");
                 opponent.discard();
             });
         }
