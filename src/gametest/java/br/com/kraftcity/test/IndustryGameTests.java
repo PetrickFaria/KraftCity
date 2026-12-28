@@ -1786,6 +1786,14 @@ public final class IndustryGameTests {
             f.v.setNoAi(false);
             var escaped=breeders.get(5);
             var area=IndustrialWork.area(f.l,f.s);
+            h.onEachTick(() -> {
+                if (h.getTick() % 25 != 0 || surplus.isEmpty()) return;
+                com.mojang.logging.LogUtils.getLogger().info(
+                    "HERD_DIAG butcher tick={} post={} worker={} workerNav={} escapedNav={} gate={} breeders={} surplus={} work={}",
+                    h.getTick(), f.p, f.v.position(), f.v.getNavigation().getTargetPos(), escaped.getNavigation().getTargetPos(),
+                    f.l.getBlockState(gate), breeders.stream().map(a -> a.position() + "/" + a.isAlive()).toList(),
+                    surplus.stream().map(a -> a.position() + "/" + a.isAlive()).toList(), f.s.industry);
+            });
             h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==6,"Six breeders were not admitted"))
                 .thenExecute(()->{
                     var records=f.s.industry.getListOrEmpty("butcher_herd");
@@ -1915,6 +1923,14 @@ public final class IndustryGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
         f.v.setNoAi(false);
         var area = IndustrialWork.area(f.l, f.s);
+        h.onEachTick(() -> {
+            if (h.getTick() % 25 != 0) return;
+            var foot = cow.blockPosition();
+            com.mojang.logging.LogUtils.getLogger().info(
+                "HERD_DIAG breeder tick={} post={} worker={} workerNav={} cow={} cowNav={} floor={} gate={} work={}",
+                h.getTick(), f.p, f.v.position(), f.v.getNavigation().getTargetPos(), cow.position(),
+                cow.getNavigation().getTargetPos(), f.l.getBlockState(foot.below()), f.l.getBlockState(gate), f.s.industry);
+        });
         h.startSequence().thenWaitUntil(() -> check(ButcherWork.recordedAnimalCount(f.s) == 2, "Initial stock was not admitted"))
                 .thenExecute(() -> {
                     check(HerdQuotas.adjust(f.l, f.s, HerdQuotas.Species.CHICKEN, -1), "Could not release the chicken's quota");

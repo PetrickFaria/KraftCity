@@ -1,0 +1,45 @@
+name: Trace the two official KraftCity herd failures
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/trace-herd-official.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: breeder
+            test: breeder_returns_a_bound_escapee_and_leaves_released_stock_outside
+          - name: butcher
+            test: butcher_recovers_sixth_breeder_before_processing_four_surplus_cows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Trace multiple independent vanilla runs
+        env:
+          TEST: ${{ matrix.test }}
+        run: |
+          set -uo pipefail
+          mkdir evidence
+          status=0
+          for attempt in 1 2 3 4; do
+            bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$TEST" runGameTestServer > "evidence/$attempt.log" 2>&1
+            code=$?
+            echo "Attempt $attempt exit: $code"
+            if (( code != 0 )); then status=$code; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herd-${{ matrix.name }}
+          path: evidence/
