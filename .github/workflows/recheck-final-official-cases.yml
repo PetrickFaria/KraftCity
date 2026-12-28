@@ -1,0 +1,51 @@
+name: Isolate the three failures of the official KraftCity run
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/recheck-final-official-cases.yml]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: aquarium
+            test: aquarium_uses_the_dry_staircase_for_a_daytime_meal_in_the_tower
+          - label: herd
+            test: butcher_reduces_six_registered_animals_peacefully
+          - label: traffic
+            test: resident_takes_side_route_around_occupied_lane
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2745cd38cc9d87427cda53e7bf2aa8bcc2f5f86c
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the native regression twice in isolation
+        env:
+          CASE: ${{ matrix.test }}
+        run: |
+          set +e
+          set -uo pipefail
+          mkdir evidence
+          status=0
+          for repeat in 1 2; do
+            bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$CASE" runGameTestServer > "evidence/$repeat.log" 2>&1
+            code=$?
+            cp run-gametest/logs/debug.log "evidence/debug-$repeat.log" || true
+            grep -E 'GAME TESTS COMPLETE|required tests passed|required game tests failed|BUILD (SUCCESSFUL|FAILED)' "evidence/$repeat.log"
+            if (( code != 0 )); then status=$code; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-final-${{ matrix.label }}
+          path: evidence/
