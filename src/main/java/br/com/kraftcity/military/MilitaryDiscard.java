@@ -22,7 +22,7 @@ final class MilitaryDiscard {
         boolean following=!resting&&Military.mode(station)==Military.Mode.FOLLOW;
         if(following&&(owner==null||!area.contains(owner.position())||worker.distanceToSqr(owner)>49))return false;
 
-        var weapon=station.equipment.getItem(0).getItem();
+        var weapon=Military.weapon(station).getItem();
         boolean ranged=weapon instanceof BowItem||weapon instanceof CrossbowItem;
         var offers=new int[SoldierMenu.STORAGE];
         for(int i=0;i<offers.length;i++){
@@ -38,10 +38,12 @@ final class MilitaryDiscard {
         var center=Vec3.atCenterOf(target);
         if(!level.hasChunkAt(target)||following&&owner.distanceToSqr(center)>25
             ||!DiscardChests.accepts(level,station,worker,target,offers))return false;
-        if(worker.distanceToSqr(center)<=3){
+        var horse=MilitaryMount.ridden(worker);
+        if((horse==null?worker:horse).distanceToSqr(center)<=3){
             var hit=level.clip(new ClipContext(worker.getEyePosition(),center,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
             if(hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(target)){
-                worker.getNavigation().stop();
+                if(horse==null)worker.getNavigation().stop();
+                else horse.getNavigation().stop();
                 int before=java.util.Arrays.stream(offers).sum();
                 DiscardChests.deposit(level,station,worker,target,offers,"military_discard");
                 return java.util.Arrays.stream(offers).sum()<before;
@@ -52,7 +54,8 @@ final class MilitaryDiscard {
             for(var feet:new net.minecraft.core.BlockPos[]{beside,beside.below()}){
                 var destination=Vec3.atBottomCenterOf(feet);
                 if((!following||owner.distanceToSqr(destination)<=49)&&worker.distanceToSqr(destination)>.25
-                    &&area.move(worker,destination,MilitaryArea.WALK))return true;
+                    &&(horse==null?area.move(worker,destination,MilitaryArea.WALK)
+                        :MilitaryMount.move(level,horse,area,destination,.8,point->true)))return true;
             }
         }
         return false;

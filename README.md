@@ -22,6 +22,7 @@ e operações parciais são persistentes e compartilhados entre bloco/trabalhado
 - [Etapa 02: contratos, inventários e vínculos preservados](docs/KRAFTCITY-ETAPA-02.md).
 - [Etapa 03: seis profissões industriais, ferramentas, uso e regras configuráveis](docs/KRAFTCITY-ETAPA-03.md).
 - [Etapa 04: profissões comerciais, combustível, logística e atualização de saves](docs/KRAFTCITY-ETAPA-04.md).
+- [Especializações militares, montaria e Blacklist](docs/MILITAR-1.2.33.md).
 - [Etapa 05: soldados, equipamentos, Blacklist e turnos](docs/KRAFTCITY-ETAPA-05.md).
 - Novos blocos genéricos: aba KraftCity do Criativo ou
   `/give @s residenciasaldeoes:industrial`, `/give @s residenciasaldeoes:commercial`

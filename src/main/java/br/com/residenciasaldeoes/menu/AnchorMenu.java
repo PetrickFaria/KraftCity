@@ -79,7 +79,8 @@ public class AnchorMenu extends AbstractContainerMenu {
   ResidenceData.Home h=d.home(l,pos);int[] resources=countResources(l,h);List<java.util.UUID> ids=new java.util.ArrayList<>(d.residents(l.dimension(),pos));for(var id:ids)if(l.getEntity(id) instanceof net.minecraft.world.entity.npc.villager.Villager villager)d.updateResidentAge(villager);List<VillagerResidenceEvents.ProductionAllocation> allocation=VillagerResidenceEvents.allocateDailyProduction(ids,resources,d::residentIsBaby);java.util.ArrayList<ModNetwork.ResidentEntry> entries=new java.util.ArrayList<>(ids.size());for(int idx=0;idx<ids.size();idx++){var id=ids.get(idx);var benefits=allocation.get(idx);ResidenceData.ResidentSkin skin=d.residentSkin(id);entries.add(new ModNetwork.ResidentEntry(id,d.residentName(id),benefits.bed(),br.com.kraftcity.api.ResidentialWorkIndicator.resolve(l,id,benefits.workstation()),benefits.chest(),benefits.food(),skin==null?"":skin.key(),skin==null?br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE:skin.mode(),d.residentOpacity(id),d.residentModel(id),d.residentHunger(id),profession(l,id)));}List<ModNetwork.ResidentEntry> es=List.copyOf(entries);if(force||!es.equals(lastResidents)||now%100==0){lastResidents=es;ModNetwork.sendResidents(p,pos,lastResidents);}}
  private static String profession(ServerLevel level,java.util.UUID resident){
   var job=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident);
-  return job==null||job.profession==null?"":job.profession.label;
+  return job==null||job.profession==null?"":br.com.kraftcity.military.Military.military(job)
+      ?br.com.kraftcity.military.MilitaryRole.of(job).label:job.profession.label;
  }
 
  public static int[] countResources(ServerLevel level, ResidenceData.Home home) {

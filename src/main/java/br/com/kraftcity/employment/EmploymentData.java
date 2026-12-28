@@ -237,6 +237,7 @@ public final class EmploymentData extends SavedData {
             s.military=t.getCompoundOrEmpty("military").copy();for(Tag rawGear:t.getListOrEmpty("military_equipment")){var e=(CompoundTag)rawGear;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStackNbt.read(ops, e));}
             s.industry=t.getCompoundOrEmpty("industry").copy();s.commerce=t.getCompoundOrEmpty("commerce").copy();
             s.profession=Profession.byId(t.getStringOr("profession", ""));s.worker=t.read("worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
+            br.com.kraftcity.military.MilitaryRole.migrate(s);
             if(s.sector==Profession.Sector.BUILDER){
                 for(var member:t.getListOrEmpty("builder_crew")){
                     var id=net.minecraft.core.UUIDUtil.CODEC.parse(NbtOps.INSTANCE, member).getOrThrow();

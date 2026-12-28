@@ -82,9 +82,9 @@ public final class MilitaryVisualCheck {
             }
         }
         int t=elapsedTicks-openedAt-paymentDelay;
-        if(t==25){check(mc.screen instanceof WorkScreen,"Military hiring screen");String id=worker.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Soldado");}
+        if(t==25){check(mc.screen instanceof WorkScreen,"Military hiring screen");String id=worker.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);button(mc,"Guerreiro — 15");button(mc,"Arqueiro — 15");button(mc,"Cavaleiro — 25");}
         if(t==30)capture(mc,"visual-military-hiring.png");
-        if(t==35)click(mc,"Contratar");
+        if(t==35)click(mc,"Guerreiro — 15");
         if(t==41&&!PaymentVisualCheck.ready(mc,9)||t==49&&!PaymentVisualCheck.synchronizedFunds(mc,15,1)){
             check(++paymentDelay<240,"Military payment synchronization timed out at step "+t);
             return;
@@ -344,6 +344,7 @@ public final class MilitaryVisualCheck {
                 var station=station(level);
                 if(!(level.getEntity(worker) instanceof Villager soldier))throw new IllegalStateException("Cured soldier missing");
                 savedWeapon=station.equipment.getItem(0);
+                br.com.kraftcity.military.MilitaryRole.assign(station,br.com.kraftcity.military.MilitaryRole.ARCHER);
                 // Stock sorting can move the original arrows to another slot.
                 savedAmmo=station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
                 check(savedAmmo.getCount()==16,"Original military ammo was not preserved for the ranged scene");
@@ -399,6 +400,7 @@ public final class MilitaryVisualCheck {
                 if(target!=null)target.discard();
                 Military.select(station,net.minecraft.world.entity.EntityType.COW,false);
                 station.equipment.setItem(0,savedWeapon);
+                br.com.kraftcity.military.MilitaryRole.assign(station,br.com.kraftcity.military.MilitaryRole.WARRIOR);
                 station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
                 check(station.addItem(savedAmmo).isEmpty(),"Could not restore the original military ammunition");
                 Military.clearTask((Villager)level.getEntity(worker),station);

@@ -28,7 +28,7 @@ abstract class ResidentNameTagMixin {
 
         int line = 10;
         collector.submitNameTag(poses, state.nameTagAttachment, line,
-                Component.literal("(" + profession.label + ")"), !state.isDiscrete,
+                Component.literal("(" + WorkerPose.professionLabel(resident.villager, profession) + ")"), !state.isDiscrete,
                 state.lightCoords, state.distanceToCameraSq, camera);
         if (profession == Profession.BUILDER) {
             var missing = BuilderClient.missing(resident.villager);

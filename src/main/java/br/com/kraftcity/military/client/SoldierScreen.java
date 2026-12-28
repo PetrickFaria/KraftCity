@@ -95,7 +95,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
         String title="Soldado";
         if(settings)title="Configurações";
         else if(state!=null&&state.employed()){
-            String suffix=" · Soldado · Lv. "+state.level();
+            String suffix=" · "+state.role().label+" · Lv. "+state.level();
             title=KraftGui.fit(font,state.workerName(),imageWidth-56-font.width(suffix))+suffix;
         }
         pose.drawCenteredString(font,title,imageWidth/2,8,0xFFF6E8CC);

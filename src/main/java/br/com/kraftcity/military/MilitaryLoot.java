@@ -19,9 +19,26 @@ final class MilitaryLoot {
     private record Survey(long tick,Military.Mode mode,List<ItemEntity> items){}
     private static final WeakHashMap<Villager,Survey> SURVEYS=new WeakHashMap<>();
     private static final WeakHashMap<Villager,List<AABB>> ROUTING=new WeakHashMap<>();
+    private record Claim(java.util.UUID worker, long expires) {}
+    private static final WeakHashMap<ItemEntity,Claim> CLAIMS = new WeakHashMap<>();
+    private static final WeakHashMap<Villager,ItemEntity> DESTINATIONS = new WeakHashMap<>();
+
+    static boolean collecting(Villager soldier) {
+        return DESTINATIONS.containsKey(soldier);
+    }
+
+    private static void release(Villager soldier) {
+        var item = DESTINATIONS.remove(soldier);
+        var claim = item == null ? null : CLAIMS.get(item);
+        if (claim != null && claim.worker().equals(soldier.getUUID())) CLAIMS.remove(item);
+    }
 
     static void finish(Villager soldier){
+        boolean mounted=collecting(soldier);
+        release(soldier);
         if(ROUTING.remove(soldier)!=null)soldier.getNavigation().stop();
+        var horse=MilitaryMount.ridden(soldier);
+        if(mounted&&horse!=null)horse.getNavigation().stop();
     }
 
     static void protectRoute(Villager soldier,List<AABB> areas){
@@ -51,6 +68,7 @@ final class MilitaryLoot {
         if(full(station))return false;
         var mode=Military.mode(station);
         var center=Vec3.atCenterOf(station.pos);
+        var horse=MilitaryMount.ridden(soldier);
         var survey=SURVEYS.get(soldier);
         List<ItemEntity> items;
         if(!approach)items=level.getEntitiesOfClass(ItemEntity.class,soldier.getBoundingBox().inflate(1.2));
@@ -63,12 +81,19 @@ final class MilitaryLoot {
         if(items.isEmpty())return false;
         var homes=residentialAreas(level,area);
         int attempts=0;
+        boolean checkedSafety=false;
         for(var item:items){
             var point=item.position();
+            var claim=CLAIMS.get(item);
+            if(claim!=null&&claim.expires()>level.getGameTime()&&!claim.worker().equals(soldier.getUUID()))continue;
             if(!item.isAlive()||!MilitaryDropOrigin.belongsTo(item,soldier)||item.hasPickUpDelay()||!area.contains(point)||capacity(station,item.getItem())==0
                 ||mode==Military.Mode.GUARD&&center.distanceToSqr(point)>625
                 ||blocked(homes,point))continue;
-            if(soldier.distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)){
+            if (!checkedSafety) {
+                if (!Military.mealIsSafe(level, station, soldier)) return false;
+                checkedSafety = true;
+            }
+            if((horse==null?soldier:horse).distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)){
                 var stack=item.getItem();
                 int before=stack.getCount();
                 for(int i=0;i<SoldierMenu.STORAGE&&!stack.isEmpty();i++){
@@ -83,10 +108,18 @@ final class MilitaryLoot {
                 if(stack.isEmpty())item.discard();
                 else item.setItem(stack.copy());
                 station.setChanged();
+                finish(soldier);
                 return true;
             }
             if(approach&&attempts++<16){
-                if(area.move(soldier,point,MilitaryArea.WALK,node->!blocked(homes,node))){
+                boolean moving = horse == null ? area.move(soldier,point,MilitaryArea.WALK,node->!blocked(homes,node))
+                        : MilitaryMount.move(level,horse,area,point,.8,node->!blocked(homes,node));
+                if(moving){
+                    if (DESTINATIONS.get(soldier) != item) {
+                        release(soldier);
+                        DESTINATIONS.put(soldier, item);
+                    }
+                    CLAIMS.put(item, new Claim(soldier.getUUID(), level.getGameTime() + 40));
                     protectRoute(soldier,homes);
                     return true;
                 }

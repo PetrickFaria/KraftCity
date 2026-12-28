@@ -279,6 +279,23 @@ final class MilitaryArea {
         return path!=null&&path.canReach()&&permits(path)&&loaded(soldier,path);
     }
 
+    boolean startPatrol(ServerLevel level, Villager soldier, BlockPos post) {
+        // Check the nearest connected street level first when leaving a raised platform.
+        if (soldier.getBlockY() < post.getY()) {
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                var street = soldier.blockPosition().relative(direction, 4);
+                if (patrol(level, soldier, Vec3.atBottomCenterOf(street))) return true;
+            }
+        }
+        for (int drop = 1; drop <= 8; drop++) {
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                var street = post.below(drop).relative(direction, 5);
+                if (patrol(level, soldier, Vec3.atBottomCenterOf(street))) return true;
+            }
+        }
+        return false;
+    }
+
     boolean patrol(ServerLevel level,Villager soldier,Vec3 destination){
         var pos=BlockPos.containing(destination);
         if(!contains(destination)||!level.hasChunkAt(pos)||ResidentialRoutes.inside(level,pos))return false;

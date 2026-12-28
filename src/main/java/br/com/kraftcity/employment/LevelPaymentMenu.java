@@ -1,6 +1,7 @@
 package br.com.kraftcity.employment;
 
 import br.com.kraftcity.compat.BlockInteraction;
+import br.com.kraftcity.military.MilitaryRole;
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.UUID;
 import net.minecraft.network.FriendlyByteBuf;
@@ -18,6 +19,9 @@ import net.minecraft.world.item.Items;
 public final class LevelPaymentMenu extends AbstractContainerMenu {
     public static final int COST = 10;
     public final Profession profession;
+    private final MilitaryRole militaryRole;
+
+    public String professionLabel() { return militaryRole == null ? profession.label : militaryRole.label; }
     private final net.minecraft.world.inventory.DataSlot current = net.minecraft.world.inventory.DataSlot.standalone();
     private final net.minecraft.world.inventory.DataSlot amount = net.minecraft.world.inventory.DataSlot.standalone();
     private final net.minecraft.world.inventory.ContainerData blocks = new net.minecraft.world.inventory.SimpleContainerData(3);
@@ -35,20 +39,27 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     public LevelPaymentMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, data.readUUID(), data.readUUID(), data.readEnum(Profession.class),
-                data.readVarInt(), data.readLong(), data.readUtf(256),null);
+                data.readVarInt(), data.readLong(), data.readUtf(256),null,
+                data.readBoolean() ? data.readEnum(MilitaryRole.class) : null);
     }
 
     LevelPaymentMenu(int id, Inventory inventory, UUID stationId, UUID worker, Profession profession,
                              int current, long epoch, String resident, UUID viaWorker) {
+        this(id, inventory, stationId, worker, profession, current, epoch, resident, viaWorker, null);
+    }
+
+    private LevelPaymentMenu(int id, Inventory inventory, UUID stationId, UUID worker, Profession profession,
+                             int current, long epoch, String resident, UUID viaWorker, MilitaryRole militaryRole) {
         super(WorkModule.LEVEL_PAYMENT.get(), id);
         this.stationId=stationId;
         this.worker=worker;
         this.viaWorker=viaWorker;
         this.profession=profession;
+        this.militaryRole=militaryRole;
         viewer=inventory.player;
         this.current.set(current);
         addDataSlot(this.current);
-        amount.set(current==0&&viewer instanceof ServerPlayer?EmploymentConfig.cost(profession.sector):COST);
+        amount.set(current==0&&viewer instanceof ServerPlayer?hiringCost():COST);
         addDataSlot(amount);
         if(current>0)addDataSlots(blocks);
         this.epoch=epoch;
@@ -63,6 +74,10 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
             addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18));
         for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,8+col*18,173));
+    }
+
+    private int hiringCost() {
+        return militaryRole == null ? EmploymentConfig.cost(profession.sector) : militaryRole.price;
     }
 
     public int completeSlots(){
@@ -136,9 +151,9 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         boolean atPost=p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64;
         var entity=level.getEntity(worker);
         if(current()==0)return atPost&&post.canHire()&&profession.sector==post.sector
-                &&(post.profession==null||post.profession==profession)&&price()>0&&EmploymentConfig.cost(post.sector)==price()
+                &&(post.profession==null||post.profession==profession)&&price()>0&&hiringCost()==price()
                 &&entity instanceof net.minecraft.world.entity.npc.villager.Villager villager&&Employment.eligible(level,villager)
-                &&(profession==Profession.BUILDER||!WorkforceData.get(level).hasEmploymentHistory(worker,profession));
+                &&(militaryRole!=null||profession==Profession.BUILDER||!WorkforceData.get(level).hasEmploymentHistory(worker,profession));
         var source=viaWorker==null?null:level.getEntity(viaWorker);
         boolean access=viaWorker!=null?source!=null&&p.distanceToSqr(source)<64&&Employment.validWorkerMenu(p,post,viaWorker,epoch)
                 :(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&Employment.valid(level,worker);
@@ -185,8 +200,12 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         }
         int previous=current();
         if(previous==0){
-            String result=Employment.hire(p,post,worker,profession,true);
-            if(!result.equals("ok")){p.closeContainer();return false;}
+            String result=Employment.hire(p,post,worker,profession,true,militaryRole);
+            if(!result.equals("ok")){
+                if(result.equals("mount_access"))feedback(p,"O Cavaleiro precisa de um local firme e livre para a montaria perto do posto.");
+                p.closeContainer();
+                return false;
+            }
         }else{
             var data=WorkforceData.get(p.level());
             data.setLevel(worker,profession.id(),previous+1);
@@ -235,6 +254,16 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     static void open(ServerPlayer player,EmploymentData.Station post,UUID worker,Profession profession,int current,UUID viaWorker){
+        open(player, post, worker, profession, current, viaWorker,
+                profession == Profession.SOLDIER && post != null ? MilitaryRole.of(post) : null);
+    }
+
+    static void openMilitary(ServerPlayer player, EmploymentData.Station post, UUID worker, MilitaryRole role) {
+        open(player, post, worker, Profession.SOLDIER, 0, null, role);
+    }
+
+    private static void open(ServerPlayer player, EmploymentData.Station post, UUID worker, Profession profession,
+                             int current, UUID viaWorker, MilitaryRole role) {
         if(post==null||profession==null||worker==null)return;
         if(current>=5){
             feedback(player,"O trabalhador já está no nível máximo.");
@@ -244,7 +273,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if(name.length()>128)name=name.substring(0,128);
         String label=name;
         long epoch=Employment.epoch(post);
-        var probe=new LevelPaymentMenu(-1,player.getInventory(),post.id,worker,profession,current,epoch,label,viaWorker);
+        var probe=new LevelPaymentMenu(-1,player.getInventory(),post.id,worker,profession,current,epoch,label,viaWorker,role);
         if(!probe.valid(player,post)){
             if(current>0)probe.showUnavailable(player);
             return;
@@ -252,10 +281,12 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if (profession == Profession.BUILDER && player.containerMenu != player.inventoryMenu)
             player.doCloseContainer();
         player.openMenu(new SimpleMenuProvider((id,inventory,p)->
-                new LevelPaymentMenu(id,inventory,post.id,worker,profession,current,epoch,label,viaWorker),Component.literal(
+                new LevelPaymentMenu(id,inventory,post.id,worker,profession,current,epoch,label,viaWorker,role),Component.literal(
                 current==0?"Confirmar Contratação":"Aumentar Nível")),buffer->{
             buffer.writeUUID(post.id);buffer.writeUUID(worker);buffer.writeEnum(profession);
             buffer.writeVarInt(current);buffer.writeLong(epoch);buffer.writeUtf(label,256);
+            buffer.writeBoolean(role != null);
+            if(role != null)buffer.writeEnum(role);
         });
     }
 

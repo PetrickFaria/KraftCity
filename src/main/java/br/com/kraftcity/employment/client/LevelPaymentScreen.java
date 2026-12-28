@@ -35,7 +35,7 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
     @Override protected void renderLabels(GuiGraphics pose,int x,int y){
         pose.drawCenteredString(font,KraftGui.fit(font,title.getString(),160),imageWidth/2,8,KraftGui.TEXT);
         pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF1D9A9);
-        pose.drawCenteredString(font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
+        pose.drawCenteredString(font,KraftGui.fit(font,menu.resident+" · "+menu.professionLabel(),158),imageWidth/2,23,KraftGui.SECONDARY);
         pose.drawCenteredString(font,levelLabel(),88,34,0xFFFFFFFF);
         pose.drawCenteredString(font,KraftGui.fit(font,progressLabel(),156),88,44,KraftGui.SECONDARY);
         String payment="No slot "+menu.deposited()+"/"+menu.price()+" esmeraldas";

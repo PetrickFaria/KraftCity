@@ -88,7 +88,7 @@ public final class WorkNetwork {
         void handle(IPayloadContext ctx){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkScreen.receive(this));}
     }
     public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,
-                           boolean floating,net.minecraft.world.item.ItemStack stowed) implements CustomPacketPayload {
+                           boolean floating,net.minecraft.world.item.ItemStack stowed,String militaryLabel) implements CustomPacketPayload {
         public static final Type<Activity> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/activity"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
@@ -96,14 +96,16 @@ public final class WorkNetwork {
             b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);
             b.writeBoolean(producing);b.writeBoolean(floating);
             net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.encode((net.minecraft.network.RegistryFriendlyByteBuf)b,stowed);
+            b.writeUtf(militaryLabel, 16);
         }
         static Activity decode(FriendlyByteBuf b){
             return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),
-                    b.readBoolean(),b.readBoolean(),net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.decode((net.minecraft.network.RegistryFriendlyByteBuf)b));
+                    b.readBoolean(),b.readBoolean(),net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.decode((net.minecraft.network.RegistryFriendlyByteBuf)b),
+                    b.readUtf(16));
         }
         void handle(IPayloadContext c){
             br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkerPose.receive(
-                    entity,worker,profession,working,producing,floating,stowed));
+                    entity,worker,profession,working,producing,floating,stowed,militaryLabel));
 
         }
     }
@@ -187,7 +189,7 @@ public final class WorkNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("40");
+        var registrar = event.registrar("41");
         registrar.playToServer(Appearance.TYPE, StreamCodec.ofMember(Appearance::encode, Appearance::decode), Appearance::handle);
         registrar.playToServer(Upgrade.TYPE, StreamCodec.ofMember(Upgrade::encode, Upgrade::decode), Upgrade::handle);
         registrar.playToClient(Activity.TYPE, StreamCodec.ofMember(Activity::encode, Activity::decode), Activity::handle);

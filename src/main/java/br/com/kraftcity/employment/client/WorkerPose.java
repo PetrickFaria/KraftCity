@@ -15,7 +15,7 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.client.model.geom.ModelPart;
 
 public final class WorkerPose {
-    private record Activity(Profession profession,boolean working,boolean producing,boolean floating,ItemStack stowed,long expires) {}
+    private record Activity(Profession profession,boolean working,boolean producing,boolean floating,ItemStack stowed,String militaryLabel,long expires) {}
     private static final Map<Villager,Activity> ACTIVE=new WeakHashMap<>();
     private record SwimTilt(int tick, float previous, float angle) {}
     private static final Map<Villager,SwimTilt> SWIM_TILT=new WeakHashMap<>();
@@ -33,9 +33,14 @@ public final class WorkerPose {
     }
 
     public static void receive(int id,UUID identity,Profession profession,boolean working,boolean producing,boolean floating,ItemStack stowed){
+        receive(id, identity, profession, working, producing, floating, stowed, "");
+    }
+
+    public static void receive(int id, UUID identity, Profession profession, boolean working, boolean producing,
+                               boolean floating, ItemStack stowed, String militaryLabel) {
         var level=Minecraft.getInstance().level;
         if(level!=null&&level.getEntity(id) instanceof Villager worker&&identity.equals(worker.getUUID()))
-            ACTIVE.put(worker,new Activity(profession,working,producing,floating,stowed,level.getGameTime()+18));
+            ACTIVE.put(worker,new Activity(profession,working,producing,floating,stowed,militaryLabel,level.getGameTime()+18));
     }
 
     public static boolean active(Entity entity){
@@ -52,6 +57,12 @@ public final class WorkerPose {
     private static Activity current(Villager worker){
         var state=ACTIVE.get(worker);
         return state!=null&&state.expires>=worker.level().getGameTime()?state:null;
+    }
+
+    public static String professionLabel(Villager worker, Profession profession) {
+        var state = current(worker);
+        return profession == Profession.SOLDIER && state != null && !state.militaryLabel().isEmpty()
+                ? state.militaryLabel() : profession.label;
     }
 
     public static ItemStack stowed(Villager worker){

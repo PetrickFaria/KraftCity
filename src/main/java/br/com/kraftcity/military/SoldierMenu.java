@@ -44,15 +44,22 @@ public final class SoldierMenu extends AbstractContainerMenu {
                 @Override public boolean isActive(){return !legacyStorage;}
                 @Override public int getMaxStackSize(){return 1;}
                 @Override public int getMaxStackSize(ItemStack stack){return 1;}
-                @Override public boolean mayPlace(ItemStack x){return validGear(gearIndex,x);}
+                @Override public boolean mayPlace(ItemStack x){return acceptsGear(gearIndex,x);}
             });
         }
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(inv,9+row*9+col,42+18*col,146+18*row));
         for(int col=0;col<9;col++)addSlot(new Slot(inv,col,42+18*col,204));
     }
+    private boolean acceptsGear(int slot, ItemStack stack) {
+        if (slot != 0) return validGear(slot, stack);
+        var station = station();
+        if (station != null) return MilitaryRole.of(station).acceptsWeapon(stack);
+        return state != null && state.role().acceptsWeapon(stack);
+    }
+
     public static boolean validGear(int i,ItemStack stack){
         if(stack.isEmpty())return false;
-        if(i==0)return stack.is(net.minecraft.tags.ItemTags.SWORDS)||stack.getItem() instanceof BowItem||stack.getItem() instanceof CrossbowItem
+        if(i==0)return stack.is(net.minecraft.tags.ItemTags.SPEARS)||stack.is(net.minecraft.tags.ItemTags.SWORDS)||stack.getItem() instanceof BowItem||stack.getItem() instanceof CrossbowItem
             ||stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP);
         if(i==1)return stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
         var equipment = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
@@ -67,7 +74,7 @@ public final class SoldierMenu extends AbstractContainerMenu {
         if(type==ClickType.PICKUP&&button==1&&getCarried().isEmpty()&&index>=PLAYER_START&&index<slots.size()){
             var source=getSlot(index);
             for(int gear=0;gear<6;gear++){
-                if(!validGear(gear,source.getItem()))continue;
+                if(!acceptsGear(gear,source.getItem()))continue;
                 var destination=getSlot(GEAR_START+gear);
                 if(!destination.hasItem()&&source.mayPickup(actor)){
                     destination.set(source.remove(1));
@@ -96,7 +103,7 @@ public final class SoldierMenu extends AbstractContainerMenu {
             if(!moveItemStackTo(stack,PLAYER_START,slots.size(),true))return ItemStack.EMPTY;
         }else{
             int gear=-1;
-            for(int i=0;i<6;i++)if(validGear(i,stack)){gear=i;break;}
+            for(int i=0;i<6;i++)if(acceptsGear(i,stack)){gear=i;break;}
             if(gear>=0){
                 var destination=getSlot(GEAR_START+gear);
                 if(destination.hasItem()||!destination.mayPlace(stack))return ItemStack.EMPTY;

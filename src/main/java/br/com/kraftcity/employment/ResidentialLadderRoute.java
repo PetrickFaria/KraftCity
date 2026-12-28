@@ -28,6 +28,7 @@ public final class ResidentialLadderRoute {
     private static final Map<Villager, Long> NEXT_SEARCH = new WeakHashMap<>();
     private static final Map<Villager, Commute> COMMUTES = new WeakHashMap<>();
     private static final Map<Villager, WorkplaceSearch> WORKPLACE_SEARCHES = new WeakHashMap<>();
+    private static final Map<Villager, Map<Shaft, Long>> BLOCKED_SHAFTS = new WeakHashMap<>();
 
     private enum Stage { APPROACH, MOUNT, CLIMB, EXIT }
 
@@ -35,6 +36,7 @@ public final class ResidentialLadderRoute {
     private record Approach(Access access,Stage stage,Path path) {}
     private record Commute(BlockPos destination, Path path, long retryAt, boolean military) {}
     private record WorkplaceSearch(BlockPos post, boolean ascending, long retryAt) {}
+    private record Shaft(int x, int z, BlockPos destination) {}
 
     private static final class Route {
         final Access access;
@@ -43,6 +45,8 @@ public final class ResidentialLadderRoute {
         final BlockPos destination;
         Stage stage;
         Vec3 lastPosition;
+        Stage observedStage;
+        double bestDistance;
         long lastMove;
         long lastTick = Long.MIN_VALUE;
 
@@ -131,11 +135,20 @@ public final class ResidentialLadderRoute {
         confirmFooting(worker);
         var home=ResidenceData.get(level).owner(worker.getUUID());
         if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
-                ||home.contains(destination)||!level.hasChunkAt(destination)||!worker.onGround())return false;
+                ||home.contains(destination)||!level.hasChunkAt(destination))return false;
+        var feet = worker.blockPosition();
+        int margin = home.size/2+6;
+        boolean belowAnchor = military && feet.getY() < home.pos.getY()
+                && Math.abs(feet.getX()-home.pos.getX())<=margin && Math.abs(feet.getZ()-home.pos.getZ())<=margin;
+        // An anchor may be on the roof while the meal was several floors below.
+        // Leave the shaft toward the street before walking to a distant raised post.
+        if (belowAnchor && ladder(level, feet))
+            return start(level, worker, destination, speed, null, tryGroundLanding, true);
+        if (!worker.onGround()) return false;
         long now=level.getGameTime();
         var commute=COMMUTES.get(worker);
         if(commute!=null&&destination.equals(commute.destination)&&now<commute.retryAt)
-            return start(level,worker,destination,speed,null,tryGroundLanding);
+            return start(level,worker,destination,speed,null,tryGroundLanding,belowAnchor);
         var distance=worker.position().distanceTo(Vec3.atBottomCenterOf(destination));
         if(distance>128)return false;
         // PathFinder bounds the travelled route length, including the trip out of
@@ -144,7 +157,7 @@ public final class ResidentialLadderRoute {
         // A nearby upper floor can still require reaching a staircase at the far end of the building.
         if(Math.abs(worker.getBlockY()-destination.getY())>=3)range=Math.max(range,VERTICAL_COMMUTE_RANGE);
         var path=walkingPath(worker,Set.of(destination),range);
-        if(path!=null&&(path.canReach()||military&&advancingMilitaryPath(level,worker,destination,path))
+        if(path!=null&&(path.canReach()||military&&!belowAnchor&&advancingMilitaryPath(level,worker,destination,path))
                 &&FarmerLogistics.walkableRoute(level,worker,path)
                 &&worker.getNavigation().moveTo(path,speed)){
             worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
@@ -152,7 +165,7 @@ public final class ResidentialLadderRoute {
             return true;
         }
         COMMUTES.put(worker,new Commute(destination.immutable(),null,now+SEARCH_INTERVAL,military));
-        if(start(level,worker,destination,speed,null,tryGroundLanding))return true;
+        if(start(level,worker,destination,speed,null,tryGroundLanding,belowAnchor))return true;
         com.mojang.logging.LogUtils.getLogger().debug("Resident {} at {} found no walking or residential ladder route to {}",
                 worker.getUUID(),worker.blockPosition(),destination);
         return false;
@@ -268,6 +281,7 @@ public final class ResidentialLadderRoute {
         var candidates=new ArrayList<Access>();
         for(var cell:BlockPos.betweenClosed(post.offset(-6,-2,-6),post.offset(6,1,6))){
             var top=cell.immutable();
+            if (blocked(worker, top, post, now)) continue;
             if(!ladder(level,top)||ladder(level,top.above())||!clear(level,worker,top))continue;
             var bottom=top;
             while(top.getY()-bottom.getY()<MAX_SHAFT&&ladder(level,bottom.below())&&clear(level,worker,bottom.below()))
@@ -327,6 +341,11 @@ public final class ResidentialLadderRoute {
 
     private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
                                  Predicate<BlockPos> permitted,boolean tryGroundLanding){
+        return start(level, worker, destination, speed, permitted, tryGroundLanding, false);
+    }
+
+    private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
+                                 Predicate<BlockPos> permitted,boolean tryGroundLanding,boolean groundFirst){
         long now=level.getGameTime();
         if(now<NEXT_SEARCH.getOrDefault(worker,0L))return false;
         boolean direct=verticalTrip(level,worker,destination,permitted!=null,false);
@@ -337,12 +356,12 @@ public final class ResidentialLadderRoute {
             confirmFooting(worker);
             if(!worker.onGround())return false;
         }
-        var approach = direct ? findApproach(level, worker, destination, permitted) : null;
+        var approach = direct && !groundFirst ? findApproach(level, worker, destination, permitted) : null;
         if (approach == null && viaGround) {
             var home = ResidenceData.get(level).owner(worker.getUUID());
             int workerY = worker.getBlockY();
             boolean belowAnchor = workerY < home.pos.getY();
-            if (belowAnchor && workerY < destination.getY()) {
+            if (!groundFirst && belowAnchor && workerY < destination.getY()) {
                 approach = findApproach(level, worker, destination, null, true, true);
             }
             if (approach == null) {
@@ -415,6 +434,7 @@ public final class ResidentialLadderRoute {
         for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,upperY-home.pos.getY()-1,-radius),
                 home.pos.offset(radius,upperY-home.pos.getY(),radius))){
             var top=cell.immutable();
+            if (blocked(worker, top, destination, level.getGameTime())) continue;
             if(!ladder(level,top)||!clear(level,worker,top))continue;
             var bottom=top;
             while(top.getY()-bottom.getY()<MAX_SHAFT&&ladder(level,bottom.below())&&clear(level,worker,bottom.below()))
@@ -517,6 +537,11 @@ public final class ResidentialLadderRoute {
         return true;
     }
 
+    private static boolean blocked(Villager worker, BlockPos shaft, BlockPos destination, long now) {
+        var failures = BLOCKED_SHAFTS.get(worker);
+        return failures != null && failures.getOrDefault(new Shaft(shaft.getX(), shaft.getZ(), destination), 0L) > now;
+    }
+
     public static boolean tick(ServerLevel level,Villager worker,double speed){
         var route=ROUTES.get(worker);
         if(route==null)return false;
@@ -529,12 +554,26 @@ public final class ResidentialLadderRoute {
             ROUTES.remove(worker);
             return false;
         }
-        if(worker.position().distanceToSqr(route.lastPosition)>=.04){
-            route.lastPosition=worker.position();
-            route.lastMove=now;
+        var checkpoint = switch (route.stage) {
+            case APPROACH -> access.entrance;
+            case MOUNT -> access.start;
+            case CLIMB -> access.end;
+            case EXIT -> access.exit;
+        };
+        double remaining = worker.distanceToSqr(Vec3.atBottomCenterOf(checkpoint));
+        if (route.observedStage != route.stage || remaining + .04 < route.bestDistance
+                || route.stage==Stage.APPROACH && worker.position().distanceToSqr(route.lastPosition)>=.04) {
+            route.observedStage = route.stage;
+            route.bestDistance = remaining;
+            route.lastPosition = worker.position();
+            route.lastMove = now;
         }
-        if(now-route.lastMove>=100){
+        if (now-route.lastMove>=100) {
             ROUTES.remove(worker);
+            worker.getNavigation().stop();
+            var failures = BLOCKED_SHAFTS.computeIfAbsent(worker, ignored -> new java.util.HashMap<>());
+            failures.values().removeIf(until -> until <= now);
+            failures.put(new Shaft(access.start.getX(), access.start.getZ(), route.destination), now+160);
             return false;
         }
         if(route.stage==Stage.APPROACH){

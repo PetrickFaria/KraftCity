@@ -16,6 +16,7 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 public final class MilitaryEvents {
     @SubscribeEvent public void joined(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l))return;
+        if(e.getEntity() instanceof net.minecraft.world.entity.animal.equine.Horse horse) MilitaryMount.joined(l,horse);
         if(e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot
             &&shot.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier)){
             shot.getPersistentData().store("KCSoldierShot", net.minecraft.core.UUIDUtil.CODEC,soldier.getUUID());
@@ -43,6 +44,7 @@ public final class MilitaryEvents {
     @SubscribeEvent public void removed(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l))return;
         if(e.getEntity() instanceof Villager soldier){
+            MilitaryLoot.finish(soldier);
             MilitaryCombatMovement.clear(soldier);
             MilitaryMelee.clear(soldier);
             MilitaryTravelDefense.remove(soldier);
@@ -80,7 +82,8 @@ public final class MilitaryEvents {
 
     public boolean dying(LivingDeathEvent e){
         if(!(e.getEntity().level() instanceof ServerLevel l))return false;
-        if(e.getEntity() instanceof Villager v&&Military.isSoldier(v)&&e.getSource().getEntity() instanceof Zombie){
+        if(e.getEntity() instanceof Villager v&&Military.isSoldier(v)&&!MilitaryMount.knight(Military.station(v))
+                &&e.getSource().getEntity() instanceof Zombie){
             if(Military.zombify(l,v)!=null)return true;
         }
         return false;
@@ -116,6 +119,30 @@ public final class MilitaryEvents {
         if(source instanceof Player p)for(var s:EmploymentData.get(l).stations())if(s.active&&Military.military(s)&&s.worker!=null&&s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&p.getUUID().equals(s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){s.military.store("orderedTarget", net.minecraft.core.UUIDUtil.CODEC,e.getEntity().getUUID());s.military.putLong("orderAt",l.getGameTime());var orders=s.military.getCompoundOrEmpty("orders");for(String key:java.util.Set.copyOf(orders.keySet()))if(l.getGameTime()-orders.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get())orders.remove(key);orders.putLong(e.getEntity().getUUID().toString(),l.getGameTime());s.military.put("orders",orders);s.setChanged();}
         return false;
     }
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void linkedMountDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity().level() instanceof ServerLevel level
+                && MilitaryMount.incoming(level,event.getEntity(),event.getSource(),event.getAmount()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void linkedMountHeal(LivingHealEvent event) {
+        if (event.getEntity() instanceof net.minecraft.world.entity.animal.equine.Horse horse
+                && horse.level() instanceof ServerLevel level && MilitaryMount.heal(level,horse,event.getAmount()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void mountedInteraction(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
+        if (MilitaryMount.bound(event.getTarget())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void mountedInteractionAt(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific event) {
+        if (MilitaryMount.bound(event.getTarget())) event.setCanceled(true);
+    }
+
     @SubscribeEvent(priority=EventPriority.LOWEST) public void onNeoSkeletonShot(LivingIncomingDamageEvent event) {
         if (skeletonShot(event)) event.setCanceled(true);
     }

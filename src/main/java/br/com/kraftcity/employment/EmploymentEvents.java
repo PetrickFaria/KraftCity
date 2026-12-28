@@ -126,7 +126,8 @@ public final class EmploymentEvents {
                     :s.sector==Profession.Sector.COMMERCIAL&&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker));
                 boolean floating=working&&!interrupted&&s.profession==Profession.AQUARIST
                         &&br.com.kraftcity.aquarium.AquaristWork.floating(worker);
-                PacketDistributor.sendToPlayersTrackingEntity(worker, new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,floating,stowed));
+                PacketDistributor.sendToPlayersTrackingEntity(worker, new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,floating,stowed,
+                        s.profession==Profession.SOLDIER?br.com.kraftcity.military.MilitaryRole.of(s).label:""));
             }
         }
         if(server.getTickCount()%20!=0)return;

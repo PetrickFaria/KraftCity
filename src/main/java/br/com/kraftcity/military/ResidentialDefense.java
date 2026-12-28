@@ -13,7 +13,6 @@ import java.util.WeakHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.Vec3;
 
@@ -43,7 +42,8 @@ final class ResidentialDefense {
             if (!available(level, home)) continue;
             var bounds = home.bounds();
             for (var mob : level.getEntitiesOfClass(Mob.class, bounds,
-                    candidate -> candidate instanceof Enemy && candidate.isAlive() && bounds.contains(candidate.position())))
+                    candidate -> candidate.isAlive() && bounds.contains(candidate.position())
+                        && (MilitaryHostility.automaticallyHostile(candidate) || MilitaryHostility.creeper(candidate))))
                 incursions.add(new Incursion(home, mob));
         }
         SURVEYS.put(level, new Survey(level.getGameTime() + SCAN_INTERVAL, incursions));

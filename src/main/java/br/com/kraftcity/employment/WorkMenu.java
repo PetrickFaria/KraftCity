@@ -322,8 +322,14 @@ public final class WorkMenu extends AbstractContainerMenu {
         }
     }
     public void openPayment(ServerPlayer player,UUID worker,int selected){
-        if(!hiring||!stillValid(player)||selected<0||selected>=Profession.values().length)return;
+        if(!hiring||!stillValid(player))return;
         var station=station();
+        if (station.sector == Profession.Sector.MILITARY) {
+            var role = br.com.kraftcity.military.MilitaryRole.fromSelection(selected);
+            if (role != null) LevelPaymentMenu.openMilitary(player, station, worker, role);
+            return;
+        }
+        if(selected<0||selected>=Profession.values().length)return;
         var job=Profession.values()[selected];
         if(job.sector!=station.sector)return;
         if(Employment.cost(player.level(),job,worker)==0

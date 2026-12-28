@@ -9,7 +9,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 
 public final class ResidentHunger {
     public static final int MAX = 16;
-    static final int MEAL_THRESHOLD = MAX / 2;
+    public static final int MEAL_THRESHOLD = MAX / 2;
     private static final int CRITICAL = 1;
     private static final int POINT_COST = 36_000;
     private static final int DAMAGE_INTERVAL = 200;

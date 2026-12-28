@@ -22,8 +22,7 @@ public final class MilitaryDropOrigin {
 
     static void record(LivingDropsEvent event) {
         if (!(event.getEntity() instanceof Mob) || !(event.getEntity().level() instanceof ServerLevel level)) return;
-        boolean hostile = event.getEntity() instanceof net.minecraft.world.entity.monster.Enemy
-                || event.getEntity().getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER;
+        boolean hostile = MilitaryHostility.automaticallyHostile(event.getEntity()) || MilitaryHostility.creeper(event.getEntity());
         Villager soldier = event.getSource().getEntity() instanceof Villager v && Military.isSoldier(v) ? v : null;
         var station = soldier == null ? null : Military.station(soldier);
         for (var drop : event.getDrops()) {

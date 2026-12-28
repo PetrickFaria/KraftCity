@@ -134,6 +134,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             }));
         }
         addPagination(8,162,page,Math.max(1,(candidates.size()+5)/6),value->page=value);
+        if (menu.sector == Profession.Sector.MILITARY) {
+            militaryOptions();
+            return;
+        }
         if(menu.profession!=null)profession=menu.profession;
         boolean industrial=menu.sector==Profession.Sector.INDUSTRIAL;
         var professions=Arrays.stream(Profession.values())
@@ -160,6 +164,17 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
+    private void militaryOptions() {
+        int row = 0;
+        for (var role : br.com.kraftcity.military.MilitaryRole.values()) {
+            String label = role.label + " — " + role.price + " esmeraldas";
+            var button = addRenderableWidget(new KraftButton(leftPos+181, topPos+30+20*row++, 161, 18,
+                    Component.literal(label), b -> ClientPacketDistributor.sendToServer(
+                    new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,role.selection()))));
+            button.active = menu.snapshot != null && selected != null;
+        }
+    }
+
     private void aquariumButtons() {
         var state = menu.snapshot;
         if (state == null) return;

@@ -36,6 +36,131 @@ import br.com.kraftcity.test.GameTest;
 public final class MilitaryGameTests {
     private record F(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player,BlockPos home,BlockPos p){}
     private static void check(boolean v,String m){if(!v)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(m), 0);}
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=65, environment="residenciasaldeoes:batch/military_revision_specialties")
+    public static void military_revision_specialization_payments_gear_and_migration(GameTestHelper h) {
+        var f=fixture(h,24,BlockPos.ZERO,MilitaryRole.ARCHER);
+        check(f.s.getItem(31).getCount()==15&&MilitaryRole.of(f.s)==MilitaryRole.ARCHER,"Archer price or assignment");
+        var sword=new ItemStack(Items.IRON_SWORD);
+        f.s.equipment.setItem(0,sword);
+        Military.bind(f.s,f.v);
+        check(f.v.getMainHandItem().isEmpty()&&f.s.equipment.getItem(0)==sword,"Archer used or lost an incompatible sword");
+        var crossbow=new ItemStack(Items.CROSSBOW);
+        f.s.equipment.setItem(0,crossbow);
+        Military.bind(f.s,f.v);
+        check(f.v.getMainHandItem().is(Items.CROSSBOW),"Archer rejected a crossbow");
+        f.s.military.remove("role");
+        WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),3,750);
+        var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        check(saved.worker.equals(f.v.getUUID())&&MilitaryRole.of(saved)==MilitaryRole.ARCHER
+                &&saved.equipment.getItem(0).is(Items.CROSSBOW)&&Military.level(f.l,f.v.getUUID())==3,"Archer migration lost assignment, gear or level");
+        MilitaryRole.assign(f.s,MilitaryRole.WARRIOR);
+        Military.bind(f.s,f.v);
+        check(f.v.getMainHandItem().isEmpty(),"Warrior used a crossbow");
+        f.v.discard();
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500, environment="residenciasaldeoes:batch/military_revision_shared_health")
+    public static void military_revision_knight_and_horse_share_damage_healing_and_death(GameTestHelper h) {
+        var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        check(f.s.getItem(31).getCount()==5,"Knight was not charged 25 emeralds");
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift","INTEGRAL");
+        f.v.setHealth(21);
+        f.v.setNoAi(false);
+        var horse = new net.minecraft.world.entity.animal.equine.Horse[1];
+        h.startSequence().thenWaitUntil(()-> {
+            check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                "Knight did not mount: "+f.v.position()+" "+f.s.military);
+            horse[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
+        }).thenExecute(()->{
+            check(f.v.getMaxHealth()==21&&horse[0].getMaxHealth()==21&&horse[0].getHealth()==21,
+                "The health reserves do not agree");
+            var source=f.l.damageSources().generic();
+            horse[0].hurtServer(f.l,source,3);
+            f.v.invulnerableTime=0;
+            f.v.hurtServer(f.l,source,3);
+            check(f.v.getHealth()==18&&horse[0].getHealth()==18,"One attack damaged both halves twice");
+            horse[0].heal(2);
+            check(f.v.getHealth()==20&&horse[0].getHealth()==20,"Mount healing did not restore the shared reserve");
+        }).thenIdle(21).thenExecute(()->{
+            f.v.hurtServer(f.l,f.l.damageSources().generic(),4);
+            check(f.v.getHealth()==16,"Rider damage did not reduce the shared reserve");
+        }).thenIdle(1).thenExecute(()->{
+            check(horse[0].getHealth()==f.v.getHealth(),"Rider injury did not propagate to horse");
+            var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            check(MilitaryRole.of(saved)==MilitaryRole.KNIGHT
+                &&saved.military.read("horse",UUIDUtil.CODEC).orElseThrow().equals(horse[0].getUUID()),"Mounted association did not survive serialization");
+            f.v.invulnerableTime=0;
+            horse[0].hurtServer(f.l,f.l.damageSources().generic(),1000);
+        }).thenWaitUntil(()->check(!f.v.isAlive()&&!horse[0].isAlive(),"Mount and rider did not die together")).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500, environment="residenciasaldeoes:batch/military_revision_lance")
+    public static void military_revision_knight_attacks_with_lance_then_with_horse(GameTestHelper h) {
+        var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        clearTestHostiles(f);
+        for(var tile:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12)))
+            f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        var lance=new ItemStack(Items.IRON_SPEAR);
+        f.s.equipment.setItem(0,lance);
+        f.v.setNoAi(false);
+        var targets=new LivingEntity[2];
+        h.startSequence().thenWaitUntil(()->check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                "Knight did not mount for combat")).thenExecute(()->{
+            var target=mob(f,EntityType.ZOMBIE,2);
+            target.setPos(f.v.getVehicle().position().add(7,0,0));
+            targets[0]=target;
+        }).thenWaitUntil(()->check(targets[0].getHealth()<targets[0].getMaxHealth()&&lance.getDamageValue()>0,
+                "Knight's lance did not cause damage and wear")).thenExecute(()->{
+            targets[0].discard();
+            f.s.equipment.setItem(0,ItemStack.EMPTY);
+            var target=mob(f,EntityType.ZOMBIE,2);
+            target.setPos(f.v.getVehicle().position().add(1.9,0,0));
+            targets[1]=target;
+        }).thenWaitUntil(()->check(targets[1].getHealth()<targets[1].getMaxHealth()&&f.v.getMainHandItem().isEmpty(),
+                "Unarmed mount did not damage its target")).thenExecute(()->{
+            targets[1].discard();
+            Employment.release(f.l,f.v.getUUID());
+            f.v.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=600, environment="residenciasaldeoes:batch/military_revision_patrol_ladder")
+    public static void military_revision_archer_leaves_a_guard_tower_to_patrol_and_returns(GameTestHelper h) {
+        var f=fixture(h,35,BlockPos.ZERO,MilitaryRole.ARCHER);
+        clearTestHostiles(f);
+        var shaft=f.p.north();
+        var entry=shaft.below(5).north();
+        for (var at:BlockPos.betweenClosed(entry.offset(-7,-1,-10),entry.offset(7,-1,6)))
+            f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        for (var at:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
+            if (!at.equals(f.p) && !at.equals(shaft)) f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        f.l.removeBlock(shaft,false);
+        var ladder=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.NORTH);
+        for (int y=1;y<=5;y++) {
+            var rung=shaft.below(y);
+            f.l.setBlockAndUpdate(rung.south(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(rung,ladder);
+        }
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.SOUTH);
+        f.l.setBlockAndUpdate(entry,door);
+        f.l.setBlockAndUpdate(entry.above(),door.setValue(DoorBlock.HALF,net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        mode(f,Military.Mode.GUARD);
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.military.putBoolean("meal_return",true);
+        f.s.military.putBoolean("guard_order",true);
+        f.v.setNoAi(false);
+        var menu=new SoldierMenu(17,f.player.getInventory(),f.s,null);
+        h.startSequence().thenIdle(5).thenExecute(()->MilitaryNetwork.apply(f.player,menu,0,"FREE"))
+            .thenWaitUntil(()->check(f.v.getY()<f.p.getY()-3&&f.v.blockPosition().getZ()<entry.getZ(),
+                "Archer did not descend and patrol on the ground: "+f.v.position()+" "+f.s.military))
+            .thenExecute(()->MilitaryNetwork.apply(f.player,menu,0,"GUARD"))
+            .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
+                "Archer did not climb back to its original post: "+f.v.position()+" "+f.s.military))
+            .thenExecute(()->f.v.discard()).thenSucceed();
+    }
+
     private static F fixture(GameTestHelper h){
         return fixture(h,2);
     }
@@ -43,6 +168,10 @@ public final class MilitaryGameTests {
         return fixture(h,y,BlockPos.ZERO);
     }
     private static F fixture(GameTestHelper h,int y,BlockPos offset){
+        return fixture(h, y, offset, null);
+    }
+
+    private static F fixture(GameTestHelper h,int y,BlockPos offset,MilitaryRole role){
         var l=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);
         var home=h.absolutePos(new BlockPos(2,y,2)).offset(offset);
         var p=h.absolutePos(new BlockPos(8,y,8)).offset(offset);
@@ -50,7 +179,8 @@ public final class MilitaryGameTests {
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,y+1,8),offset);v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
         l.setBlock(p,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();var player=ForgeFixtures.survivalPlayer(l,new GameProfile(UUID.randomUUID(),"MilitaryTest"));player.setPos(v.position());s.setItem(31,new ItemStack(Items.EMERALD,30));
-        String result=Employment.hire(player,s,v.getUUID(),Profession.SOLDIER);
+        String result=role==null?Employment.hire(player,s,v.getUUID(),Profession.SOLDIER)
+                :Employment.hireMilitary(player,s,v.getUUID(),role);
         check(result.equals("ok"),"Military hire "+result+" tracked="+(l.getEntity(v.getUUID())==v));
         return new F(l,s,v,player,home,p);
     }
@@ -738,7 +868,7 @@ public final class MilitaryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military") public static void isolated_soldier_does_not_create_civilian_protection_radius(GameTestHelper h){var f=fixture(h);var remote=new BlockPos(-4096,-50,-4096);f.l.getChunkAt(remote);f.l.setBlock(remote,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState(),3);((WorkBlockEntity)f.l.getBlockEntity(remote)).bind(f.s.id);f.s.pos=remote;f.s.setChanged();f.v.setPos(remote.getX()+.5,remote.getY()+1,remote.getZ()+.5);var z=net.minecraft.world.entity.EntityType.ZOMBIE.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);z.setNoAi(true);z.setPos(remote.getX()+2.5,remote.getY()+1,remote.getZ()+.5);f.l.addFreshEntity(z);check(!Military.protectedArea(f.l,z)&&Military.authorized(f.l,f.s,f.v,z),"Nearby hostile not authorized independently of residential protection");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Selected immediate self-defense blocked");mode(f,Military.Mode.FOLLOW);check(Military.authorized(f.l,f.s,f.v,z),"Follow blocked self-defense");Military.select(f.s,net.minecraft.world.entity.EntityType.ZOMBIE,false);h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void explicit_mod_mob_selection_can_authorize_hostile_soldier_zombie(GameTestHelper h){var f=fixture(h);var other=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);other.setNoAi(true);other.setAge(0);other.setPos(f.p.getX()-2,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(other);check(ResidenceData.get(f.l).link(f.l,f.home,other).equals("ok"),"Second military resident");var post=f.p.west(3);f.l.setBlock(post,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,15));check(Employment.hire(f.player,s,other.getUUID(),Profession.SOLDIER).equals("ok"),"Second military hire");var z=Military.zombify(f.l,other);check(!Military.selected(f.s,z.getType())&&!Military.authorized(f.l,f.s,f.v,z),"Naturally hostile mod creature required blacklist");Military.select(f.s,MilitaryModule.ZOMBIE.get(),true);check(Military.authorized(f.l,f.s,f.v,z),"Selected hostile mod creature remained immune");z.setNoAi(true);h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void military_revision_mod_hostile_is_automatic_and_explicit_override_survives(GameTestHelper h){var f=fixture(h);var other=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);other.setNoAi(true);other.setAge(0);other.setPos(f.p.getX()-2,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(other);check(ResidenceData.get(f.l).link(f.l,f.home,other).equals("ok"),"Second military resident");var post=f.p.west(3);f.l.setBlock(post,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,15));check(Employment.hire(f.player,s,other.getUUID(),Profession.SOLDIER).equals("ok"),"Second military hire");var z=Military.zombify(f.l,other);check(Military.selected(f.s,z.getType())&&Military.authorized(f.l,f.s,f.v,z),"Naturally hostile mod creature required explicit selection");Military.select(f.s,MilitaryModule.ZOMBIE.get(),false);check(!Military.authorized(f.l,f.s,f.v,z),"Explicit override lost");Military.select(f.s,MilitaryModule.ZOMBIE.get(),true);check(Military.authorized(f.l,f.s,f.v,z),"Selected hostile mod creature remained immune");z.setNoAi(true);h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military") public static void follow_and_worker_menu_do_not_force_load_distant_post_chunk(GameTestHelper h){var f=fixture(h);var cold=new BlockPos(16000000,60,16000000);check(!f.l.hasChunkAt(cold),"Cold chunk fixture already loaded");f.s.pos=cold;mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);f.player.setPos(f.v.getX()+4,f.v.getY(),f.v.getZ());var viaWorker=new SoldierMenu(1,f.player.getInventory(),f.s,f.v.getUUID());var viaBlock=new SoldierMenu(2,f.player.getInventory(),f.s,null);check(viaWorker.stillValid(f.player)&&!viaBlock.stillValid(f.player)&&!f.l.hasChunkAt(cold),"Remote menu forced chunk or denied worker");f.v.setOnGround(true);Military.tick(f.l,f.s,f.v);check(!f.l.hasChunkAt(cold)&&f.s.worker.equals(f.v.getUUID())&&f.v.getNavigation().isDone(),"Follow ignored distant post bounds or forced its chunk");h.succeed();}
 
@@ -1394,7 +1524,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_guard_bow_volume",maxTicks=170)
-    public static void guard_bow_reaches_each_side_and_ignores_drops(GameTestHelper h){
+    public static void military_revision_guard_bow_reaches_each_side_collects_and_returns(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(151552,0,157696));
         var anticipated=h.absolutePos(new BlockPos(8,48,8)).offset(area.offset);
         for(int x=-16;x<=16;x+=16)for(int z=-16;z<=16;z+=16)area.include(anticipated.offset(x,0,z));
@@ -1434,10 +1564,9 @@ public final class MilitaryGameTests {
                 enemy.discard();
                 Military.clearTask(f.v,f.s);
                 f.v.setNoAi(false);
-            }).thenExecuteFor(26,()->{
-                check(loot.isAlive()&&f.s.countItem(Items.BONE)==0,"Guard collected a kill drop");
-                check(f.v.distanceToSqr(center)<.01&&f.v.getNavigation().isDone(),"Guard left the post for loot");
-            }).thenExecute(()->{
+            }).thenWaitUntil(()->check(!loot.isAlive()&&f.s.countItem(Items.BONE)==3,"Archer did not collect the kill drop"))
+                .thenWaitUntil(()->check(f.v.distanceToSqr(center)<.01&&f.v.getNavigation().isDone(),
+                    "Archer did not return to the post after collection")).thenExecute(()->{
                 loot.discard();
                 f.v.discard();
                 area.release();

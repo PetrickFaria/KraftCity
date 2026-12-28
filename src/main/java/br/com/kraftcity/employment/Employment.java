@@ -421,7 +421,17 @@ public final class Employment {
         return hire(player,s,worker,profession,false);
     }
 
+    public static String hireMilitary(ServerPlayer player, EmploymentData.Station station, UUID worker,
+                                      br.com.kraftcity.military.MilitaryRole role) {
+        return hire(player, station, worker, Profession.SOLDIER, false, java.util.Objects.requireNonNull(role));
+    }
+
     static String hire(ServerPlayer player,EmploymentData.Station s,UUID worker,Profession profession,boolean prepaid){
+        return hire(player, s, worker, profession, prepaid, null);
+    }
+
+    static String hire(ServerPlayer player, EmploymentData.Station s, UUID worker, Profession profession,
+                       boolean prepaid, br.com.kraftcity.military.MilitaryRole militaryRole) {
         ServerLevel level=player.level();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Hiring off server thread");
         if(s==null)return "invalid";
@@ -432,7 +442,10 @@ public final class Employment {
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
         if(EmploymentConfig.cost(s.sector)<0)return "pending";
         boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker,profession);
-        int price=prepaid?0:cost(level,profession,worker);
+        if (militaryRole != null && profession != Profession.SOLDIER) return "invalid";
+        if (militaryRole == br.com.kraftcity.military.MilitaryRole.KNIGHT
+                && !br.com.kraftcity.military.MilitaryMount.canHire(level, s.pos)) return "mount_access";
+        int price=prepaid?0:militaryRole==null?cost(level,profession,worker):militaryRole.price;
         var payment=s.getItem(EmploymentData.PAYMENT);
         if(price>0&&(!payment.is(Items.EMERALD)||payment.getCount()<price))return "payment";
         // Physical replacement first. A failed block operation never consumes payment.
@@ -477,6 +490,7 @@ public final class Employment {
         villager.getBrain().eraseMemory(MemoryModuleType.JOB_SITE);villager.getBrain().eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
         payment.shrink(price);s.setChanged();
         br.com.kraftcity.industry.ProfessionAppearance.update(level,s,villager);
+        if (militaryRole != null) br.com.kraftcity.military.MilitaryRole.assign(s,militaryRole);
         if(profession==Profession.SOLDIER)br.com.kraftcity.military.Military.trained(level,s,villager,player);else br.com.kraftcity.military.Military.residentHealth(level,villager);return "ok";
     }
 }
