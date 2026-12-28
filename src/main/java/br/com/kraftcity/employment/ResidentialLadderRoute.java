@@ -66,6 +66,38 @@ public final class ResidentialLadderRoute {
                 &&!resident.level().noCollision(resident,resident.getBoundingBox().move(0,-.02,0)))resident.setOnGround(true);
     }
 
+    /** Leave the top of an open shaft when ground navigation cannot start there. */
+    public static boolean leaveLadderTop(ServerLevel level, Villager worker, BlockPos destination, double speed) {
+        var feet = worker.blockPosition();
+        var rung = feet.below();
+        if (!worker.onGround() || worker.isNoAi() || worker.isSleeping() || worker.isPassenger()
+                || worker.isInWater() || Math.abs(worker.getY() - feet.getY()) > .05
+                || !ladder(level, rung) || ladder(level, feet)) return false;
+
+        var bottom = rung;
+        while (rung.getY() - bottom.getY() < MAX_SHAFT && ladder(level, bottom.below())
+                && clear(level, worker, bottom.below())) bottom = bottom.below();
+        var exit = landings(level, worker, bottom).stream()
+                .min(Comparator.comparingDouble(pos -> pos.distSqr(destination))).orElse(null);
+        Approach approach;
+        if (exit != null && clear(level, worker, rung)) {
+            // A shaft in a different house may be the only way out of its upper floor.
+            approach = new Approach(new Access(feet, rung, bottom, exit), Stage.MOUNT, null);
+        } else {
+            var body = worker.getBoundingBox().deflate(.001);
+            var landing = landings(level, worker, feet).stream()
+                    .filter(pos -> level.noCollision(worker, body.expandTowards(Vec3.atBottomCenterOf(pos).subtract(worker.position()))))
+                    .min(Comparator.comparingDouble(pos -> pos.distSqr(destination))).orElse(null);
+            if (landing == null) return false;
+            approach = new Approach(new Access(null, rung, rung, landing), Stage.EXIT, null);
+        }
+        ROUTES.put(worker, new Route(approach, worker, level.getGameTime(), null, false, destination));
+        var brain = worker.getBrain();
+        brain.eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        brain.eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+        return tick(level, worker, speed);
+    }
+
     public static boolean walkingOut(Villager worker, BlockPos destination){
         var commute=COMMUTES.get(worker);
         return commute!=null&&destination.equals(commute.destination)&&commute.path!=null
