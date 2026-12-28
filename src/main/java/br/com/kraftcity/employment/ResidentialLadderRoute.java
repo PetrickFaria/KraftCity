@@ -66,6 +66,27 @@ public final class ResidentialLadderRoute {
                 &&!resident.level().noCollision(resident,resident.getBoundingBox().move(0,-.02,0)))resident.setOnGround(true);
     }
 
+    /** Leave the top of an open shaft when ground navigation cannot start there. */
+    public static boolean stepOffLadderTop(ServerLevel level, Villager worker, BlockPos destination, double speed) {
+        var feet = worker.blockPosition();
+        var rung = feet.below();
+        if (!worker.onGround() || worker.isNoAi() || worker.isSleeping() || worker.isPassenger()
+                || worker.isInWater() || Math.abs(worker.getY() - feet.getY()) > .05
+                || !ladder(level, rung) || ladder(level, feet)) return false;
+
+        var body = worker.getBoundingBox().deflate(.001);
+        var landing = landings(level, worker, feet).stream()
+                .filter(pos -> level.noCollision(worker, body.expandTowards(Vec3.atBottomCenterOf(pos).subtract(worker.position()))))
+                .min(Comparator.comparingDouble(pos -> pos.distSqr(destination))).orElse(null);
+        if (landing == null) return false;
+        var approach = new Approach(new Access(null, rung, rung, landing), Stage.EXIT, null);
+        ROUTES.put(worker, new Route(approach, worker, level.getGameTime(), null, false, destination));
+        var brain = worker.getBrain();
+        brain.eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        brain.eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+        return tick(level, worker, speed);
+    }
+
     public static boolean walkingOut(Villager worker, BlockPos destination){
         var commute=COMMUTES.get(worker);
         return commute!=null&&destination.equals(commute.destination)&&commute.path!=null

@@ -52,6 +52,7 @@ public final class BoundaryRecoveryProbe {
                         resident.role, id, lastPosition, worker != null, level.isPositionEntityTicking(lastPosition));
             }
             for (var resident : RESIDENTS) {
+                if (level.isPositionEntityTicking(resident.lastPosition)) continue;
                 int chunkX = resident.lastPosition.getX() >> 4, chunkZ = resident.lastPosition.getZ() >> 4;
                 for (int x = chunkX - 2; x <= chunkX + 2; x++) {
                     for (int z = chunkZ - 2; z <= chunkZ + 2; z++) level.setChunkForced(x, z, true);
