@@ -1,0 +1,35 @@
+name: Build the exact candidate for the private saved-world check
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/teste-candidate-jar.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3b3ac5f43fb38f256357f529530a5ad62a56aecd
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build the private-validation JAR
+        run: |
+          set -euo pipefail
+          bash gradlew --no-daemon build
+          cd build/libs
+          test -f kraftcity-neoforge-1.21.11-1.2.32.jar
+          unzip -tq kraftcity-neoforge-1.21.11-1.2.32.jar
+          sha256sum kraftcity-neoforge-1.21.11-1.2.32.jar > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-test-jar
+          path: |
+            build/libs/kraftcity-neoforge-1.21.11-1.2.32.jar
+            build/libs/SHA256SUMS.txt
+          if-no-files-found: error
