@@ -101,7 +101,10 @@ public final class MilitaryCombatVisualCheck {
             check(pitch>.25F,"The real client did not receive a downward spear strike against the lower zombie");
             WorkerPose.militaryArms(actor,RIGHT,LEFT,actor.tickCount+.5F);
             check(RIGHT.xRot>-1.2F,"The mounted model did not use the server's downward strike");
-            System.out.println("MILITARY_MOUNTED_SPEAR_AIM_PASSED pitch="+pitch+" age="+age);
+            float shaft=WorkerPose.mountedSpearWrist(actor,RIGHT.xRot,actor.tickCount+.5F)
+                    +RIGHT.xRot-net.minecraft.util.Mth.HALF_PI;
+            if (shaft<.35F) return;
+            System.out.println("MILITARY_MOUNTED_SPEAR_AIM_PASSED pitch="+pitch+" shaft="+shaft+" age="+age);
             capture("spear-strike");
             stage++;
             server(client, player -> {

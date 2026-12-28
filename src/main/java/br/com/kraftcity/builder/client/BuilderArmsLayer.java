@@ -154,7 +154,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         arm.translateAndRotate(pose);
         pose.translate(-1.0 / 16, 9.0 / 16, 0);
         if (item.is(net.minecraft.tags.ItemTags.SPEARS) && WorkerPose.mountedKnight(state.villager))
-            pose.mulPose(Axis.XP.rotationDegrees(65));
+            pose.mulPose(Axis.XP.rotation(WorkerPose.mountedSpearWrist(state.villager,arm.xRot,state.ageInTicks)));
         pose.mulPose(Axis.XP.rotationDegrees(-90));
         pose.mulPose(Axis.YP.rotationDegrees(180));
         if (br.com.kraftcity.industry.IndustrialWork.isFarmerHoeDisplay(item))

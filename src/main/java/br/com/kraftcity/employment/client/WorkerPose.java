@@ -213,6 +213,18 @@ public final class WorkerPose {
         }
     }
 
+    public static float mountedSpearWrist(Villager worker, float armPitch, float age) {
+        float idle = 65 * Mth.DEG_TO_RAD;
+        float strike = strikeAge(worker, age-worker.tickCount);
+        if (strike<0) return idle;
+        float progress = strike/MilitaryStrike.DURATION;
+        float extension = Mth.clamp(Math.min((progress-.24F)/.20F,(.86F-progress)/.22F),0,1);
+        float pitch = ((MilitaryStrike.Visual)worker).kraftcity$militaryStrikePitch();
+        // The native third-person spear points along its local Z axis after its item transform.
+        // Account for the arm pitch and the hand's quarter turn before aiming the shaft.
+        return Mth.lerp(extension,idle,Mth.HALF_PI+pitch-armPitch);
+    }
+
     public static float strikeAge(Villager worker, float partialTick) {
         return ((MilitaryStrike.Visual) worker).kraftcity$militaryStrikeAge(Mth.clamp(partialTick, 0, 1));
     }
