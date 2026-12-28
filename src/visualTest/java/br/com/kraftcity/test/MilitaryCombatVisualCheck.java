@@ -249,6 +249,10 @@ public final class MilitaryCombatVisualCheck {
     }
 
     private static void holdShield(ServerPlayer player, net.minecraft.world.InteractionHand hand, ItemStack shield) {
+        if (hand == net.minecraft.world.InteractionHand.MAIN_HAND) {
+            var camera = Vec3.atBottomCenterOf(POST.offset(6,1,7));
+            player.teleportTo(player.level(),camera.x,camera.y,camera.z,java.util.Set.of(),180,0,true);
+        }
         player.stopUsingItem();
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,ItemStack.EMPTY);
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND,ItemStack.EMPTY);
