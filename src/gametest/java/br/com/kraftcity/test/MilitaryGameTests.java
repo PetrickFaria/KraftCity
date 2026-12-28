@@ -117,6 +117,7 @@ public final class MilitaryGameTests {
                 f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
             }
             var target=mob(f,EntityType.ZOMBIE,2);
+            target.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             target.setPos(mount.position().add(7,0,0));
             check(mount instanceof LivingEntity horse && !horse.hasLineOfSight(target), "Mounted obstacle did not block the direct attack");
             targets[0]=target;

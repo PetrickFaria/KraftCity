@@ -56,7 +56,7 @@ public final class MilitaryDropOrigin {
     }
 
     static boolean belongsTo(ItemEntity item, Villager soldier) {
-        if (item.getOwner() != null || item.getPersistentData().getBooleanOr(PERSONAL, false)) return false;
+        if (item.getOwner() != null) return false;
         return combatLoot(item) || item.getItem().is(COMMON) || item.getPersistentData().getBooleanOr(HOSTILE, false)
                 || soldier.getUUID().equals(worker(item))
                 || br.com.kraftcity.employment.WorkerPickup.allows(soldier, item.getItem());

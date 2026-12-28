@@ -201,7 +201,17 @@ public final class FoundationGameTests {
         KraftCity.CREATIVE_TAB.get().buildContents(new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(
             h.getLevel().enabledFeatures(), true, h.getLevel().registryAccess()));
         var items = List.copyOf(KraftCity.CREATIVE_TAB.get().getDisplayItems());
-        check(items.size() == 14 && items.getFirst().is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
+        var shields = List.of(net.minecraft.world.item.Items.SHIELD,
+                br.com.kraftcity.military.MilitaryShields.STONE.get(), br.com.kraftcity.military.MilitaryShields.IRON.get(),
+                br.com.kraftcity.military.MilitaryShields.GOLD.get(), br.com.kraftcity.military.MilitaryShields.EMERALD.get(),
+                br.com.kraftcity.military.MilitaryShields.DIAMOND.get(), br.com.kraftcity.military.MilitaryShields.NETHERITE.get());
+        boolean stockShields = !net.neoforged.fml.ModList.get().isLoaded(br.com.kraftcity.military.MilitaryShields.PASSIVE_SHIELD);
+        check(items.size() == 14 + (stockShields ? shields.size() : 0)
+                && items.getFirst().is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
+        for (var shield : shields) {
+            check(items.stream().filter(stack -> stack.is(shield)).count() == (stockShields ? 1 : 0),
+                    "Incorrect creative shield count for " + shield);
+        }
         for (var bucket : List.of(br.com.kraftcity.aquarium.AquariumBuckets.SQUID,
                 br.com.kraftcity.aquarium.AquariumBuckets.GLOW_SQUID, br.com.kraftcity.aquarium.AquariumBuckets.NAUTILUS)) {
             check(items.stream().filter(stack -> stack.is(bucket.get())).count() == 1,
