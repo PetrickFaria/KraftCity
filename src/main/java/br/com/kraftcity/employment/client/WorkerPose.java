@@ -192,10 +192,10 @@ public final class WorkerPose {
             var horse = (net.minecraft.world.entity.animal.equine.Horse) worker.getVehicle();
             float rear = horse.getStandAnim(Mth.clamp(age - worker.tickCount, 0, 1));
             boolean shield = offhand.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
-            right.xRot = spear ? -1.43F : -.73F - .15F * rear;
+            right.xRot = spear ? -1.43F : -.73F - .34F * rear;
             right.yRot = spear ? -.05F : .10F;
             right.zRot = .06F;
-            left.xRot = shield ? -.98F : -.73F - .15F * rear;
+            left.xRot = shield ? -.98F - .12F * rear : -.73F - .34F * rear;
             left.yRot = shield ? .25F : -.10F;
             left.zRot = -.06F;
         }
@@ -211,6 +211,13 @@ public final class WorkerPose {
             right.xRot = strike(progress, ready, sword ? -2.43F : -.85F, sword ? -.42F : -1.52F);
             right.yRot = strike(progress, 0, -.28F, .22F);
         }
+    }
+
+    public static void ridingLegs(ModelPart right, ModelPart left, float rear) {
+        right.xRot -= .30F * rear;
+        left.xRot -= .30F * rear;
+        right.zRot += .15F * rear;
+        left.zRot -= .15F * rear;
     }
 
     public static float mountedSpearWrist(Villager worker, float armPitch, float age) {

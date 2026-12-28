@@ -107,6 +107,10 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (Boolean.getBoolean("kraftcity.workerLocatorVisual")) {
+            br.com.kraftcity.test.WorkerLocatorVisualCheck.tick(mc);
+            return;
+        }
         if (Boolean.getBoolean("kraftcity.militaryCombatPoses")) {
             if (Boolean.getBoolean("residencias.visualRestore")) br.com.kraftcity.test.MilitaryCombatVisualCheck.restore(mc);
             else br.com.kraftcity.test.MilitaryCombatVisualCheck.tick(mc);
@@ -483,7 +487,8 @@ public final class VisualClientCheck {
 
     private static void openFixture(Minecraft mc, TitleScreen title) {
         var worlds = mc.createWorldOpenFlows();
-        String fixture = Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual" : "visual-check";
+        String fixture = Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual"
+                : Boolean.getBoolean("kraftcity.workerLocatorVisual") ? "worker-locator-visual" : "visual-check";
         if (Boolean.getBoolean("residencias.visualRestore")) {
             worlds.openWorld(fixture, () -> mc.setScreen(title));
             return;

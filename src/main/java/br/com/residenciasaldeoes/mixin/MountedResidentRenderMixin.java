@@ -16,9 +16,12 @@ public abstract class MountedResidentRenderMixin {
     private void kraftcity$leanWithMount(LivingEntityRenderState state, PoseStack pose, float yaw,
                                        float scale, CallbackInfo info) {
         if (state instanceof ResidentVillagerRenderState resident && resident.mountedRear > 0) {
-            pose.translate(0, .2, 0);
-            pose.mulPose(Axis.XP.rotationDegrees(-18 * resident.mountedRear));
-            pose.translate(0, -.2, 0);
+            // Vanilla has already moved the passenger with the saddle. Rotate around the hips
+            // so the rider follows the rear while the saddle remains the point of contact.
+            double hips = .34 * scale;
+            pose.translate(0, hips, 0);
+            pose.mulPose(Axis.XP.rotationDegrees(-30 * resident.mountedRear));
+            pose.translate(0, -hips, 0);
         }
     }
 }

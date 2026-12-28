@@ -148,6 +148,85 @@ public final class MilitaryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1200,
+            environment="residenciasaldeoes:batch/knight_charge_kick_retarget")
+    public static void knight_charges_kicks_with_a_shield_loots_and_centers(GameTestHelper h) {
+        var island=new IsolatedGameTestArea(h,new BlockPos(526336,0,155648));
+        var origin=h.absolutePos(new BlockPos(8,34,8)).offset(island.offset);
+        island.include(origin.offset(-16,0,-16),origin.offset(16,2,16));
+        island.whenReady(h,()->{
+            for (var tile:BlockPos.betweenClosed(origin.offset(-13,0,-13),origin.offset(13,0,13)))
+                h.getLevel().setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            var f=fixture(h,34,island.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            f.s.equipment.setItem(1,new ItemStack(Items.SHIELD));
+            f.v.setNoAi(false);
+            var center=Vec3.atBottomCenterOf(f.p.above());
+            var mount=new net.minecraft.world.entity.animal.equine.Horse[1];
+            var foes=new LivingEntity[2];
+            var loot=new net.minecraft.world.entity.item.ItemEntity[1];
+            var sprinting=new boolean[2];
+            h.startSequence().thenWaitUntil(()->{
+                if (f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse)
+                    mount[0]=horse;
+                check(mount[0]!=null && mount[0].position().distanceTo(center)<.075,"The mounted guard never centered");
+            }).thenExecute(()->{
+                var horse=mount[0];
+                horse.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(.16);
+                foes[0]=mob(f,EntityType.ZOMBIE,3);
+                foes[0].setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+                foes[0].setPos(center.add(7.5,0,0));
+                f.v.setLastHurtByMob(foes[0]);
+                f.s.military.store("target",UUIDUtil.CODEC,foes[0].getUUID());
+            }).thenWaitUntil(()->{
+                var horse=mount[0];
+                // An ordinary Warrior's 0.75 navigation multiplier gives 0.375 at the villager's base speed.
+                sprinting[0]|=horse.isSprinting() && horse.distanceToSqr(foes[0])>8
+                        && horse.getSpeed()>.40F;
+                check(horse.isStanding() && foes[0].getHealth()==foes[0].getMaxHealth(),"The horse did not rear before damage: hp="+foes[0].getHealth()+" horse="+horse.position()
+                                +" target="+foes[0].position()+" orders="+f.s.military);
+            }).thenExecute(()->{
+                check(sprinting[0],"The horse failed to charge at mounted sprint speed");
+                check(f.v.getMainHandItem().isEmpty() && f.v.getOffhandItem().is(Items.SHIELD),"Shield-only fixture missing");
+                foes[1]=mob(f,EntityType.ZOMBIE,4);
+                foes[1].setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+                foes[1].setPos(mount[0].position().add(-1.8,0,0));
+                f.v.setLastHurtByMob(foes[1]);
+                f.s.military.store("target",UUIDUtil.CODEC,foes[1].getUUID());
+            }).thenWaitUntil(()->{
+                check(f.v.getVehicle()==mount[0],"The attacker dismounted");
+                check(foes[0].getHealth()<foes[0].getMaxHealth(),"The committed kick was lost when threat priority changed");
+            }).thenWaitUntil(()->{
+                check(f.v.getVehicle()==mount[0],"The attacker dismounted after the first blow");
+                check(foes[1].getHealth()<foes[1].getMaxHealth(),"The horse did not continue attacking the next threat");
+            }).thenExecute(()->{
+                foes[0].discard();
+                foes[1].discard();
+                var place=center.add(-6,0,0);
+                loot[0]=new net.minecraft.world.entity.item.ItemEntity(f.l,place.x,place.y,place.z,new ItemStack(Items.SLIME_BALL,4));
+                loot[0].getPersistentData().putBoolean("KraftCityCombatLoot",true);
+                loot[0].setNoPickUpDelay();
+                f.l.addFreshEntity(loot[0]);
+            }).thenWaitUntil(()->{
+                var horse=mount[0];
+                sprinting[1]|=horse.isSprinting() && horse.distanceToSqr(loot[0])>5 && horse.getSpeed()>.40F;
+                check(!loot[0].isAlive() && f.s.getItem(0).is(Items.SLIME_BALL) && f.s.getItem(0).getCount()==4,
+                        "The horse did not reach the drop and transfer it exactly once");
+            }).thenWaitUntil(()->{
+                check(f.v.getVehicle()==mount[0] && mount[0].position().distanceTo(center)<.075,
+                        "The horse did not return to the center with the rider");
+            }).thenIdle(35).thenExecute(()->{
+                check(sprinting[1],"The horse walked to the drops");
+                check(!mount[0].isSprinting() && mount[0].position().distanceTo(center)<.075,
+                        "Idle guard drifted or kept sprinting");
+                f.v.discard();
+                island.release();
+            }).thenSucceed();
+        });
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=600, environment="residenciasaldeoes:batch/military_revision_patrol_ladder")
     public static void military_revision_archer_leaves_a_guard_tower_to_patrol_and_returns(GameTestHelper h) {
         var f=fixture(h,35,BlockPos.ZERO,MilitaryRole.ARCHER);

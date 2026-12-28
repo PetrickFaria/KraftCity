@@ -349,3 +349,21 @@ for stage, flags, marker in (
         report_client_crash(started)
     if status.returncode or marker not in military_output:
         fail(f'Military real-client {stage} scenario did not complete.')
+
+locator_world = Path('run/saves/worker-locator-visual')
+if locator_world.exists():
+    shutil.rmtree(locator_world)
+locator_log = Path('worker-locator-client.log')
+locator_started = time.time()
+with locator_log.open('w') as out:
+    status = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1920x1080x24', 'bash', 'gradlew',
+                             '--no-daemon', '-Pvisual_check=true', '-Pworker_locator_visual=true', 'runClient'],
+                            stdout=out, stderr=subprocess.STDOUT)
+output = locator_log.read_text(errors='replace')
+print('\n'.join(output.splitlines()[-20:]))
+if status.returncode:
+    report_client_crash(locator_started)
+marker = 'WORKER_LOCATOR_ALL_PROFESSIONS_REFRESH_MOVEMENT_EXPIRY_PASSED'
+capture = Path('build/screenshots/worker-locator-behind-wall.png')
+if status.returncode or marker not in output or not capture.is_file() or capture.stat().st_mtime < locator_started:
+    fail('Worker locators, movement or refreshed expiration were not verified in the real client.')

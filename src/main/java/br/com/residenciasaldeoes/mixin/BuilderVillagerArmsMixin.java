@@ -30,6 +30,8 @@ public abstract class BuilderVillagerArmsMixin {
         kraftcity$priorVisibility = arms.visible;
         kraftcity$restoreArms = true;
         arms.visible = false;
+        if (resident.mountedRear>0 && root.hasChild("right_leg") && root.hasChild("left_leg"))
+            WorkerPose.ridingLegs(root.getChild("right_leg"),root.getChild("left_leg"),resident.mountedRear);
         root.getChild("body").xRot += .27F * WorkerPose.action(resident.villager, state.ageInTicks);
     }
 }

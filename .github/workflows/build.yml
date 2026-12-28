@@ -120,6 +120,7 @@ jobs:
             client-console.log
             client-restore-console.log
             military-client-*.log
+            worker-locator-client.log
             run/crash-reports/
 
   publish:

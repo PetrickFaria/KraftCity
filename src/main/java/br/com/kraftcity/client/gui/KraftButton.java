@@ -52,6 +52,8 @@ public class KraftButton extends Button {
 
     protected boolean labelShadow() { return true; }
 
+    protected boolean scaleLongLabel() { return false; }
+
     @Override protected void renderContents(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         int x = getX(), y = getY();
         boolean hover = (isHovered()||isFocused());
@@ -68,9 +70,18 @@ public class KraftButton extends Button {
         pose.fill(x + 2, y + 2, x + width - 2, y + 3, KraftGui.tint(face, down ? -18 : 16));
         pose.fill(x + 2, y + height - 3, x + width - 2, y + height - 2, KraftGui.tint(face, down ? 16 : -18));
         var font = Minecraft.getInstance().font;
-        String fitted = KraftGui.fit(font, label, width - 4);
         int color = active ? textColor(lit) : 0xFFC5BEB3;
         int baseline = y + (height - 8) / 2;
+        if (scaleLongLabel() && font.width(label) > width - 4) {
+            float scale = (width - 4F) / font.width(label);
+            pose.pose().pushMatrix();
+            pose.pose().translate(x + width / 2F, baseline + (1 - scale) * 4);
+            pose.pose().scale(scale);
+            pose.drawCenteredString(font,label,0,0,color);
+            pose.pose().popMatrix();
+            return;
+        }
+        String fitted = KraftGui.fit(font, label, width - 4);
         if (labelShadow()) pose.drawCenteredString(font, fitted, x + width / 2, baseline, color);
         else pose.drawString(font, fitted, x + (width - font.width(fitted)) / 2, baseline, color, false);
     }

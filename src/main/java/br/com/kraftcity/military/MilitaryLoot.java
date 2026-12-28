@@ -38,7 +38,7 @@ final class MilitaryLoot {
         release(soldier);
         if(ROUTING.remove(soldier)!=null)soldier.getNavigation().stop();
         var horse=MilitaryMount.ridden(soldier);
-        if(mounted&&horse!=null)horse.getNavigation().stop();
+        if(mounted&&horse!=null)MilitaryMount.brake(horse);
     }
 
     static void protectRoute(Villager soldier,List<AABB> areas){

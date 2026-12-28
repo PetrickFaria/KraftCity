@@ -648,6 +648,7 @@ public final class Military {
         MilitaryCombatContinuation.defeated(l,v,recorded);
         if (v.tickCount % 20 == 0) MilitaryAmmo.notice(l, s, v);
         var mount = MilitaryMount.ridden(v);
+        if (mount != null && MilitaryMount.advanceKick(l,s,v)) return;
         var immediate = v.getLastHurtByMob();
         if (mount!=null && onDuty(l,s) && recovering(s,v) && immediate!=null && struck(v,immediate)
                 && eligible(l,s,v,immediate,area) && mount.distanceToSqr(immediate)<=81
@@ -934,6 +935,7 @@ public final class Military {
             return;
         }
         station.military.remove("target");
+        MilitaryMount.endPursuit(horse);
         if (MilitaryCombatContinuation.waiting(level,rider)) {
             MilitaryCombatContinuation.hold(rider);
             return;

@@ -44,6 +44,11 @@ public final class SteveVillagerModel extends EntityModel<VillagerRenderState> {
         var left = playerModel.leftArm;
         BuilderArmsLayer.poseArms(resident.villager, right, left, state.walkAnimationPos,
                 state.walkAnimationSpeed, state.ageInTicks, resident.building);
+        if (resident.mountedRear>0) {
+            WorkerPose.ridingLegs(playerModel.rightLeg,playerModel.leftLeg,resident.mountedRear);
+            playerModel.rightPants.loadPose(playerModel.rightLeg.storePose());
+            playerModel.leftPants.loadPose(playerModel.leftLeg.storePose());
+        }
         playerModel.body.xRot += .27F * WorkerPose.action(resident.villager, state.ageInTicks);
         playerModel.jacket.loadPose(playerModel.body.storePose());
         playerModel.rightSleeve.loadPose(right.storePose());

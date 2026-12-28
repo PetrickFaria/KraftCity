@@ -73,10 +73,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     private void buttons(){
         clearWidgets();if(menu.aquaristLayout){aquariumButtons();return;}if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
-            boolean workshop=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN;
-            if(menu.profession!=null&&(!workshop||menu.snapshot!=null&&menu.snapshot.employed())){
+            if(menu.profession!=null){
                 pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
                 if(menu.settingsPage){
+                    addLocator((imageWidth-152)/2,172,152,menu.snapshot);
                     if(menu.snapshot!=null&&menu.snapshot.employed()){
                         int column=(imageWidth-152)/2;
                         addUpgrade(column,42,152,menu.snapshot.level());
@@ -177,13 +177,15 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     private void aquariumButtons() {
         var state = menu.snapshot;
+        pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
+        if (menu.settingsPage) addLocator((imageWidth-152)/2,146,152,state);
         if (state == null) return;
         if (!state.employed()) {
+            if (menu.settingsPage) return;
             addRenderableWidget(new KraftButton(leftPos+201,topPos+119,96,16,Component.literal("Contratar"),
                     button->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2))));
             return;
         }
-        pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
         if (menu.settingsPage) {
             int column = (imageWidth - 152) / 2;
             addUpgrade(column, 42, 152, state.level());
@@ -226,7 +228,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private void bakerButtons(){
         pageButton(menu.settingsPage||menu.recoveryPage,()->bakerPage(menu.settingsPage||menu.recoveryPage?0:1));
         var state=menu.snapshot;
-        if(menu.recoveryPage||state==null)return;
+        if(menu.recoveryPage)return;
+        if(menu.settingsPage)addLocator((imageWidth-152)/2,172,152,state);
+        if(state==null)return;
         if(!state.employed()){
             if(!menu.settingsPage)addRenderableWidget(new KraftButton(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
                     b->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
@@ -297,6 +301,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
         int column=(imageWidth-152)/2;
         addLimits(column,94,152);
+        boolean extra=menu.profession==Profession.COLLECTOR||menu.profession==Profession.WOLF_TRAINER;
+        boolean split=extra&&state!=null&&state.paymentBalance();
+        addLocator(split?156:column,198,split?128:152,state);
         if(state==null)return;
         addDiscardButton(column,120,152,state.discardLinked());
         if(state.employed()){
@@ -307,14 +314,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addRenderableWidget(new KraftButton(leftPos+column,topPos+146,152,18,
                 Component.literal("Contratar"),b->hireAction(-2)));
         }
-        boolean extra=menu.profession==Profession.COLLECTOR||menu.profession==Profession.WOLF_TRAINER;
         if(menu.profession==Profession.COLLECTOR)
             addCollectorChest(column,172,"Baú de Coleta",state.collectorSourceLinked(),7,8);
         if(menu.profession==Profession.WOLF_TRAINER)
             addRenderableWidget(new KraftButton(leftPos+column,topPos+172,152,18,Component.literal("Lobos"),
                 b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
         if(state.paymentBalance()){
-            addRenderableWidget(new KraftButton(leftPos+column,topPos+(extra?198:172),152,18,Component.literal("Saldo"),b->hireAction(-3),
+            addRenderableWidget(new KraftButton(leftPos+(split?22:column),topPos+(extra?198:172),split?128:152,18,Component.literal("Saldo"),b->hireAction(-3),
                 net.minecraft.client.gui.components.Tooltip.create(Component.literal("Receber esmeraldas do pagamento anterior"))));
         }
     }
@@ -351,14 +357,15 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
 
     private void contractedWorkerButtons(WorkNetwork.Snapshot state) {
+        addLocator(156,102,128,state);
         if (state == null) return;
         int centered = (imageWidth - 152) / 2;
         if (state.employed()) {
             addUpgrade(22, 76, 128, state.level());
             addAppearance(156, 76, 128);
-            addDismiss(centered, 102, 152, state);
+            addDismiss(22, 102, 128, state);
         } else {
-            addRenderableWidget(new KraftButton(leftPos + centered, topPos + 102, 152, 18,
+            addRenderableWidget(new KraftButton(leftPos + 22, topPos + 102, 128, 18,
                     Component.literal("Contratar"), button -> hireAction(-2)));
         }
         if (state.paymentBalance()) {
@@ -442,6 +449,11 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             },Component.literal("Demitir trabalhador?"),Component.literal("O trabalhador conserva seu histórico profissional."),
                 Component.literal("Demitir"),Component.literal("Cancelar")))));
     }
+    private void addLocator(int x,int y,int width,WorkNetwork.Snapshot state) {
+        addRenderableWidget(new LocateWorkerButton(leftPos+x,topPos+y,width,menu.containerId,
+                menu.stationId,null,state!=null&&state.employed()));
+    }
+
     private void addAppearance(int x,int y,int width){
         addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
             button->ClientPacketDistributor.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));

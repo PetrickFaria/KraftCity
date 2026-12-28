@@ -13,6 +13,7 @@ import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
 import br.com.kraftcity.employment.client.DiscardBindingButton;
+import br.com.kraftcity.employment.client.LocateWorkerButton;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
@@ -248,7 +249,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         buttons();
     }
 
-    private static final int CREW_LEFT=10, CREW_TOP=34, CREW_WIDTH=408, CREW_BOTTOM=181;
+    private static final int CREW_LEFT=10, CREW_TOP=34, CREW_WIDTH=408, CREW_BOTTOM=195;
 
     private void crewControls(){
         var crew=menu.snapshot.getListOrEmpty("crew");
@@ -262,8 +263,13 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
                 ()->command(19,id.toString()));
             button(x,118,width,"Aparência",()->command(20,id.toString()));
             button(x,144,width,"Demitir",()->command(21,id+","+menu.snapshot.getLongOr("employment_epoch", 0L)));
+            int locatorWidth=Math.min(152,column-4);
+            addRenderableWidget(new LocateWorkerButton(leftPos+CREW_LEFT+i*column+(column-locatorWidth)/2,
+                    topPos+170,locatorWidth,menu.containerId,menu.stationId,id,true));
         }
         int x=(imageWidth-152)/2;
+        if (crew.isEmpty()) addRenderableWidget(new LocateWorkerButton(leftPos+x,topPos+170,152,
+                menu.containerId,menu.stationId,null,false));
         addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+x,topPos+202,152,18,
             menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
         addDiscard(x,231,152);

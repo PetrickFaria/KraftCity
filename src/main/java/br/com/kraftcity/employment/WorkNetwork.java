@@ -190,6 +190,7 @@ public final class WorkNetwork {
 
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("41");
+        WorkerLocator.register(registrar);
         registrar.playToServer(Appearance.TYPE, StreamCodec.ofMember(Appearance::encode, Appearance::decode), Appearance::handle);
         registrar.playToServer(Upgrade.TYPE, StreamCodec.ofMember(Upgrade::encode, Upgrade::decode), Upgrade::handle);
         registrar.playToClient(Activity.TYPE, StreamCodec.ofMember(Activity::encode, Activity::decode), Activity::handle);

@@ -7,6 +7,7 @@ import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
 import br.com.kraftcity.employment.client.WorkerTextures;
+import br.com.kraftcity.employment.client.LocateWorkerButton;
 import net.minecraft.client.gui.GuiGraphics;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -60,6 +61,8 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
                         new br.com.kraftcity.employment.WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
             }else if(state!=null)button(47,120,152,"Treinar residente",()->send(4,""));
             button(47,172,152,"Blacklist",this::openBlacklist);
+            addRenderableWidget(new LocateWorkerButton(leftPos+47,topPos+196,152,
+                    menu.containerId,menu.stationId,null,employed));
             return;
         }
         boolean oldItems=java.util.stream.IntStream.range(9,32).anyMatch(i->!menu.inventory.getItem(i).isEmpty());
@@ -100,7 +103,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
         }
         pose.drawCenteredString(font,title,imageWidth/2,8,0xFFF6E8CC);
         if(settings){
-            if(state!=null&&state.discard()!=null)pose.drawCenteredString(font,"Baú: "+state.discard().toShortString(),imageWidth/2,200,KraftGui.SECONDARY);
+            if(state!=null&&state.discard()!=null)pose.drawCenteredString(font,"Baú: "+state.discard().toShortString(),imageWidth/2,216,KraftGui.SECONDARY);
             return;
         }
         if(menu.legacyStorage)pose.drawString(font, "Recuperar itens da versão anterior",42,34,0xFFFFFFFF);

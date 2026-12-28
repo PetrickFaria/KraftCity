@@ -1,6 +1,7 @@
 package br.com.kraftcity.client;
 
 import br.com.kraftcity.employment.client.LimitRenderer;
+import br.com.kraftcity.employment.client.WorkerLocatorView;
 import br.com.kraftcity.industry.client.WorkPreview;
 import br.com.kraftcity.military.client.MilitaryPreview;
 import br.com.residenciasaldeoes.client.ResidencePreview;
@@ -29,6 +30,7 @@ public final class WorldPreviews {
     public static void extract(CameraRenderState camera, net.minecraft.client.renderer.culling.Frustum frustum) {
         if(ShaderPasses.isShadowPass())return;
         LimitRenderer.extract(frustum);
+        WorkerLocatorView.extract(frustum);
         WorkPreview.extract(camera.pos);
         MilitaryPreview.extract(camera.pos);
         ResidencePreview.extract(camera.pos);
