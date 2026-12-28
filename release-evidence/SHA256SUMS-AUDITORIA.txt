@@ -1,0 +1,4 @@
+3f5262fa8f6090605491e497db25835e3d62d1396b3db766c2e49df9e194322e  ./KraftCity-Auditoria-1.2.32.zip
+d37d9334adcc285e77b32b230213d2a9f9d20a02d90b6dc8ad549f556a3454c9  ./KraftCity-Cidade-Controlada.zip
+f93f593ee60bdac55d14230b51aeacd535e5d92e0aa626524dea1f7039aabfb4  ./KraftCity-Cidade-Urbana.zip
+1efe5b7af55fffc1b7b36113136a1caa037480b184f056369141e8402475db4e  ./KraftCity-Relatorio-1.2.32.md

@@ -1,0 +1,35 @@
+name: Attach KraftCity 1.2.32 audit evidence to the validated release
+on:
+  push:
+    branches: [delivery/audit-assets-1.2.32]
+    paths: [release-evidence/**, .github/workflows/publish-audit-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload the checked public maps, report and evidence
+        working-directory: release-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=neoforge-1.21.11-v1.2.32
+          expected_sha=2745cd38cc9d87427cda53e7bf2aa8bcc2f5f86c
+          [[ "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" == "$expected_sha" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52220231851" |
+            jq -e --arg sha "$expected_sha" '.head_sha==$sha and .conclusion=="success"'
+          sha256sum --check SHA256SUMS-AUDITORIA.txt
+          assets=(KraftCity-Cidade-Controlada.zip KraftCity-Cidade-Urbana.zip KraftCity-Relatorio-1.2.32.md KraftCity-Auditoria-1.2.32.zip)
+          for file in "${assets[@]}"; do
+            if [[ "$file" == *.zip ]]; then unzip -tq "$file"; fi
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            actual=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+              jq -r --arg file "$file" '.assets[] | select(.name==$file) | .digest')
+            if [[ -z "$actual" ]]; then gh release upload "$tag" "$file"; fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+              jq -e --arg file "$file" --arg digest "$digest" 'any(.assets[]; .name==$file and .digest==$digest and .state=="uploaded")'
+          done
