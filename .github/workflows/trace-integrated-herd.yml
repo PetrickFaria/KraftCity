@@ -1,0 +1,40 @@
+name: Trace peaceful herd reduction in its integration group
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/trace-integrated-herd.yml]
+permissions:
+  contents: read
+jobs:
+  group:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: replay
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: 2745cd38cc9d87427cda53e7bf2aa8bcc2f5f86c
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run the integration group with state observations
+        working-directory: source
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          python3 ../replay/tools/diagnostics/trace-official-replay.py
+          python3 tools/run_gametest_shards.py run "$PART"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trace-herd-group-${{ matrix.part }}
+          path: source/build/gametest-part/
