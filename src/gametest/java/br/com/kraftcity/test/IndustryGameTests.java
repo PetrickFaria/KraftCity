@@ -1908,11 +1908,16 @@ public final class IndustryGameTests {
         var f = fixture(h, Profession.BREEDER, 5, post -> {});
         configure(f, HerdQuotas.Species.COW, 1);
         configure(f, HerdQuotas.Species.CHICKEN, 1);
-        for (var floor : BlockPos.betweenClosed(f.p.offset(-6,0,-6), f.p.offset(6,0,9))) {
-            if (!floor.equals(f.p) && !f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+        // Leave a walkable yard beyond the working gate. A wandering cow
+        // could otherwise fall from the raised fixture to the flat world's floor.
+        for (var floor : BlockPos.betweenClosed(f.p.offset(-10, 0, -10), f.p.offset(10, 0, 10))) {
+            if (!floor.equals(f.p) && !f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get())) {
                 f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
-            if (Math.max(Math.abs(floor.getX()-f.p.getX()), Math.abs(floor.getZ()-f.p.getZ())) == 4)
+            }
+            int radius = Math.max(Math.abs(floor.getX() - f.p.getX()), Math.abs(floor.getZ() - f.p.getZ()));
+            if (radius == 4 || radius == 10) {
                 f.l.setBlockAndUpdate(floor.above(), Blocks.OAK_FENCE.defaultBlockState());
+            }
         }
         var gate = f.p.south(4).above();
         f.l.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState());
