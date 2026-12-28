@@ -71,14 +71,18 @@ public final class BuilderGameTests {
         var blueprint=blueprint(f,2);
         var job=job(f,blueprint,false);
         f.l.addNewPlayer(f.p);
+        var menu=new BuilderMenu(1,f.p.getInventory(),f.s,f.v.getUUID());
         try{
             BuilderNetwork.works(f.l);
+            BuilderNetwork.send(f.p,menu,true);
             f.d.library.remove(blueprint.id);
             BuilderNetwork.works(f.l);
+            BuilderNetwork.send(f.p,menu,true);
             check(f.d.jobs.get(job.id)==job&&f.d.papers.containsKey(job.paper),"Missing blueprint deleted construction data");
             f.d.library.put(blueprint.id,blueprint);
             f.d.papers.remove(job.paper);
             BuilderNetwork.works(f.l);
+            BuilderNetwork.send(f.p,menu,true);
             check(f.d.jobs.get(job.id)==job,"Missing paper deleted construction data");
         }finally{
             f.p.discard();

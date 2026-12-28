@@ -192,8 +192,9 @@ void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyB
         }
         t.putInt("uses",m.uses);
         if(planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.parent==null){
-            t.putBoolean("planValid",planPaper.issued&&planPaper.job==null&&d.fullyPlanned(planPaper));
-            t.putString("planName",d.blueprint(planPaper).name);
+            var blueprint=d.blueprint(planPaper);
+            t.putBoolean("planValid",blueprint!=null&&planPaper.issued&&planPaper.job==null&&d.fullyPlanned(planPaper));
+            t.putString("planName",blueprint==null?"Esquema indisponível":blueprint.name);
             var positions=new ListTag();
             for(var use:d.placements(planPaper)){
                 var position=new CompoundTag();
@@ -236,6 +237,7 @@ void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyB
             if(j.verified)continue;
             var paper=d.papers.get(j.paper);
             var blueprint=d.blueprint(paper);
+            if(blueprint==null)continue;
             var summary=new CompoundTag();
             summary.store("id", net.minecraft.core.UUIDUtil.CODEC,j.id);
             var root=d.root(paper);
