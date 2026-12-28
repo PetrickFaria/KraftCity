@@ -98,10 +98,11 @@ public final class MilitaryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500, environment="residenciasaldeoes:batch/military_revision_lance")
     public static void military_revision_knight_attacks_with_lance_then_with_horse(GameTestHelper h) {
+        var workshop = h.absolutePos(new BlockPos(8, 25, 8));
+        for (var tile : BlockPos.betweenClosed(workshop.offset(-12, 0, -12), workshop.offset(12, 0, 12)))
+            h.getLevel().setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
         var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
         clearTestHostiles(f);
-        for(var tile:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12)))
-            f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
         var lance=new ItemStack(Items.IRON_SPEAR);
         f.s.equipment.setItem(0,lance);
         f.v.setNoAi(false);

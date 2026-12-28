@@ -94,10 +94,11 @@ public final class MilitaryMount {
     }
 
     private static BlockPos landing(ServerLevel level, BlockPos post, int radius) {
-        for (int delta = 0; delta <= 8; delta++) {
+        var surface = post.above();
+        for (int delta = 0; delta <= 9; delta++) {
             for (int distance = 1; distance <= radius; distance++) {
                 for (var direction : Direction.Plane.HORIZONTAL) {
-                    var feet = post.below(delta).relative(direction, distance);
+                    var feet = surface.below(delta).relative(direction, distance);
                     if (supported(level, feet)) return feet;
                 }
             }

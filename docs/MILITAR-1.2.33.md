@@ -2,7 +2,7 @@
 
 O Bloco Militar oferece três contratações. O Guerreiro e o Arqueiro custam 15 esmeraldas. O Cavaleiro custa 25. O Guerreiro usa espadas, o Arqueiro usa arcos e bestas, e o Cavaleiro usa lanças. Escudos e armaduras mantêm seus espaços. O alcance de guarnição com arco ou besta é de 15 blocos.
 
-O Cavaleiro tem 150% da vida do Guerreiro do mesmo nível. Montaria e aldeão compartilham dano e cura. O cavalo conduz a patrulha por caminhos transitáveis para sua largura e altura. Se o Cavaleiro perder a lança, o cavalo ataca com as patas. O Cavaleiro pode desmontar para participar das rotinas residenciais e retomar a montaria depois.
+O Cavaleiro tem 150% da vida do Guerreiro do mesmo nível. Montaria e aldeão compartilham dano e cura. A contratação exige espaço firme e desobstruído perto do posto, inclusive quando o bloco está nivelado com o terreno. O cavalo conduz a patrulha por caminhos transitáveis para sua largura e altura. Se o Cavaleiro perder a lança, o cavalo ataca com as patas. O Cavaleiro pode desmontar para participar das rotinas residenciais e retomar a montaria depois.
 
 Os soldados antigos conservam o vínculo e o histórico da profissão. Na primeira leitura dos dados, a arma equipada determina Guerreiro ou Arqueiro. Um registro anterior de arco também pode identificar um soldado temporariamente desarmado. Na ausência de indicação, é usado Guerreiro.
 
