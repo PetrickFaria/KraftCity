@@ -1,0 +1,43 @@
+name: Profile prolonged NeoForge urban tick spikes
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/city-urban-spikes.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Record the days around the urban latency spikes
+        env:
+          KRAFTCITY_AUDIT_EULA: ${{ runner.temp }}/kraftcity-ci-eula.txt
+        run: |
+          set -euo pipefail
+          printf 'eula=true\n' > "$KRAFTCITY_AUDIT_EULA"
+          evidence="$PWD/spike-evidence"
+          seed="$RUNNER_TEMP/urban-seed"
+          trial="$RUNNER_TEMP/urban-trial"
+          mkdir -p "$evidence"
+          bash tools/comparative_audit/run_final.sh "$seed" urban 3 24000 seed 25621 > "$evidence/seed.log" 2>&1
+          for day in {1..10}; do
+            if (( day >= 5 )); then
+              export ORG_GRADLE_PROJECT_audit_flight="$evidence/day-$day.jfr"
+            fi
+            bash tools/comparative_audit/run-cities.sh "$PWD" "$trial" "$seed" urban 3 24000 long 25622 "$day"
+            cp "$trial/phase-$day.log" "$trial/ticks-$day.bin" "$evidence/"
+          done
+      - name: Upload recordings and native tick measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: urban-tick-spikes
+          path: spike-evidence/
+          if-no-files-found: error
