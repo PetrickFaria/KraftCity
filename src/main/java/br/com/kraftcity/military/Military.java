@@ -647,31 +647,22 @@ public final class Military {
         var recorded = s.military.read("target",net.minecraft.core.UUIDUtil.CODEC).map(l::getEntity).orElse(null);
         MilitaryCombatContinuation.defeated(l,v,recorded);
         if (v.tickCount % 20 == 0) MilitaryAmmo.notice(l, s, v);
-        if (ResidentialDefense.tick(l, s, v)) return;
-        if (MilitaryMount.beforeDuty(l,s,v)) return;
         var mount = MilitaryMount.ridden(v);
-        if (mount != null) {
-            heal(l,v);
-            var previous = s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).map(l::getEntity).orElse(null);
-            LivingEntity threat = previous instanceof LivingEntity enemy && eligible(l,s,v,enemy,area)
-                    && priority(l,s,v,enemy,area)!=Integer.MAX_VALUE ? enemy : null;
-            if (v.tickCount%10==0 || threat==null && previous!=null) threat=target(l,s,v);
-            if (threat != null) {
-                MilitaryLoot.finish(v);
-                s.military.store("target", net.minecraft.core.UUIDUtil.CODEC, threat.getUUID());
-                MilitaryMount.fight(l,s,v,threat,area);
-                return;
-            }
-            s.military.remove("target");
-            if (MilitaryCombatContinuation.waiting(l,v)) {
-                MilitaryCombatContinuation.hold(v);
-                return;
-            }
-            if (MilitaryMount.meal(l,s,v,mount,area)) return;
-            if (mode(s)!=Mode.FOLLOW && MilitaryLoot.collect(l,s,v,area,true)) return;
-            MilitaryLoot.finish(v);
-            if (MilitaryDiscard.tick(l,s,v,area,linkedPlayer(l,s),false)) return;
-            MilitaryMount.patrol(l,s,v,mount,area);
+        var immediate = v.getLastHurtByMob();
+        if (mount!=null && onDuty(l,s) && recovering(s,v) && immediate!=null && struck(v,immediate)
+                && eligible(l,s,v,immediate,area) && mount.distanceToSqr(immediate)<=81
+                && MilitaryMount.attack(l,s,v,immediate,area)) {
+            s.military.store("target",net.minecraft.core.UUIDUtil.CODEC,immediate.getUUID());
+            MilitaryPursuit.observe(v,immediate,v.hasLineOfSight(immediate));
+            return;
+        }
+        if (ResidentialDefense.tick(l, s, v)) return;
+        var mountedThreat = mount != null && onDuty(l,s) ? dutyThreat(l,s,v,area,false) : null;
+        boolean defendBeforeRecovery = mountedThreat != null
+                && (mount.distanceToSqr(mountedThreat) <= 81 || struck(v,mountedThreat));
+        if (MilitaryMount.beforeDuty(l,s,v,defendBeforeRecovery)) return;
+        if (mount != null && MilitaryMount.ridden(v) == mount) {
+            mountedDuty(l,s,v,mount,area,mountedThreat);
             return;
         }
         if (MilitaryTravelDefense.tick(l,s,v)) return;
@@ -777,19 +768,9 @@ public final class Military {
                 br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,workFeet,MilitaryArea.WALK);
             return;
         }
-        LivingEntity threat=s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&l.getEntity(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof LivingEntity current
-            &&eligible(l,s,v,current,area)&&(priority(l,s,v,current,area)!=Integer.MAX_VALUE||MilitaryPursuit.remembered(v,current))
-            ?current:null;
         var weapon=weapon(s);
         boolean stationary=rangedGuard(s,weapon);
-        if(stationary&&!atGuardPost(s,v))threat=null;
-        if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!inGuardRange(s,v,threat)))threat=null;
-        if(threat!=null&&!v.hasLineOfSight(threat)&&MilitaryPursuit.seenBefore(v,threat)
-            &&!MilitaryPursuit.remembered(v,threat))threat=null;
-        if(v.tickCount%10==0||threat==null&&s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
-            MilitaryPursuit.prune(v,l);
-            threat=target(l,s,v);
-        }
+        var threat = dutyThreat(l,s,v,area,stationary);
         if(threat!=null){
             if(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(threat.getUUID()))clearTask(v,s);
             s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
@@ -824,10 +805,7 @@ public final class Military {
         boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBooleanOr("guard_order", false);
         if (!returningToGuard && MilitaryAmmo.tick(l,s,v)) return;
         if(returningToGuard&&!s.military.getBooleanOr("guard_exit_checked", false)&&area.leaveResidence(l,s,v))return;
-        if (mode(s)!=Mode.FOLLOW && (!returningToGuard || MilitaryLoot.collecting(v))
-                && MilitaryLoot.collect(l,s,v,area,true)) return;
-        MilitaryLoot.finish(v);
-        if(!stationaryArcher(s)&&MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
+        if (collectAndDiscard(l,s,v,area,returningToGuard)) return;
         if(returningToGuard){
             var post=guardPost(s);
             if(v.distanceToSqr(post)>.25){
@@ -926,6 +904,57 @@ public final class Military {
         }
     }
 
+    private static LivingEntity dutyThreat(ServerLevel level, EmploymentData.Station station, Villager soldier,
+                                           MilitaryArea area, boolean stationary) {
+        var saved = station.military.read("target",net.minecraft.core.UUIDUtil.CODEC);
+        var entity = saved.map(level::getEntity).orElse(null);
+        LivingEntity threat = entity instanceof LivingEntity current && eligible(level,station,soldier,current,area)
+                && (priority(level,station,soldier,current,area)!=Integer.MAX_VALUE || MilitaryPursuit.remembered(soldier,current))
+                ? current : null;
+        if (stationary && (!atGuardPost(station,soldier) || threat!=null
+                && (!soldier.hasLineOfSight(threat) || !inGuardRange(station,soldier,threat)))) threat=null;
+        if (threat!=null && !soldier.hasLineOfSight(threat) && MilitaryPursuit.seenBefore(soldier,threat)
+                && !MilitaryPursuit.remembered(soldier,threat) && !struck(soldier,threat)) threat=null;
+        if (soldier.tickCount%10==0 || threat==null && saved.isPresent()) {
+            MilitaryPursuit.prune(soldier,level);
+            return target(level,station,soldier);
+        }
+        return threat;
+    }
+
+    private static void mountedDuty(ServerLevel level, EmploymentData.Station station, Villager rider,
+                                    net.minecraft.world.entity.animal.equine.Horse horse,
+                                    MilitaryArea area, LivingEntity threat) {
+        heal(level,rider);
+        if (threat != null) {
+            MilitaryLoot.finish(rider);
+            station.military.store("target",net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
+            MilitaryPursuit.observe(rider,threat,rider.hasLineOfSight(threat));
+            MilitaryMount.fight(level,station,rider,threat,area);
+            return;
+        }
+        station.military.remove("target");
+        if (MilitaryCombatContinuation.waiting(level,rider)) {
+            MilitaryCombatContinuation.hold(rider);
+            return;
+        }
+        if (MilitaryMount.meal(level,station,rider,horse,area)) return;
+        if (collectAndDiscard(level,station,rider,area,false)) return;
+        MilitaryMount.patrol(level,station,rider,horse,area);
+        if (mode(station)==Mode.FOLLOW && horse.getNavigation().isDone())
+            MilitaryLoot.collect(level,station,rider,area,false);
+    }
+
+    private static boolean collectAndDiscard(ServerLevel level, EmploymentData.Station station, Villager soldier,
+                                             MilitaryArea area, boolean returningToGuard) {
+        boolean following = mode(station)==Mode.FOLLOW;
+        if (!following && (!returningToGuard || MilitaryLoot.collecting(soldier))
+                && MilitaryLoot.collect(level,station,soldier,area,true)) return true;
+        MilitaryLoot.finish(soldier);
+        return !stationaryArcher(station)
+                && MilitaryDiscard.tick(level,station,soldier,area,following ? linkedPlayer(level,station) : null,false);
+    }
+
     private static boolean prepareWeapon(ServerLevel level, EmploymentData.Station station, Villager soldier){
         if (MilitaryRole.of(station) != MilitaryRole.WARRIOR) return false;
         if(soldier.isNoAi()||soldier.isTrading()||soldier.isPassenger()
@@ -945,8 +974,12 @@ public final class Military {
     }
 
     private static void heal(ServerLevel level,Villager villager){
-        if (villager.isSleeping() || recovering(station(villager), villager)
-                || br.com.residenciasaldeoes.ResidentHunger.critical(level, villager)) return;
+        if (villager.isSleeping() || recovering(station(villager), villager)) return;
+        healOnDuty(level,villager);
+    }
+
+    static void healOnDuty(ServerLevel level, Villager villager) {
+        if (br.com.residenciasaldeoes.ResidentHunger.critical(level, villager)) return;
         int interval=MilitaryModule.HEAL_TICKS.get();
         if(villager.tickCount%interval==0&&villager.getHealth()<villager.getMaxHealth())villager.heal(1);
     }

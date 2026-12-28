@@ -84,10 +84,12 @@ public final class MilitaryDropOrigin {
                         && MilitaryAmmo.count(station)>=MilitaryAmmo.LIMIT
                     ||!combatLoot(item)&&MilitaryLoot.blocked(MilitaryLoot.residentialAreas(level,new MilitaryArea(station)),item.position())
                     ||soldier.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false))continue;
-            if(Military.mode(station)!=Military.Mode.FOLLOW
-                    ||(Military.linkedPlayer(level,station)!=null
-                    && soldier.distanceToSqr(Military.linkedPlayer(level,station))<=49
-                    && soldier.distanceToSqr(item)<=1.44))return true;
+            if (Military.mode(station)!=Military.Mode.FOLLOW) return true;
+            var owner=Military.linkedPlayer(level,station);
+            if (owner==null || soldier.distanceToSqr(owner)>49) continue;
+            var horse=MilitaryMount.ridden(soldier);
+            if (horse==null ? soldier.distanceToSqr(item)<=1.44 : MilitaryMount.reachesLoot(horse,soldier,item))
+                return true;
         }
         return false;
     }

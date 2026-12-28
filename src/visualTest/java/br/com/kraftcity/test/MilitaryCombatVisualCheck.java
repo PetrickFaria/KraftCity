@@ -95,9 +95,13 @@ public final class MilitaryCombatVisualCheck {
             return;
         }
         if (stage == 5) {
-            if (WorkerPose.strikeAge(actor,.5F) < 0 || !actor.getMainHandItem().is(ItemTags.SPEARS)) return;
-            WorkerPose.militaryArms(actor, RIGHT, LEFT, actor.tickCount + .5F);
-            if (Math.abs(RIGHT.xRot + 1.43F) < .12F || !damaged) return;
+            float age=WorkerPose.strikeAge(actor,.5F);
+            if (age<3.5F || age>5.5F || !actor.getMainHandItem().is(ItemTags.SPEARS) || !damaged) return;
+            float pitch=((br.com.kraftcity.military.MilitaryStrike.Visual)actor).kraftcity$militaryStrikePitch();
+            check(pitch>.25F,"The real client did not receive a downward spear strike against the lower zombie");
+            WorkerPose.militaryArms(actor,RIGHT,LEFT,actor.tickCount+.5F);
+            check(RIGHT.xRot>-1.2F,"The mounted model did not use the server's downward strike");
+            System.out.println("MILITARY_MOUNTED_SPEAR_AIM_PASSED pitch="+pitch+" age="+age);
             capture("spear-strike");
             stage++;
             server(client, player -> {

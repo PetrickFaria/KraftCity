@@ -76,7 +76,7 @@ public final class WorkerPose {
 
     public static ItemStack stowed(Villager worker){
         var state=current(worker);
-        return state!=null&&!state.working?state.stowed:ItemStack.EMPTY;
+        return state!=null&&!state.working&&!mountedKnight(worker)?state.stowed:ItemStack.EMPTY;
     }
 
     public static float action(Villager worker,float age){
@@ -204,7 +204,8 @@ public final class WorkerPose {
         float progress = swing / MilitaryStrike.DURATION;
         float ready = mounted ? right.xRot : sword ? -.30F : 0;
         if (spear) {
-            right.xRot = strike(progress, ready, -.90F, -1.82F);
+            float pitch = ((MilitaryStrike.Visual)worker).kraftcity$militaryStrikePitch();
+            right.xRot = strike(progress, ready, -.90F, mounted ? -1.60F + pitch : -1.82F);
             right.yRot = -.12F * Mth.sin(progress * Mth.PI);
         } else {
             right.xRot = strike(progress, ready, sword ? -2.43F : -.85F, sword ? -.42F : -1.52F);

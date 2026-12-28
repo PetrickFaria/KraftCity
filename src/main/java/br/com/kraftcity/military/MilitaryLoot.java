@@ -70,11 +70,11 @@ final class MilitaryLoot {
         var horse=MilitaryMount.ridden(soldier);
         var survey=SURVEYS.get(soldier);
         List<ItemEntity> items;
-        if(!approach)items=level.getEntitiesOfClass(ItemEntity.class,soldier.getBoundingBox().inflate(1.2));
+        if(!approach)items=level.getEntitiesOfClass(ItemEntity.class,(horse==null?soldier:horse).getBoundingBox().inflate(1.2));
         else if(survey==null||survey.mode()!=mode||level.getGameTime()-survey.tick()>=15){
             items=level.getEntitiesOfClass(ItemEntity.class,area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier)
                 &&MilitaryDropOrigin.within(station,item));
-            items.sort(Comparator.<ItemEntity>comparingDouble(soldier::distanceToSqr).thenComparingInt(ItemEntity::getId));
+            items.sort(Comparator.<ItemEntity>comparingDouble((horse==null?soldier:horse)::distanceToSqr).thenComparingInt(ItemEntity::getId));
             SURVEYS.put(soldier,new Survey(level.getGameTime(),mode,items));
         }else items=survey.items();
         if(items.isEmpty())return false;
@@ -96,7 +96,8 @@ final class MilitaryLoot {
                 if (!Military.mealIsSafe(level, station, soldier)) return false;
                 checkedSafety = true;
             }
-            if((horse==null?soldier:horse).distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)){
+            if(horse==null ? soldier.distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)
+                    : MilitaryMount.reachesLoot(horse,soldier,item)){
                 int moved = store(station, stack, room);
                 soldier.take(item, moved);
                 if(stack.isEmpty())item.discard();
@@ -108,7 +109,7 @@ final class MilitaryLoot {
             if(approach&&attempts++<16){
                 java.util.function.Predicate<Vec3> allowed = node -> combatLoot || !blocked(homes,node);
                 boolean moving = horse == null ? area.move(soldier,point,MilitaryArea.WALK,allowed)
-                        : MilitaryMount.move(level,horse,area,point,.8,allowed);
+                        : MilitaryMount.approachLoot(level,horse,area,point,allowed);
                 if (!moving && horse == null && mode == Military.Mode.GUARD)
                     moving = area.leaveGuardPost(station.pos, soldier, point);
                 if(moving){

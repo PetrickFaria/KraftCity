@@ -11,11 +11,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Villager.class)
 public abstract class MilitaryStrikeEventMixin implements MilitaryStrike.Visual {
     @Unique private int kraftcity$militaryStrikeStart = -MilitaryStrike.DURATION - 1;
+    @Unique private float kraftcity$militaryStrikePitch;
 
     @Inject(method = "handleEntityEvent", at = @At("HEAD"))
     private void kraftcity$displayStrike(byte event, CallbackInfo info) {
-        if (event == MilitaryStrike.MAIN_HAND)
-            kraftcity$militaryStrikeStart = ((Villager) (Object) this).tickCount;
+        if (event == MilitaryStrike.MAIN_HAND) kraftcity$startAimedStrike(0);
+    }
+
+    @Override
+    public void kraftcity$startAimedStrike(float pitch) {
+        kraftcity$militaryStrikeStart = ((Villager)(Object)this).tickCount;
+        kraftcity$militaryStrikePitch = pitch;
+    }
+
+    @Override
+    public float kraftcity$militaryStrikePitch() {
+        return kraftcity$militaryStrikePitch;
     }
 
     @Override

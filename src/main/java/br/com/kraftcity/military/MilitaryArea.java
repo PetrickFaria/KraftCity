@@ -271,6 +271,17 @@ final class MilitaryArea {
         return true;
     }
 
+    boolean permitsApproach(Path path, Vec3 origin) {
+        if (contains(origin)) return permits(path);
+        if (path==null || !contains(Vec3.atBottomCenterOf(path.getTarget()))) return false;
+        boolean entered = false;
+        for (int index=path.getNextNodeIndex();index<path.getNodeCount();index++) {
+            if (contains(Vec3.atBottomCenterOf(path.getNode(index).asBlockPos()))) entered=true;
+            else if (entered) return false;
+        }
+        return entered;
+    }
+
     boolean canReach(Villager soldier,Vec3 destination){
         var position=BlockPos.containing(destination);
         if(!contains(destination)||!soldier.level().hasChunkAt(position))return false;

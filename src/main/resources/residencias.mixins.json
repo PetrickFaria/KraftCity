@@ -79,6 +79,7 @@
     "WolfCollarAccessor",
     "MobGoalsAccessor",
     "ResidentHostileTargetMixin",
+    "ResidentSlimeContactMixin",
     "WorkerGatePathMixin",
     "ResidentialPathFinderMixin",
     "ResidentPathNavigationMixin",

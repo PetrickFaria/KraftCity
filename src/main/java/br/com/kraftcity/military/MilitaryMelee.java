@@ -63,7 +63,9 @@ final class MilitaryMelee {
         if(now<attackAt)return;
         soldier.stopUsingItem();
         MilitaryStrike.swing((net.minecraft.server.level.ServerLevel) soldier.level(), soldier);
-        if(soldier.doHurtTarget((net.minecraft.server.level.ServerLevel) soldier.level(),target)){
+        boolean lance=MilitaryRole.of(station)==MilitaryRole.KNIGHT && weapon.is(net.minecraft.tags.ItemTags.SPEARS);
+        var server=(net.minecraft.server.level.ServerLevel)soldier.level();
+        if(lance ? MilitaryLance.hit(server,soldier,target,weapon) : soldier.doHurtTarget(server,target)){
             station.military.putLong("lastMeleeHitAt",now);
             if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(ItemAbilities.SWORD_SWEEP))
                 weapon.hurtAndBreak(1,soldier, EquipmentSlot.MAINHAND);

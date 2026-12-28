@@ -97,5 +97,9 @@ public final class MilitaryNetwork {
         PacketDistributor.sendToPlayer(p, new State(m.containerId,s.id,Military.mode(s).ordinal(),Military.shift(s),living==null?0:living.getHealth(),living==null?0:living.getMaxHealth(),s.worker==null?1:Military.level(p.level(),s.worker),progress.xp(),s.worker==null?0:br.com.kraftcity.workforce.WorkforceData.get(p.level()).soldierKills(s.worker),s.worker!=null,Employment.epoch(s),s.military.getBooleanOr("zombie", false),MilitaryRole.of(s),workerName,br.com.kraftcity.logistics.DiscardBinding.boundPosition(p.level(),s),catalog?catalog(p,s):List.of()));}
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("8");
-        registrar.playToServer(Command.TYPE, StreamCodec.ofMember(Command::encode, Command::decode), Command::handle);registrar.playToClient(State.TYPE, StreamCodec.ofMember(State::encode, State::decode), State::handle);}
+        registrar.playToServer(Command.TYPE, StreamCodec.ofMember(Command::encode, Command::decode), Command::handle);
+        registrar.playToClient(State.TYPE, StreamCodec.ofMember(State::encode, State::decode), State::handle);
+        registrar.playToClient(MilitaryStrike.Aim.TYPE,
+                StreamCodec.ofMember(MilitaryStrike.Aim::encode,MilitaryStrike.Aim::decode),MilitaryStrike.Aim::handle);
+    }
 }

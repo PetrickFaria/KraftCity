@@ -22,7 +22,7 @@ public abstract class FarmerHoeLayerMixin {
                                              HoldingEntityRenderState state, float yaw, float pitch, CallbackInfo callback) {
         if (!(state instanceof ResidentVillagerRenderState resident)) return;
         var worker = resident.villager;
-        if (WorkerPose.active(worker) || !WorkerPose.stowed(worker).isEmpty()
+        if (WorkerPose.mountedKnight(worker) || WorkerPose.active(worker) || !WorkerPose.stowed(worker).isEmpty()
                 || worker.isSleeping() && IndustrialWork.isFarmerHoeDisplay(worker.getMainHandItem())) {
             callback.cancel();
         }

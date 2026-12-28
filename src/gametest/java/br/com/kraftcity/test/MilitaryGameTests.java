@@ -572,6 +572,163 @@ public final class MilitaryGameTests {
         fightNativeSlimes(h,MilitaryRole.WARRIOR,Military.Mode.GUARD,new BlockPos(492544,0,155648));
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/military_revision_shared_health")
+    public static void knight_shared_slime_contact_respects_size_and_resident_damage(GameTestHelper h) {
+        var knight=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        var warrior=fixture(h,25,new BlockPos(22,0,0),MilitaryRole.WARRIOR);
+        var archer=fixture(h,25,new BlockPos(44,0,0),MilitaryRole.ARCHER);
+        for (var f:List.of(knight,warrior,archer)) mode(f,Military.Mode.GUARD);
+        knight.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(knight.v.getVehicle()
+                instanceof net.minecraft.world.entity.animal.equine.Horse,"Knight never mounted")).thenExecute(()->{
+            var horse=(net.minecraft.world.entity.animal.equine.Horse) knight.v.getVehicle();
+            var tiny=EntityType.SLIME.create(knight.l,EntitySpawnReason.COMMAND);
+            tiny.setSize(1,true);
+            var medium=EntityType.SLIME.create(knight.l,EntitySpawnReason.COMMAND);
+            medium.setSize(2,true);
+            for (var f:List.of(knight,warrior,archer)) {
+                float health=f.v.getHealth();
+                tiny.setPos(f.v.position());
+                tiny.push(f.v);
+                check(f.v.getHealth()==health,"Tiny Slime inflicted contact damage on "+MilitaryRole.of(f.s));
+                medium.setPos(f.v.position());
+                f.v.invulnerableTime=0;
+                medium.push(f.v);
+                check(f.v.getHealth()==health-2,"Medium Slime did not apply exactly its vanilla contact damage");
+                if (f==knight) {
+                    medium.setPos(horse.position());
+                    f.v.invulnerableTime=0;
+                    medium.push(horse);
+                    check(f.v.getHealth()==health-2 && horse.getHealth()==f.v.getHealth(),
+                            "Contact did not match the shared health of both bodies: rider="+f.v.getHealth()
+                                    +", horse="+horse.getHealth());
+                }
+            }
+            knight.v.discard();
+            warrior.v.discard();
+            archer.v.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/military_revision_lance")
+    public static void knight_integral_defends_while_injured_and_mounted_at_night(GameTestHelper h) {
+        var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        clearTestHostiles(f);
+        mode(f,Military.Mode.GUARD);
+        f.s.military.putString("shift","INTEGRAL");
+        var lance=new ItemStack(Items.DIAMOND_SPEAR);
+        f.s.equipment.setItem(0,lance);
+        f.v.setNoAi(false);
+        var threats=new LivingEntity[1];
+        h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
+                instanceof net.minecraft.world.entity.animal.equine.Horse,"Knight never mounted")).thenExecute(()->{
+            ForgeFixtures.setDayTime(f.l,15594);
+            f.v.setHealth(5);
+            var target=mob(f,EntityType.ZOMBIE,2);
+            target.setPos(f.v.getVehicle().position().add(2,0,0));
+            check(f.v.hasLineOfSight(target),"The threat must be physically reachable while mounted");
+            f.v.setLastHurtByMob(target);
+            threats[0]=target;
+        }).thenWaitUntil(()->{
+            check(f.v.isPassenger() && f.v.isAlive(),"Injured Integral knight dismounted under a reachable threat");
+            check(lance.getDamageValue()==1 && threats[0].getHealth()<threats[0].getMaxHealth(),
+                    "An injured mounted knight did not defend itself at night");
+        }).thenExecute(()->{
+            threats[0].discard();
+            f.v.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/military_revision_lance")
+    public static void knight_stationary_lances_match_same_material_swords(GameTestHelper h) {
+        var f=fixture(h,27,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        clearTestHostiles(f);
+        mode(f,Military.Mode.GUARD);
+        f.s.military.putString("shift","INTEGRAL");
+        var warrior=fixture(h,27,new BlockPos(6,0,0),MilitaryRole.WARRIOR);
+        f.v.setNoAi(false);
+        var sequence=h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
+                instanceof net.minecraft.world.entity.animal.equine.Horse,"Knight never mounted"));
+        for (var tier:List.of("wooden","stone","copper","iron","golden","diamond","netherite")) {
+            var sword=new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                    net.minecraft.resources.Identifier.withDefaultNamespace(tier+"_sword")));
+            var spear=new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                    net.minecraft.resources.Identifier.withDefaultNamespace(tier+"_spear")));
+            var target=new LivingEntity[1];
+            sequence.thenExecute(()->{
+                check(!sword.isEmpty() && spear.is(net.minecraft.tags.ItemTags.SPEARS),"Missing native "+tier+" gear");
+                f.v.setNoAi(true);
+                warrior.s.equipment.setItem(0,sword);
+                f.s.equipment.setItem(0,spear);
+                Military.bind(warrior.s,warrior.v);
+                Military.bind(f.s,f.v);
+                target[0]=mob(warrior,EntityType.ZOMBIE,2);
+                target[0].setPos(warrior.v.position().add(2,0,0));
+                target[0].getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(8);
+                sword.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
+                spear.enchant(ForgeFixtures.enchantment(f.l,Enchantments.SHARPNESS),2);
+            }).thenIdle(2).thenExecute(()->{
+                var opponent=target[0];
+                check(warrior.v.doHurtTarget(f.l,opponent),"Sword reference failed: "+tier);
+                float swordDamage=opponent.getMaxHealth()-opponent.getHealth();
+
+                opponent.setHealth(opponent.getMaxHealth());
+                opponent.invulnerableTime=0;
+                opponent.setDeltaMovement(Vec3.ZERO);
+                opponent.setPos(f.v.getVehicle().position().add(2,0,0));
+                f.s.military.remove("attackAt");
+                Military.combat(f.l,f.s,f.v,opponent);
+
+                float spearDamage=opponent.getMaxHealth()-opponent.getHealth();
+                check(swordDamage>0 && Math.abs(swordDamage-spearDamage)<.01F && spear.getDamageValue()==1,
+                        tier+" sword dealt "+swordDamage+", spear "+spearDamage+", wear="+spear.getDamageValue());
+                opponent.discard();
+            });
+        }
+        sequence.thenExecute(()->{
+            f.v.discard();
+            warrior.v.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/military_revision_lance")
+    public static void knight_follow_collects_local_drops_without_dismounting(GameTestHelper h) {
+        var f=fixture(h,26,BlockPos.ZERO,MilitaryRole.KNIGHT);
+        var floor=f.p.offset(-2,-1,-2);
+        for (var pos:BlockPos.betweenClosed(floor,floor.offset(8,0,8)))
+            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        clearTestHostiles(f);
+        mode(f,Military.Mode.FOLLOW);
+        f.s.military.putString("shift","INTEGRAL");
+        f.l.addNewPlayer(f.player);
+        f.v.setNoAi(false);
+        var drops=new net.minecraft.world.entity.item.ItemEntity[2];
+        h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
+                instanceof net.minecraft.world.entity.animal.equine.Horse,"Following knight must mount")).thenExecute(()->{
+            var mine=f.v.getVehicle().position().add(.7,0,0);
+            var distant=f.v.getVehicle().position().add(5,0,0);
+            drops[0]=new net.minecraft.world.entity.item.ItemEntity(f.l,mine.x,mine.y,mine.z,new ItemStack(Items.SLIME_BALL,3));
+            drops[1]=new net.minecraft.world.entity.item.ItemEntity(f.l,distant.x,distant.y,distant.z,new ItemStack(Items.SLIME_BALL,2));
+            for (var drop:drops) {
+                drop.getPersistentData().putBoolean("KraftCityCombatLoot",true);
+                drop.setNoPickUpDelay();
+                f.l.addFreshEntity(drop);
+            }
+        }).thenWaitUntil(()->{
+            check(!drops[0].isAlive() && f.s.getItem(0).is(Items.SLIME_BALL) && f.s.getItem(0).getCount()==3,
+                    "Nearby combat drops were not transferred to the soldier inventory");
+        }).thenIdle(15).thenExecute(()->{
+            check(f.v.isPassenger() && drops[1].isAlive() && drops[1].getItem().getCount()==2,
+                    "Following detoured, dismounted, or touched a distant drop");
+            drops[1].discard();
+            f.v.discard();
+        }).thenSucceed();
+    }
+
     private static void fightNativeSlimes(GameTestHelper h,MilitaryRole role,Military.Mode mode,BlockPos offset) {
         var area=new IsolatedGameTestArea(h,offset);
         var origin=h.absolutePos(new BlockPos(8,35,8)).offset(area.offset);
