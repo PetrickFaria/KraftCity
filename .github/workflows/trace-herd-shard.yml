@@ -1,0 +1,35 @@
+name: Trace herd movement in the full NeoForge shard
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/trace-herd-shard.yml]
+permissions:
+  contents: read
+jobs:
+  trace-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: original-yard
+            ref: 9870ad13894a0b7bd0d505bafed1d738f99ab34a
+          - label: continuous-yard
+            ref: current
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref == 'current' && github.sha || matrix.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Run shard 6 with movement tracing
+        run: python3 tools/run_gametest_shards.py run 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herd-shard-${{ matrix.label }}
+          path: build/gametest-part/
