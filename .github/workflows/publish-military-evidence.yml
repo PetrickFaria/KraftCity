@@ -1,0 +1,32 @@
+name: Attach KraftCity 1.2.35 military validation evidence
+on:
+  push:
+    branches: [delivery/kraftcity-1.2.35-evidence]
+    paths: [release-evidence/**, .github/workflows/publish-military-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attach the report and captures to the validated release
+        working-directory: release-evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=neoforge-1.21.11-v1.2.35
+          tested=005608c34affb8f06b4ef450c506afaaf6f654f5
+          file=KraftCity-1.2.35-evidencias.zip
+          [[ "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" == "$tested" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52353070818" |
+            jq -e --arg tested "$tested" '.head_sha==$tested and .conclusion=="success"'
+          unzip -tq "$file"
+          digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+            jq -r --arg file "$file" '.assets[] | select(.name==$file) | .digest')
+          if [[ -z "$current" ]]; then gh release upload "$tag" "$file"; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+            jq -e --arg file "$file" --arg digest "$digest" 'any(.assets[]; .name==$file and .digest==$digest and .state=="uploaded")'
