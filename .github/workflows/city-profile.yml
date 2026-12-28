@@ -8,6 +8,7 @@ on:
       - src/main/java/br/com/kraftcity/military/Military.java
       - tools/comparative_audit/neoforge/FinalAuditScenarios.java
       - tools/comparative_audit/neoforge/ComparativeCityAudit.java
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

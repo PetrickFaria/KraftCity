@@ -785,6 +785,15 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/doors-bedless")
     public static void night_door_task_resumes_inside_wandering_without_bed(GameTestHelper h){
+        exerciseBedlessDoorResume(h,false);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/doors-exterior-bed-search")
+    public static void bedless_resident_ignores_exterior_bed_search_after_closing_door(GameTestHelper h){
+        exerciseBedlessDoorResume(h,true);
+    }
+
+    private static void exerciseBedlessDoorResume(GameTestHelper h,boolean exteriorSearch){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18944,0,17408));
         area.whenReady(h,()->{
             var level=h.getLevel();
@@ -808,6 +817,17 @@ public final class ResidenceGameTests {
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13_001L);
             invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,350_000L+level.getGameTime());
             var closedAt=new net.minecraft.world.phys.Vec3[1];
+            if(exteriorSearch){
+                var exterior=home.north(12).below(4);
+                h.onEachTick(()->{
+                    if(closedAt[0]==null)return;
+                    var stroll=resident.getPersistentData().getCompoundOrEmpty("residenciasaldeoes_night_wander");
+                    if(stroll.getIntOr("phase",1)==0)return;
+                    // Model vanilla's repeated search for a bed beyond the residence.
+                    resident.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET,
+                            new net.minecraft.world.entity.ai.memory.WalkTarget(exterior,.5F,1));
+                });
+            }
             h.startSequence().thenWaitUntil(()->{
                 check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Resident did not close the door");
                 check(!resident.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Door route remained active after closing");

@@ -1,0 +1,47 @@
+name: Verify the exterior bed-search regression
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/bedless-regression.yml]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Verify the original behavior and the fix against the same test
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          if [[ "$VARIANT" == before ]]; then
+            reference=25e8652be6029d5dc79c91b235a1e0fbcb2d7280
+            git fetch --quiet --depth=1 origin "$reference"
+            file=src/main/java/br/com/residenciasaldeoes/VillagerResidenceEvents.java
+            git show "$reference:$file" > "$file"
+          fi
+          result=0
+          bash gradlew --no-daemon -Pgametest_filter='residenciasaldeoes:bedless_resident_ignores_exterior_bed_search_after_closing_door' runGameTestServer > bedless.log 2>&1 || result=$?
+          if [[ "$VARIANT" == before ]]; then
+            test "$result" -ne 0
+            grep -F 'Bedless resident did not receive an interior stroll' bedless.log
+          else
+            test "$result" -eq 0
+            grep -F 'All 1 required tests passed' bedless.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bedless-${{ matrix.variant }}
+          path: bedless.log
