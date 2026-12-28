@@ -220,9 +220,9 @@ public final class WorkerPose {
         float progress = strike/MilitaryStrike.DURATION;
         float extension = Mth.clamp(Math.min((progress-.24F)/.20F,(.86F-progress)/.22F),0,1);
         float pitch = ((MilitaryStrike.Visual)worker).kraftcity$militaryStrikePitch();
-        // The native third-person spear points along its local Z axis after its item transform.
+        // The native third-person spear points along its local Y axis after its item transform.
         // Account for the arm pitch and the hand's quarter turn before aiming the shaft.
-        return Mth.lerp(extension,idle,Mth.HALF_PI+pitch-armPitch);
+        return Mth.lerp(extension,idle,pitch-armPitch);
     }
 
     public static float strikeAge(Villager worker, float partialTick) {

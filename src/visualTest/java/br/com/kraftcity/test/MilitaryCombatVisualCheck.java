@@ -102,7 +102,7 @@ public final class MilitaryCombatVisualCheck {
             WorkerPose.militaryArms(actor,RIGHT,LEFT,actor.tickCount+.5F);
             check(RIGHT.xRot>-1.2F,"The mounted model did not use the server's downward strike");
             float shaft=WorkerPose.mountedSpearWrist(actor,RIGHT.xRot,actor.tickCount+.5F)
-                    +RIGHT.xRot-net.minecraft.util.Mth.HALF_PI;
+                    +RIGHT.xRot;
             if (shaft<.35F) return;
             System.out.println("MILITARY_MOUNTED_SPEAR_AIM_PASSED pitch="+pitch+" shaft="+shaft+" age="+age);
             capture("spear-strike");
