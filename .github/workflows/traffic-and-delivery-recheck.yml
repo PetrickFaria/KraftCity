@@ -1,0 +1,46 @@
+name: Recheck the night-independent traffic and evening delivery fixtures
+on:
+  push:
+    branches: [audit/validation-1.2.32]
+    paths: [.github/workflows/traffic-and-delivery-recheck.yml]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: traffic
+            test: resident_takes_side_route_around_occupied_lane
+          - name: evening
+            test: complete_butcher_to_grill_chain_uses_real_adult_loot_and_evening_discard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Trace multiple independent vanilla runs
+        env:
+          TEST: ${{ matrix.test }}
+        run: |
+          set +e
+          set -uo pipefail
+          mkdir evidence
+          status=0
+          for attempt in 1 2 3 4; do
+            bash gradlew --no-daemon "-Pgametest_filter=residenciasaldeoes:$TEST" runGameTestServer > "evidence/$attempt.log" 2>&1
+            code=$?
+            echo "Attempt $attempt exit: $code"
+            if (( code != 0 )); then status=$code; fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: herd-${{ matrix.name }}
+          path: evidence/

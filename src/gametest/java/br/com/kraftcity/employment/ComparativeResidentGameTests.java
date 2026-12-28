@@ -207,6 +207,9 @@ public final class ComparativeResidentGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_detour_around_occupied_lane", maxTicks=360)
     public static void resident_takes_side_route_around_occupied_lane(GameTestHelper helper) {
         var level=helper.getLevel();
+        // Use a daytime commute independently of the preceding residential batch.
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.setWeatherParameters(10000, 0, false, false);
         for(int x=3;x<=11;x++)for(int z=5;z<=9;z++){
             helper.setBlock(new BlockPos(x,1,z),Blocks.STONE);
             if(z<=6||z==9||z==8&&(x<6||x>8))
