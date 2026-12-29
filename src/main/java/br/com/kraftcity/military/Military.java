@@ -773,6 +773,7 @@ public final class Military {
         boolean stationary=rangedGuard(s,weapon);
         var threat = dutyThreat(l,s,v,area,stationary);
         if(threat!=null){
+            MilitaryDiscard.interrupt(v);
             if(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(threat.getUUID()))clearTask(v,s);
             s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
             if(v.hasLineOfSight(threat)){
@@ -795,7 +796,6 @@ public final class Military {
         }
         if(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             clearTask(v,s);
-            if(mode(s)==Mode.GUARD)orderGuardReturn(s,v);
         }
         if(prepareWeapon(l,s,v))return;
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
@@ -804,9 +804,9 @@ public final class Military {
             orderGuardReturn(s,v);
         }
         boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBooleanOr("guard_order", false);
-        if (!returningToGuard && MilitaryAmmo.tick(l,s,v)) return;
         if(returningToGuard&&!s.military.getBooleanOr("guard_exit_checked", false)&&area.leaveResidence(l,s,v))return;
         if (collectAndDiscard(l,s,v,area,returningToGuard)) return;
+        if (!returningToGuard && MilitaryAmmo.tick(l,s,v)) return;
         if(returningToGuard){
             var post=guardPost(s);
             if(v.distanceToSqr(post)>.25){
@@ -928,6 +928,8 @@ public final class Military {
                                     MilitaryArea area, LivingEntity threat) {
         heal(level,rider);
         if (threat != null) {
+            station.military.remove("guard_order");
+            MilitaryDiscard.interrupt(rider);
             MilitaryLoot.finish(rider);
             station.military.store("target",net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
             MilitaryPursuit.observe(rider,threat,rider.hasLineOfSight(threat));
@@ -957,7 +959,7 @@ public final class Military {
         if (!following && (!returningToGuard || MilitaryLoot.collecting(soldier))
                 && MilitaryLoot.collect(level,station,soldier,area,true)) return true;
         MilitaryLoot.finish(soldier);
-        return !stationaryArcher(station)
+        return !returningToGuard
                 && MilitaryDiscard.tick(level,station,soldier,area,following ? linkedPlayer(level,station) : null,false);
     }
 

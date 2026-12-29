@@ -108,5 +108,7 @@
   "item.residenciasaldeoes.gold_shield": "Golden Shield",
   "item.residenciasaldeoes.emerald_shield": "Emerald Shield",
   "item.residenciasaldeoes.diamond_shield": "Diamond Shield",
-  "item.residenciasaldeoes.netherite_shield": "Netherite Shield"
+  "item.residenciasaldeoes.netherite_shield": "Netherite Shield",
+  "block.residenciasaldeoes.emerald_chest": "Emerald Converter",
+  "gui.residenciasaldeoes.converter_recover": "Recover old chest items"
 }

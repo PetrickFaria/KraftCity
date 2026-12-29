@@ -148,8 +148,8 @@ public final class ResidenceGameTests {
         level.removeBlock(fixtures.get(0),false);
         check(!br.com.residenciasaldeoes.data.EmeraldChestIndex.nearby(level,center).contains(fixtures.get(0)),"Removed chest retained");
         EmeraldChestBlockEntity full=(EmeraldChestBlockEntity)level.getBlockEntity(fixtures.get(1));
-        for(int slot=0;slot<27;slot++)full.setItem(slot,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
-        check(!full.hasFragmentSpace(),"Full chest reports available space");full.removeItem(26,1);check(full.hasFragmentSpace(),"Partially free stack ignored");
+        full.setItem(0,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
+        check(!full.hasFragmentSpace(),"Full chest reports available space");full.removeItem(0,1);check(full.hasFragmentSpace(),"Partially free stack ignored");
         System.out.println("CHEST_LOCATION_RANGE_PASSED distances=5,20,100,500,1000; navigation not asserted for distant fixtures");
         for(BlockPos pos:fixtures){if(level.getBlockEntity(pos) instanceof EmeraldChestBlockEntity chest)chest.clearContent();level.removeBlock(pos,false);}
         h.succeed();
@@ -210,16 +210,43 @@ public final class ResidenceGameTests {
         System.out.println("RESIDENT_ORDER_PERSISTENCE_PASSED uuid_based=true independent_homes=true append_and_unlink=true");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/lid")
-    public static void courier_lid_leases_and_player_overlap(GameTestHelper h){
-        BlockPos pos=new BlockPos(2,2,2);h.setBlock(pos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
-        var chest=h.getBlockEntity(pos, EmeraldChestBlockEntity.class);var first=java.util.UUID.randomUUID();var second=java.util.UUID.randomUUID();
-        chest.beginCourierDeposit(first);chest.beginCourierDeposit(second);
-        var player=br.com.kraftcity.test.ForgeFixtures.actor(h.getLevel());
-        chest.startOpen(player);check(chest.getCombinedOpeners()==3,"Player and two couriers did not share opening");
-        chest.stopOpen(player);check(chest.getCombinedOpeners()==2,"Player close cancelled courier opening");
-        chest.finishCourierDeposit(first);
-        h.runAtTickTime(30,()->{check(chest.getCourierOpeners()==1,"Closing one courier cancelled the other");chest.finishCourierDeposit(second);});
-        h.runAtTickTime(70,()->{check(chest.getCombinedOpeners()==0,"Courier left lid permanently open");check(chest.getContainerSize()==27&&chest.isEmpty(),"Opening altered inventory");h.succeed();});
+    public static void converter_preserves_progress_and_recovers_legacy_chest_items(GameTestHelper h) {
+        var position = new BlockPos(2,2,2);
+        h.setBlock(position, ResidenciasDosAldeoes.EMERALD_CHEST.get());
+        var converter = h.getBlockEntity(position, EmeraldChestBlockEntity.class);
+        var legacy = converter.saveWithFullMetadata(h.getLevel().registryAccess());
+        legacy.remove("converter_version");
+        legacy.remove("accumulated");
+        legacy.remove("legacy");
+        var stack = new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(), 64);
+        var items = new net.minecraft.nbt.ListTag();
+        for (int slot = 0; slot < 16; slot++) {
+            var entry = br.com.kraftcity.persistence.ItemStackNbt.write(stack);
+            entry.putByte("Slot", (byte)slot);
+            items.add(entry);
+        }
+        var spare = br.com.kraftcity.persistence.ItemStackNbt.write(new ItemStack(Items.DIRT, 3));
+        spare.putByte("Slot", (byte)26);
+        items.add(spare);
+        legacy.put("Items", items);
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(converter, legacy);
+        h.startSequence().thenWaitUntil(() -> check(converter.accumulated() == 24 && converter.getItem(1).getCount() == 1,
+                    "The original chest's 1024 fragments were not converted exactly once"))
+                .thenExecute(() -> {
+                    var saved = converter.saveWithFullMetadata(h.getLevel().registryAccess());
+                    br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(converter, saved);
+                    check(converter.accumulated() == 24 && converter.getItem(1).is(Items.EMERALD), "Reload changed the remainder");
+                    check(converter.hasLegacyItems(), "Legacy non-fragment item was lost");
+                    var player = br.com.kraftcity.test.ForgeFixtures.actor(h.getLevel());
+                    converter.recoverLegacy(player);
+                    check(player.getInventory().countItem(Items.DIRT) == 3 && !converter.hasLegacyItems(),
+                            "Legacy item could not be recovered exactly once");
+                }).thenSucceed();
+    }
+
+    private static int deliveredFragments(EmeraldChestBlockEntity converter) {
+        return converter.accumulated() + converter.getItem(0).getCount()
+                + EmeraldChestBlockEntity.COST * converter.getItem(1).getCount();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=2400,environment="residenciasaldeoes:batch/floor")
     public static void floor_anchor_real_dawn_and_nearby_chest(GameTestHelper h){
@@ -238,18 +265,18 @@ public final class ResidenceGameTests {
         h.runAtTickTime(5,()->br.com.kraftcity.test.ForgeFixtures.setDayTime(h.getLevel(), 0));
         h.runAtTickTime(190,()->check(anchor.isEmpty(),"Payment happened before the original 200 ticks"));
         h.runAtTickTime(220,()->{paid[0]=anchor.getItem(0).getCount();check(paid[0]>0,"Payment absent after 10 seconds");});
-        h.runAtTickTime(495,()->check(!v.getPersistentData().contains(JOB)&&chest.isEmpty(),"Transport started before 15 seconds after payment"));
+        h.runAtTickTime(495,()->check(!v.getPersistentData().contains(JOB)&&deliveredFragments(chest)==0,"Transport started before 15 seconds after payment"));
         h.runAtTickTime(2300,()->{
             int anchorCount=0,chestCount=0,cargoCount=0;
             for(int slot=0;slot<anchor.getContainerSize();slot++)anchorCount+=anchor.getItem(slot).getCount();
-            for(int slot=0;slot<chest.getContainerSize();slot++)chestCount+=chest.getItem(slot).getCount();
+            chestCount=deliveredFragments(chest);
             if(v.getPersistentData().contains(JOB)){var cargo=v.getPersistentData().getCompoundOrEmpty(JOB).getListOrEmpty("cargo");for(int i=0;i<cargo.size();i++)cargoCount+=br.com.kraftcity.persistence.ItemStackNbt.read(cargo.getCompoundOrEmpty(i)).getCount();}
-            System.out.println("PHYSICAL_TRANSPORT_DIAGNOSTIC paid="+paid[0]+" anchor="+anchorCount+" pending="+anchor.getPendingFragments()+" chest="+chestCount+" cargo="+cargoCount+" stage="+(v.getPersistentData().contains(JOB)?v.getPersistentData().getCompoundOrEmpty(JOB).getIntOr("stage", 0):-1)+" position="+v.blockPosition()+" openers="+chest.getCombinedOpeners());
+            System.out.println("PHYSICAL_TRANSPORT_DIAGNOSTIC paid="+paid[0]+" anchor="+anchorCount+" pending="+anchor.getPendingFragments()+" chest="+chestCount+" cargo="+cargoCount+" stage="+(v.getPersistentData().contains(JOB)?v.getPersistentData().getCompoundOrEmpty(JOB).getIntOr("stage", 0):-1)+" position="+v.blockPosition());
         });
         h.succeedWhen(()->{
             if(v.getPersistentData().contains(JOB)&&v.getPersistentData().getCompoundOrEmpty(JOB).contains("cargo"))pickup[0]=1;
-            check(!chest.isEmpty(),"Waiting for floor-anchor physical delivery");
-            check(paid[0]>0&&chest.getItem(0).getCount()==paid[0]&&anchor.isEmpty(),"Payment/transport lost or duplicated items");
+            check(deliveredFragments(chest)>0,"Waiting for floor-anchor physical delivery");
+            check(paid[0]>0&&deliveredFragments(chest)==paid[0]&&anchor.isEmpty(),"Payment/transport lost or duplicated items");
             check(v.getX()>h.absolutePos(hp).getX()+2,"Courier did not physically approach the chest");
         });
     }
@@ -330,8 +357,8 @@ public final class ResidenceGameTests {
         });
         h.succeedWhen(()->{
             var chest=h.getBlockEntity(cp, EmeraldChestBlockEntity.class);
-            check(chest!=null&&!chest.isEmpty(),"Waiting for retry after obstruction removed");
-            check(chest.getItem(0).getCount()==19&&anchor.isEmpty(),"Retry lost/duplicated fragments: chest="+chest.getItem(0).getCount()+" anchor="+anchor.getItem(0).getCount());
+            check(chest!=null&&deliveredFragments(chest)>0,"Waiting for retry after obstruction removed");
+            check(deliveredFragments(chest)==19&&anchor.isEmpty(),"Retry lost/duplicated fragments: chest="+chest.getItem(0).getCount()+" anchor="+anchor.getItem(0).getCount());
         });
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/available")
@@ -409,7 +436,7 @@ public final class ResidenceGameTests {
             &&!second.getPersistentData().contains(JOB),"The first employed resident did not get the route"))
             .thenWaitUntil(()->check(first.getPersistentData().getCompoundOrEmpty(JOB).getIntOr("stage", 0)==1
                 &&first.distanceToSqr(start)>9,"The courier did not travel to pick up the fragments"))
-            .thenWaitUntil(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
+            .thenWaitUntil(()->check(deliveredFragments(chest)==19&&anchor.isEmpty(),
                 "Fragments not delivered exactly once")).thenExecute(()->{
                     check(first.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(chestPos)))<9,
                         "Worker deposited remotely");
@@ -417,8 +444,8 @@ public final class ResidenceGameTests {
                         &&br.com.kraftcity.employment.Employment.valid(level,second.getUUID()),"A contract was lost");
                     check(!first.getPersistentData().contains(JOB),"Empty anchor kept the courier on an unnecessary return trip");
                 })
-            .thenIdle(45).thenExecute(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
-                    "The next collection pass changed the stock: chest="+chest.countItem(fragment)+" anchor="+anchor.getItem(0)+" pending="+home.pendingCollections)).thenSucceed();
+            .thenIdle(45).thenExecute(()->check(deliveredFragments(chest)==19&&anchor.isEmpty(),
+                    "The next collection pass changed the stock: chest="+deliveredFragments(chest)+" anchor="+anchor.getItem(0)+" pending="+home.pendingCollections)).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
@@ -523,25 +550,61 @@ public final class ResidenceGameTests {
     public static void chest_filter_and_capacity(GameTestHelper h){
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.EMERALD_CHEST.get());
         EmeraldChestBlockEntity chest=h.getBlockEntity(new BlockPos(2,2,2), EmeraldChestBlockEntity.class);
-        IItemHandler handler=IItemHandler.of(java.util.Objects.requireNonNull(Capabilities.Item.BLOCK.getCapability(h.getLevel(),chest.getBlockPos(),chest.getBlockState(),chest,null)));
+        IItemHandler handler=IItemHandler.of(java.util.Objects.requireNonNull(Capabilities.Item.BLOCK.getCapability(h.getLevel(),chest.getBlockPos(),chest.getBlockState(),chest,Direction.UP)));
         ItemStack dirt=new ItemStack(Items.DIRT,17);
         check(handler.insertItem(0,dirt,false).getCount()==17,"Invalid items consumed");
-        check(dirt.getCount()==17&&chest.isEmpty(),"Invalid insertion mutated storage/source");
-        for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
+        check(dirt.getCount()==17&&deliveredFragments(chest)==0,"Invalid insertion mutated storage/source");
+        chest.setItem(0,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
         ItemStack remainder=new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),12);
         check(chest.insertFragments(remainder)==0&&remainder.getCount()==12,"Full chest lost fragments");
         chest.removeItem(0,64); // An empty destination exposes invalid-item deletion regressions.
         var player=br.com.kraftcity.test.ForgeFixtures.actor(h.getLevel());
         player.getInventory().setItem(9,new ItemStack(Items.DIRT,17));
         var menu=new br.com.residenciasaldeoes.menu.EmeraldChestMenu(1,player.getInventory(),chest);
-        check(menu.quickMoveStack(player,27).isEmpty(),"Invalid shift-click accepted");
+        check(menu.quickMoveStack(player,2).isEmpty(),"Invalid shift-click accepted");
         check(player.getInventory().getItem(9).getCount()==17,"Invalid shift-click deleted player's items");
         check(chest.getItem(0).isEmpty(),"Invalid item entered an empty chest slot");
         chest.setItem(0,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
         net.minecraft.nbt.CompoundTag saved=chest.saveWithFullMetadata(chest.getLevel().registryAccess());
-        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(chest, saved);check(chest.getItem(26).getCount()==64,"NBT persistence failed");
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(chest, saved);check(chest.getItem(0).getCount()==64,"NBT persistence failed");
         h.succeed();
     }
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/converter_automation")
+    public static void converter_accumulates_across_stacks_and_hoppers_without_overflow(GameTestHelper h) {
+        var position = new BlockPos(3,3,3);
+        h.setBlock(position, ResidenciasDosAldeoes.EMERALD_CHEST.get());
+        var converter = h.getBlockEntity(position, EmeraldChestBlockEntity.class);
+        var fragment = ResidenciasDosAldeoes.EMERALD_FRAGMENT.get();
+        for (int remaining = 999; remaining > 0; remaining -= 64) {
+            converter.setItem(0, new ItemStack(fragment, Math.min(64, remaining)));
+            converter.process();
+        }
+        check(converter.accumulated() == 999 && converter.getItem(1).isEmpty(), "999 fragments produced an emerald");
+        converter.setItem(1, new ItemStack(Items.EMERALD, 64));
+        converter.setItem(0, new ItemStack(fragment));
+        converter.process();
+        check(converter.accumulated() == 999 && converter.getItem(0).getCount() == 1, "A full output consumed the input");
+        converter.removeItem(0,1);
+        converter.removeItem(1,64);
+        h.setBlock(position.above(), Blocks.HOPPER.defaultBlockState());
+        h.setBlock(position.below(), Blocks.HOPPER.defaultBlockState());
+        var upper = h.getBlockEntity(position.above(), net.minecraft.world.level.block.entity.HopperBlockEntity.class);
+        var lower = h.getBlockEntity(position.below(), net.minecraft.world.level.block.entity.HopperBlockEntity.class);
+        upper.setItem(0, new ItemStack(fragment));
+        h.startSequence().thenWaitUntil(() -> check(lower.countItem(Items.EMERALD) == 1 && converter.accumulated() == 0,
+                "The upper and lower hoppers did not convert exactly 1000 fragments"))
+            .thenExecute(() -> {
+                int total = 10_250;
+                while (total > 0) {
+                    int count = Math.min(64, total);
+                    converter.setItem(0, new ItemStack(fragment, count));
+                    while (!converter.getItem(0).isEmpty()) converter.process();
+                    total -= count;
+                }
+                check(converter.getItem(1).getCount() == 10 && converter.accumulated() == 250, "Batch processing lost a remainder");
+            }).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void door_states(GameTestHelper h){
         floor(h);
@@ -1169,7 +1232,7 @@ public final class ResidenceGameTests {
         double startX=first.getX();
         double originalSpeed=first.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getBaseValue();
         boolean[] walked={false,false};int[] lastStage={-1},trips={0};
-        h.runAfterDelay(290,()->check(chest.isEmpty()&&!first.getPersistentData().contains(JOB),"Collection started before 300 ticks"));
+        h.runAfterDelay(290,()->check(deliveredFragments(chest)==0&&!first.getPersistentData().contains(JOB),"Collection started before 300 ticks"));
         h.succeedWhen(()->{
             if(first.getPersistentData().contains(JOB)){
                 int stage=first.getPersistentData().getCompoundOrEmpty(JOB).getIntOr("stage", 0);
@@ -1177,8 +1240,8 @@ public final class ResidenceGameTests {
                 if(stage==1&&lastStage[0]!=1){trips[0]++;int carried=0;var cargo=first.getPersistentData().getCompoundOrEmpty(JOB).getListOrEmpty("cargo");for(int i=0;i<cargo.size();i++)carried+=br.com.kraftcity.persistence.ItemStackNbt.read(cargo.getCompoundOrEmpty(i)).getCount();check(carried>0&&carried<=15,"Courier exceeded trip capacity");}
                 lastStage[0]=stage;
             }
-            check(!chest.isEmpty(),"Waiting for physical deposit; resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
-            check(chest.getItem(0).getCount()==produced,"Lost or duplicated fragments: stored="+chest.getItem(0).getCount()+" expected="+produced+" anchor="+anchor.getItem(0).getCount()+" pending="+anchor.getPendingFragments()+" resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
+            check(deliveredFragments(chest)>0,"Waiting for physical deposit; resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
+            check(deliveredFragments(chest)==produced,"Lost or duplicated fragments: stored="+chest.getItem(0).getCount()+" expected="+produced+" anchor="+anchor.getItem(0).getCount()+" pending="+anchor.getPendingFragments()+" resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
             check(Math.abs(first.getX()-startX)>2,"Villager did not walk");
             check(!second.getPersistentData().contains(JOB),"Second resident was assigned conflicting transport");
             check(anchor.isEmpty(),"Anchor not collected");
@@ -1200,21 +1263,21 @@ public final class ResidenceGameTests {
         net.minecraft.nbt.ListTag carried=new net.minecraft.nbt.ListTag();for(ItemStack stack:cargo)carried.add(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         net.minecraft.nbt.CompoundTag job=new net.minecraft.nbt.CompoundTag();job.putLong("anchor",h.absolutePos(hp).asLong());job.putLong("chest",h.absolutePos(cp).asLong());job.put("cargo",carried);job.putInt("stage",1);job.putLong("started",h.getLevel().getGameTime());resident.getPersistentData().put(JOB,job);
         resident.getPersistentData().putBoolean("residenciasaldeoes_fragment_drop_processed",true);
-        for(int slot=0;slot<27;slot++)chest.setItem(slot,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
+        chest.setItem(0,new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),64));
         ItemStack refused=new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),15);check(chest.insertFragments(refused)==0&&refused.getCount()==15,"Full chest consumed in-transit cargo");
         long total=anchor.getPendingFragments();for(int slot=0;slot<anchor.getContainerSize();slot++)total+=anchor.getItem(slot).getCount();total+=refused.getCount();
         check(total==50,"Full chest lost or duplicated fragments");
         resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000F);
         long recovered=anchor.getPendingFragments();for(int slot=0;slot<anchor.getContainerSize();slot++)recovered+=anchor.getItem(slot).getCount();
         check(recovered==50,"Resident death failed to recover cargo");
-        for(int slot=0;slot<27;slot++)chest.removeItem(slot,64);
+        chest.removeItem(0,64);
         int delivered=0,trips=0;
         while(!anchor.isEmpty()){
             var next=anchor.takeAvailableFragments(15);int trip=0;
             for(ItemStack stack:next){check(stack.getCount()<=15,"Trip exceeded 15 fragments");trip+=stack.getCount();ItemStack remaining=stack.copy();chest.insertFragments(remaining);check(remaining.isEmpty(),"Chest rejected fragments after space was freed");}
             check(trip>0&&trip<=15,"Invalid recovery trip");delivered+=trip;trips++;
         }
-        int stored=0;for(int slot=0;slot<27;slot++)stored+=chest.getItem(slot).getCount();
+        int stored=deliveredFragments(chest);
         check(delivered==50&&stored==50&&trips==4,"Sequential trips lost or duplicated fragments");
         h.succeed();
     }

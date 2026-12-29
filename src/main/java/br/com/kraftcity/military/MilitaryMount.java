@@ -490,7 +490,7 @@ public final class MilitaryMount {
         if (horse.onGround() && remaining<.36 && Math.abs(offset.y)<.18 && area.contains(center)
                 && supported(level,feet)) {
             brake(horse);
-            if (remaining<.035) return Arrival.ARRIVED;
+            if (remaining<.001) return Arrival.ARRIVED;
             // The pathfinder cannot represent a sub-block endpoint. Finish with a short, collision-checked step.
             var step=offset.multiply(1,0,1).scale(Math.min(1,.09/remaining));
             var before=horse.position();
@@ -636,6 +636,12 @@ public final class MilitaryMount {
         horse.setYRot(yaw);
         horse.setYBodyRot(yaw);
         horse.setYHeadRot(yaw);
+        if (horse.getFirstPassenger() instanceof Villager rider) {
+            rider.setYRot(yaw);
+            rider.setYHeadRot(yaw);
+            rider.setYBodyRot(yaw);
+            rider.setXRot(0);
+        }
     }
 
     static boolean meal(ServerLevel level, EmploymentData.Station station, Villager rider, Horse horse, MilitaryArea area) {
@@ -716,7 +722,7 @@ public final class MilitaryMount {
 
     static double weaponReach(boolean armed) { return armed ? 3.8 : KICK_REACH - .15; }
 
-    private static double runningSpeed(Horse horse) {
+    static double runningSpeed(Horse horse) {
         double base = horse.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
         // Keep a slow horse ahead of an infantry charge and let vanilla apply the sprint modifier.
         return Math.max(1.18, .36 / Math.max(.01, base));
@@ -758,7 +764,7 @@ public final class MilitaryMount {
                 return;
             }
             var post = station.pos.above();
-            var arrival = anchor(level,horse,area,post,.8);
+            var arrival = anchor(level,horse,area,post,runningSpeed(horse));
             var trip = TRIPS.get(horse);
             if (arrival==Arrival.BLOCKED && (!supported(level,post) || trip!=null && trip.blockedSince>=0
                     && level.getGameTime()-trip.blockedSince>=60)) park(level,station,rider,OnFoot.GUARD);
@@ -971,6 +977,10 @@ public final class MilitaryMount {
     static boolean reachesLoot(Horse horse,Villager rider,net.minecraft.world.entity.item.ItemEntity item) {
         return horse.getBoundingBox().inflate(.7,.75,.7).intersects(item.getBoundingBox())
                 && (rider.hasLineOfSight(item) || horse.hasLineOfSight(item));
+    }
+
+    static boolean approachDiscard(ServerLevel level, Horse horse, MilitaryArea area, BlockPos feet) {
+        return travelTo(level, horse, area, feet, .8) == Arrival.MOVING;
     }
 
     private static boolean lootLanding(ServerLevel level,Horse horse,net.minecraft.world.entity.item.ItemEntity drop,

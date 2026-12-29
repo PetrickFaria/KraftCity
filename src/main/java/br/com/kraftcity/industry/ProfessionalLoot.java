@@ -5,6 +5,7 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.military.MilitaryDropOrigin;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -16,7 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 
-final class ProfessionalLoot {
+public final class ProfessionalLoot {
     static boolean matches(Profession profession, ItemStack stack) {
         return stack.is(TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath("kraftcity", "pickup/" + profession.path)))
                 || switch (profession) {
@@ -97,6 +98,16 @@ final class ProfessionalLoot {
                     return new Reservation(station, area, range);
                 })
                 .filter(reservation -> reservation.search.intersects(search)).toList();
+    }
+
+    /** Snapshot used by military pickup scans, using the same filters as industrial pickup. */
+    public static Predicate<ItemEntity> professionalPriority(ServerLevel level, AABB area) {
+        var protections = reservations(level, area);
+        var collectors = EmploymentData.get(level).stations().stream()
+                .filter(station -> station.profession == Profession.COLLECTOR && active(level, station))
+                .map(station -> pickupFootprint(level, station)).filter(bounds -> bounds.intersects(area)).toList();
+        return item -> reservedForOther(level, null, item, protections, false)
+                || collectors.stream().anyMatch(bounds -> bounds.contains(item.position()));
     }
 
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {

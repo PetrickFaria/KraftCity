@@ -1,4 +1,5 @@
 {
+  "parent": "residenciasaldeoes:block/emerald_chest",
   "display": {
     "gui": {
       "rotation": [
@@ -118,33 +119,6 @@
         0.5,
         0.5
       ]
-    }
-  },
-  "textures": {
-    "particle": "residenciasaldeoes:block/emerald_panel"
-  },
-  "loader": "neoforge:composite",
-  "children": {
-    "body_body": {
-      "parent": "residenciasaldeoes:block/emerald_chest_body"
-    },
-    "body_side_crystals": {
-      "parent": "residenciasaldeoes:block/emerald_chest_side_crystals"
-    },
-    "body_side_trim": {
-      "parent": "residenciasaldeoes:block/emerald_chest_side_trim"
-    },
-    "lid_panel": {
-      "parent": "residenciasaldeoes:block/emerald_chest_lid_panel"
-    },
-    "lid_top_crystal": {
-      "parent": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_crystal"
-    },
-    "lid_top_trim": {
-      "parent": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_trim"
-    },
-    "lid_clasp": {
-      "parent": "residenciasaldeoes:block/emerald_chest_clasp"
     }
   }
 }

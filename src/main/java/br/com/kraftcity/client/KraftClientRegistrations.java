@@ -12,7 +12,7 @@ import br.com.kraftcity.military.MilitaryModule;
 import br.com.kraftcity.military.client.SoldierScreen;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.client.AnchorScreen;
-import br.com.residenciasaldeoes.client.EmeraldChestRenderer;
+import br.com.residenciasaldeoes.client.EmeraldConverterScreen;
 import net.minecraft.client.renderer.entity.ZombieVillagerRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -26,6 +26,7 @@ public final class KraftClientRegistrations {
     @SubscribeEvent
     public static void screens(RegisterMenuScreensEvent event) {
         event.register(ResidenciasDosAldeoes.ANCHOR_MENU.get(), AnchorScreen::new);
+        event.register(ResidenciasDosAldeoes.CONVERTER_MENU.get(), EmeraldConverterScreen::new);
         event.register(WorkModule.MENU.get(), WorkScreen::new);
         event.register(WorkModule.LEVEL_PAYMENT.get(), LevelPaymentScreen::new);
         event.register(BuilderModule.MENU.get(), BuilderScreen::new);
@@ -34,7 +35,6 @@ public final class KraftClientRegistrations {
 
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(ResidenciasDosAldeoes.EMERALD_CHEST_BE.get(), EmeraldChestRenderer::new);
         event.registerEntityRenderer(MilitaryModule.ZOMBIE.get(), ZombieVillagerRenderer::new);
     }
 }

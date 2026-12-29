@@ -2,6 +2,9 @@ package br.com.kraftcity.military;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.industry.ProfessionalLoot;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
@@ -16,9 +19,7 @@ public final class MilitaryDropOrigin {
     private static final String PASSIVE = "KraftCityNonHostileDrop";
     private static final String COMBAT = "KraftCityCombatLoot";
     private static final String PERSONAL = "KraftCityPlayerToss";
-    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> COMMON =
-            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
-                    net.minecraft.resources.Identifier.fromNamespaceAndPath("kraftcity", "military_common_drops"));
+    private static final String MOB_TYPE = "KraftCityDropMob";
     private static final String ORIGIN = "KraftCityMilitaryDropWorker";
 
     static void record(LivingDropsEvent event) {
@@ -26,7 +27,12 @@ public final class MilitaryDropOrigin {
         boolean hostile = MilitaryHostility.automaticallyHostile(event.getEntity()) || MilitaryHostility.creeper(event.getEntity());
         Villager soldier = event.getSource().getEntity() instanceof Villager v && Military.isSoldier(v) ? v : null;
         var station = soldier == null ? null : Military.station(soldier);
+        var type = event.getEntity().getType();
+        var typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type);
         for (var drop : event.getDrops()) {
+            if (typeId != null) {
+                drop.getPersistentData().putString(MOB_TYPE, typeId.toString());
+            }
             boolean killedInCombat = (hostile || station != null)
                     && drop.distanceToSqr(event.getEntity()) <= 9;
             if (killedInCombat) drop.getPersistentData().putBoolean(COMBAT, true);
@@ -41,8 +47,7 @@ public final class MilitaryDropOrigin {
     }
 
     private static UUID worker(ItemEntity item) {
-        var data = item.getPersistentData();
-        return data.read(ORIGIN, net.minecraft.core.UUIDUtil.CODEC).isPresent() ? data.read(ORIGIN, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
+        return item.getPersistentData().read(ORIGIN, net.minecraft.core.UUIDUtil.CODEC).orElse(null);
     }
 
     static boolean combatLoot(ItemEntity item) {
@@ -51,19 +56,26 @@ public final class MilitaryDropOrigin {
 
     static boolean within(EmploymentData.Station station, ItemEntity item) {
         return Military.insideArea(station, item.position())
-                && (combatLoot(item) || Military.mode(station) != Military.Mode.GUARD
+                && (combatLoot(item) || MilitaryMount.knight(station) || Military.mode(station) != Military.Mode.GUARD
                     || Vec3.atCenterOf(station.pos).distanceToSqr(item.position()) <= 625);
     }
 
     static boolean belongsTo(ItemEntity item, Villager soldier) {
-        if (item.getOwner() != null) return false;
-        return combatLoot(item) || item.getItem().is(COMMON) || item.getPersistentData().getBooleanOr(HOSTILE, false)
-                || soldier.getUUID().equals(worker(item))
-                || br.com.kraftcity.employment.WorkerPickup.allows(soldier, item.getItem());
+        if (item.getOwner() != null || !(soldier.level() instanceof ServerLevel level)) return false;
+        if (br.com.kraftcity.employment.WorkerPickup.allows(soldier, item.getItem())) return true;
+        var station = Military.station(soldier);
+        if (!Military.military(station)) return false;
+        String source = item.getPersistentData().getStringOr(MOB_TYPE, "");
+        if (source.isEmpty() && (combatLoot(item) || soldier.getUUID().equals(worker(item)))) return true;
+        var origin = source.isEmpty() ? null : Identifier.tryParse(source);
+        if (origin != null && BuiltInRegistries.ENTITY_TYPE.getOptional(origin)
+                .filter(type -> Military.selected(station, type)).isPresent()) return true;
+        return MilitaryLootTables.matches(level, station, item.getItem().getItem());
     }
 
     public static boolean same(ItemEntity a, ItemEntity b) {
-        return combatLoot(a) == combatLoot(b) && Objects.equals(worker(a), worker(b))
+        return a.getPersistentData().getStringOr(MOB_TYPE, "").equals(b.getPersistentData().getStringOr(MOB_TYPE, ""))
+                && combatLoot(a) == combatLoot(b) && Objects.equals(worker(a), worker(b))
                 && a.getPersistentData().getBooleanOr(HOSTILE, false) == b.getPersistentData().getBooleanOr(HOSTILE, false)
                 && a.getPersistentData().getBooleanOr(PASSIVE, false) == b.getPersistentData().getBooleanOr(PASSIVE, false)
                 && a.getPersistentData().getBooleanOr(PERSONAL, false) == b.getPersistentData().getBooleanOr(PERSONAL, false);
@@ -84,6 +96,7 @@ public final class MilitaryDropOrigin {
                         && MilitaryAmmo.count(station)>=MilitaryAmmo.LIMIT
                     ||!combatLoot(item)&&MilitaryLoot.blocked(MilitaryLoot.residentialAreas(level,new MilitaryArea(station)),item.position())
                     ||soldier.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false))continue;
+            if (ProfessionalLoot.professionalPriority(level,item.getBoundingBox()).test(item)) return false;
             if (Military.mode(station)!=Military.Mode.FOLLOW) return true;
             var owner=Military.linkedPlayer(level,station);
             if (owner==null || soldier.distanceToSqr(owner)>49) continue;

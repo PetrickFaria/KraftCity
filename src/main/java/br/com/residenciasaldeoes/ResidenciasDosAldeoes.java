@@ -53,6 +53,9 @@ public class ResidenciasDosAldeoes {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmeraldChestBlockEntity>> EMERALD_CHEST_BE = BLOCK_ENTITIES.register("emerald_chest", () -> new BlockEntityType<>(EmeraldChestBlockEntity::new, Set.of(EMERALD_CHEST.get())));
     public static final DeferredHolder<MenuType<?>, MenuType<AnchorMenu>> ANCHOR_MENU = MENUS.register("ancora_residencial", () -> IMenuTypeExtension.create(AnchorMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<br.com.residenciasaldeoes.menu.EmeraldChestMenu>> CONVERTER_MENU =
+            MENUS.register("emerald_converter", () -> new MenuType<>(br.com.residenciasaldeoes.menu.EmeraldChestMenu::new, net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS));
+
     static { br.com.residenciasaldeoes.block.StumpBlock.registerVariants(); }
 
     public ResidenciasDosAldeoes(IEventBus bus, ModContainer context) {
@@ -63,7 +66,7 @@ public class ResidenciasDosAldeoes {
         bus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent.class, event ->
                 event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
                         EMERALD_CHEST_BE.get(), (chest, side) ->
-                                net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(chest)));
+                                new net.neoforged.neoforge.transfer.item.WorldlyContainerWrapper(chest, side)));
         bus.addListener(ModNetwork::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(new VillagerResidenceEvents());
     }

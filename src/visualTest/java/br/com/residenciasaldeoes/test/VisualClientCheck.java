@@ -22,7 +22,7 @@ import java.io.File;
 @EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class VisualClientCheck {
     private static final int[] OPACITY_PERCENTAGES={0,10,25,50,75,90,100};
-    private static boolean requested,scene,depositCaptured,overlapVerified,closedCaptured,courierStarted,opacityScenePrepared,opacitySceneCaptured,multiOpacityCaptured;
+    private static boolean requested,scene,depositCaptured,converterMenuChecked,closedCaptured,courierStarted,opacityScenePrepared,opacitySceneCaptured,multiOpacityCaptured;
     private static volatile boolean graphicalDeliveryVerified;
     private static volatile boolean fencePassageRestored;
     private static volatile String courierState="";
@@ -228,7 +228,7 @@ public final class VisualClientCheck {
                 level.setBlock(new BlockPos(4,-58,8),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
                 BlockPos opened=new BlockPos(7,-58,8);
                 level.setBlock(opened,ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
-                level.blockEvent(opened,ResidenciasDosAldeoes.EMERALD_CHEST.get(),1,1);
+
                 int x=10;
                 for(Direction facing:Direction.Plane.HORIZONTAL){
                     for(boolean open:new boolean[]{false,true}){
@@ -279,16 +279,6 @@ public final class VisualClientCheck {
             });
         }
         if(mc.level.getBlockEntity(new BlockPos(4,-58,8)) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity delivery){
-            if(!depositCaptured&&mc.screen==null&&delivery.getCourierOpeners()>0&&delivery.getOpenNess(0)>.8F){
-                depositCaptured=true;
-                Screenshot.grab(new File("../build"),"visual-courier-deposit.png",mc.getMainRenderTarget(), 1, message->{});
-                var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
-                server.execute(()->{
-                    var level=server.overworld();BlockPos pos=new BlockPos(4,-58,8);var player=server.getPlayerList().getPlayer(uuid);
-                    player.teleportTo(level,4.5,-58,11.5, java.util.Set.of(),180F,18F, true);
-                    br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos), level, pos, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
-                });
-            }
             // The configured trip limit is 15, so a 17-fragment collection is
             // intentionally delivered in two physical trips. Validate total
             // conservation only after the anchor and courier have both finished.
@@ -299,7 +289,7 @@ public final class VisualClientCheck {
                     var level=server.overworld();BlockPos anchorPos=new BlockPos(1,-58,8),chestPos=new BlockPos(4,-58,8);
                     if(!(level.getBlockEntity(anchorPos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity anchor)
                             ||!(level.getBlockEntity(chestPos) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity chest))return;
-                    int deposited=0;for(int i=0;i<27;i++)deposited+=chest.getItem(i).getCount();
+                    int deposited=chest.accumulated()+chest.getItem(0).getCount();
                     var home=br.com.residenciasaldeoes.data.ResidenceData.get(level).home(level,anchorPos);
                     boolean courierInFlight=false;
                     String route="";
@@ -311,8 +301,8 @@ public final class VisualClientCheck {
                             +" destination="+resident.getNavigation().getTargetPos();
                     }
                     courierState="chest="+deposited+" anchor="+anchor.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())
-                        +" pending="+anchor.getPendingFragments()+" openers="+chest.getCombinedOpeners()+route;
-                    if(depositCaptured&&!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
+                        +" pending="+anchor.getPendingFragments()+route;
+                    if(!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
                         long loose=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                                 net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(anchorPos)).inflate(48.0D),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))
                                 .stream().mapToLong(item->item.getItem().getCount()).sum();
@@ -323,26 +313,46 @@ public final class VisualClientCheck {
                     }
                 });
             }
-            if(depositCaptured&&!overlapVerified&&graphicalDeliveryVerified&&delivery.getCourierOpeners()==0&&delivery.getCombinedOpeners()>0&&delivery.getOpenNess(0)>.8F){
-                overlapVerified=true;System.out.println("COURIER_PLAYER_OVERLAP_PASSED");
+            if(graphicalDeliveryVerified&&!depositCaptured&&mc.screen==null){
+                depositCaptured=true;
+                Screenshot.grab(new File("../build"),"visual-courier-deposit.png",mc.getMainRenderTarget(), 1, message->{});
+                var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
+                server.execute(()->{
+                    var level=server.overworld();var pos=new BlockPos(4,-58,8);
+                    var player=server.getPlayerList().getPlayer(uuid);
+                    player.teleportTo(level,4.5,-58,11.5, java.util.Set.of(),180F,18F, true);
+                    br.com.kraftcity.test.ForgeFixtures.useBlock(level.getBlockState(pos),level,pos,player,
+                            net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.phys.BlockHitResult(
+                                    net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
+                });
+            }
+            if(depositCaptured&&!converterMenuChecked&&mc.screen instanceof br.com.residenciasaldeoes.client.EmeraldConverterScreen screen
+                    &&screen.getMenu().accumulated()==17){
+                converterMenuChecked=true;
+                Screenshot.grab(new File("../build"),"visual-emerald-converter-menu.png",mc.getMainRenderTarget(),1,message->{});
+                System.out.println("CONVERTER_GUI_PROGRESS_PASSED");
                 var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
                 server.execute(()->server.getPlayerList().getPlayer(uuid).closeContainer());
             }
-            if(overlapVerified&&!closedCaptured&&delivery.getCombinedOpeners()==0&&delivery.getOpenNess(0)<.05F){
-                closedCaptured=true;System.out.println("COURIER_CLIENT_OPEN_CLOSE_PASSED");
+            if(converterMenuChecked&&!closedCaptured&&mc.screen==null){
+                closedCaptured=true;
                 Screenshot.grab(new File("../build"),"visual-courier-closed.png",mc.getMainRenderTarget(), 1, message->{});
                 var server=mc.getSingleplayerServer();
                 server.execute(()->courierApproaches(server.overworld(),false));
             }
         }
-        // Complete both physical trips and the overlapping player opener before
-        // the later camera teleport can close the chest through its normal range check.
-        // Keep a separate monotonic clock so integrity polling continues while waiting.
+        // Keep the scene in view until both physical trips and the menu synchronization complete.
         if(ticks==250&&!closedCaptured){
-            ticks--;if(++courierWaitTicks>1200)throw new IllegalStateException("Courier scene timed out: deposit="+depositCaptured+" conserved="+graphicalDeliveryVerified+" overlap="+overlapVerified+" closed="+closedCaptured+" "+courierState);
+            ticks--;if(++courierWaitTicks>1200)throw new IllegalStateException("Courier scene timed out: deposit="+depositCaptured+" conserved="+graphicalDeliveryVerified+" menu="+converterMenuChecked+" closed="+closedCaptured+" "+courierState);
             return;
         }
-        if(ticks==250)Screenshot.grab(new File("../build"),"visual-chests.png",mc.getMainRenderTarget(), 1, message->{});
+        if(ticks==250){
+            Screenshot.grab(new File("../build"),"visual-chests.png",mc.getMainRenderTarget(),1,message->{});
+            var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
+            server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),2.6,-57.5,11.3,
+                    java.util.Set.of(),158F,43F,true));
+        }
+        if(ticks==265)Screenshot.grab(new File("../build"),"visual-residential-block.png",mc.getMainRenderTarget(),1,message->{});
         if(ticks==270){
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),14,-56,18.5, java.util.Set.of(),180F,22F, true));
@@ -361,9 +371,9 @@ public final class VisualClientCheck {
         if(ticks==395)Screenshot.grab(new File("../build"),"visual-reference-door.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==400){
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
-            server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),6.8,-56.3,11.2, java.util.Set.of(),194F,46F, true));
+            server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),6.8,-56.3,11.2, java.util.Set.of(),140F,46F, true));
         }
-        if(ticks==450)Screenshot.grab(new File("../build"),"visual-chest-cavity.png",mc.getMainRenderTarget(), 1, message->{});
+        if(ticks==450)Screenshot.grab(new File("../build"),"visual-emerald-converter-block.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==460){
             VisualTestInput.setHudHidden(mc, false);
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
@@ -481,7 +491,7 @@ public final class VisualClientCheck {
             Screenshot.grab(new File("../build"),"visual-steve-opacity-multiple.png",mc.getMainRenderTarget(), 1, message->{});
             multiOpacityCaptured=true;System.out.println("STEVE_MULTI_RESIDENT_OPACITY_CAPTURED");
         }
-        if(ticks==590){if(!depositCaptured||!overlapVerified||!closedCaptured||!opacitySceneCaptured||!multiOpacityCaptured)throw new IllegalStateException("Courier/client opening or Steve opacity checks incomplete");}
+        if(ticks==590){if(!depositCaptured||!converterMenuChecked||!closedCaptured||!opacitySceneCaptured||!multiOpacityCaptured)throw new IllegalStateException("Courier/client opening or Steve opacity checks incomplete");}
         if(ticks>=590)br.com.kraftcity.test.FoundationVisualCheck.tick(mc,ticks);
     }
 

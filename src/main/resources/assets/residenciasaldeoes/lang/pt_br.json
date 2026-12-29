@@ -71,7 +71,7 @@
   "gui.residenciasaldeoes.skin_mode_partial": "Skin Parcial",
   "block.residenciasaldeoes.reinforced_door": "Porta Reforçada",
   "item.residenciasaldeoes.reinforced_door": "Porta Reforçada",
-  "block.residenciasaldeoes.emerald_chest": "Baú Esmerálico",
+  "block.residenciasaldeoes.emerald_chest": "Conversor Esmerálico",
   "item.residenciasaldeoes.emerald_chest": "Baú Esmerálico",
   "itemGroup.kraftcity": "KraftCity",
   "block.residenciasaldeoes.industrial": "Bloco Industrial",
@@ -150,5 +150,6 @@
   "item.residenciasaldeoes.gold_shield": "Escudo de Ouro",
   "item.residenciasaldeoes.emerald_shield": "Escudo de Esmeralda",
   "item.residenciasaldeoes.diamond_shield": "Escudo de Diamante",
-  "item.residenciasaldeoes.netherite_shield": "Escudo de Netherita"
+  "item.residenciasaldeoes.netherite_shield": "Escudo de Netherita",
+  "gui.residenciasaldeoes.converter_recover": "Recuperar itens do baú"
 }

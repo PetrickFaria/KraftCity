@@ -227,6 +227,72 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1800,
+            environment="residenciasaldeoes:batch/knight_logistics_sequence")
+    public static void knight_collects_blacklist_drops_after_interrupting_combat_then_deposits_and_centers(GameTestHelper h) {
+        var island = new IsolatedGameTestArea(h,new BlockPos(532480,0,155648));
+        var origin = h.absolutePos(new BlockPos(8,34,8)).offset(island.offset);
+        island.include(origin.offset(-18,0,-18),origin.offset(18,3,18));
+        island.whenReady(h, () -> {
+            for (var tile : BlockPos.betweenClosed(origin.offset(-17,0,-17),origin.offset(17,0,17)))
+                h.getLevel().setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+            var f = fixture(h,34,island.offset,MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            var center = Vec3.atBottomCenterOf(f.p.above());
+            var chestPos = f.p.east(10).south(4).above();
+            f.l.setBlockAndUpdate(chestPos, Blocks.BARREL.defaultBlockState());
+            linkMilitaryBarrel(f,f.s,chestPos);
+            var chest = (net.minecraft.world.Container) f.l.getBlockEntity(chestPos);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            f.s.equipment.setItem(1,new ItemStack(Items.SHIELD));
+            f.v.setNoAi(false);
+            var mount = new net.minecraft.world.entity.animal.equine.Horse[1];
+            var enemy = new LivingEntity[1];
+            var stock = new net.minecraft.world.entity.item.ItemEntity[2];
+            var pursuing = new boolean[1];
+            var departed = new boolean[1];
+            var prematureReturn = new boolean[1];
+            h.onEachTick(() -> {
+                if (mount[0] == null || stock[0] == null) return;
+                double fromPost = mount[0].distanceToSqr(center);
+                departed[0] |= fromPost > 4;
+                if (departed[0] && fromPost < .007 && (stock[0].isAlive() || stock[1].isAlive()
+                        || chest.countItem(Items.SLIME_BALL) < 7)) prematureReturn[0] = true;
+            });
+            h.startSequence().thenWaitUntil(() -> {
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse
+                        && horse.distanceToSqr(center)<.006, "Knight did not center before duty");
+                mount[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
+            }).thenExecute(() -> {
+                stock[0] = cityLoot(f.l, f.p.west(12).above(), Items.SLIME_BALL, 3);
+                stock[1] = cityLoot(f.l, f.p.west(8).north(7).above(), Items.SLIME_BALL, 4);
+            }).thenWaitUntil(() -> {
+                pursuing[0] |= mount[0].isSprinting();
+                check(pursuing[0] && mount[0].distanceToSqr(center)>4 && stock[0].isAlive() && stock[1].isAlive(),
+                        "Knight did not sprint toward the loose, unmarked table drops");
+            }).thenExecute(() -> {
+                enemy[0] = mob(f,EntityType.ZOMBIE,3);
+                enemy[0].setPos(mount[0].position().add(4,0,0));
+                enemy[0].setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+                enemy[0].setHealth(2);
+                f.v.setLastHurtByMob(enemy[0]);
+            }).thenWaitUntil(() -> check(!enemy[0].isAlive(), "A threat did not preempt collection"))
+                    .thenWaitUntil(() -> check(chest.countItem(Items.SLIME_BALL)==7 && !stock[0].isAlive() && !stock[1].isAlive(),
+                            "After combat the mounted guard did not collect and deposit both piles"))
+                    .thenWaitUntil(() -> check(mount[0].distanceToSqr(center)<.006 && f.v.getVehicle()==mount[0],
+                            "Guard did not return mounted to the post"))
+                    .thenExecute(() -> {
+                        check(!prematureReturn[0] && f.s.countItem(Items.SLIME_BALL)==0
+                                && f.v.getOffhandItem().is(Items.SHIELD), "Guard returned between tasks or lost equipped gear");
+                        check(mount[0].getYRot()==f.l.getBlockState(f.p).getValue(WorkBlock.FACING).toYRot(),
+                                "Idle horse does not face the post orientation");
+                        f.v.discard();
+                        island.release();
+                    }).thenSucceed();
+        });
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
             environment="residenciasaldeoes:batch/knight_guard_approach_reopened")
     public static void knight_stays_mounted_when_the_guard_approach_reopens(GameTestHelper h) {
@@ -382,6 +448,55 @@ public final class MilitaryGameTests {
                 .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
                     "Archer did not return after restocking"))
                 .thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=700, environment="residenciasaldeoes:batch/warrior_wood_priority")
+    public static void warrior_leaves_wood_inside_the_lumberjack_area_and_deposits_its_own(GameTestHelper h) {
+        var island = new IsolatedGameTestArea(h, new BlockPos(537600,0,155648));
+        var origin = h.absolutePos(new BlockPos(8,34,8)).offset(island.offset);
+        island.include(origin.offset(-13,0,-13),origin.offset(13,2,13));
+        island.whenReady(h, () -> {
+            var f = fixture(h,34,island.offset,MilitaryRole.WARRIOR);
+            clearTestHostiles(f);
+            protectionFloor(f,-12,12);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            var chestPos = f.p.south(5).above();
+            f.l.setBlockAndUpdate(chestPos,Blocks.BARREL.defaultBlockState());
+            linkMilitaryBarrel(f,f.s,chestPos);
+            var chest = (net.minecraft.world.Container) f.l.getBlockEntity(chestPos);
+
+            var forestPos = f.p.east(8);
+            var lumberjack = EntityType.VILLAGER.create(f.l,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            lumberjack.setAge(0);
+            lumberjack.setNoAi(true);
+            lumberjack.setPos(Vec3.atBottomCenterOf(forestPos.above()));
+            f.l.addFreshEntity(lumberjack);
+            check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,lumberjack)),"Lumberjack residence");
+            f.l.setBlockAndUpdate(forestPos,WorkModule.INDUSTRIAL.get().defaultBlockState());
+            var forest = ((WorkBlockEntity)f.l.getBlockEntity(forestPos)).station();
+            forest.setItem(31,new ItemStack(Items.EMERALD,32));
+            f.player.setPos(lumberjack.position());
+            check("ok".equals(Employment.hire(f.player,forest,lumberjack.getUUID(),Profession.LUMBERJACK)),"Lumberjack hire");
+
+            var protectedWood = cityLoot(f.l,forestPos.west().above(),Items.OAK_LOG,2);
+            var unclaimedWood = cityLoot(f.l,f.p.west(6).above(),Items.OAK_LOG,3);
+            recordMobDrops(f.v,protectedWood,unclaimedWood);
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(() -> check(chest.countItem(Items.OAK_LOG)==3 && !unclaimedWood.isAlive(),
+                    "Warrior did not collect and deposit the wood outside the forest"))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
+                        "Warrior did not return after the deposit"))
+                .thenExecute(() -> {
+                    check(protectedWood.isAlive() && protectedWood.getItem().getCount()==2
+                            && f.s.countItem(Items.OAK_LOG)==0 && f.v.getMainHandItem().is(Items.IRON_SWORD),
+                            "Warrior took protected wood, retained surplus, or lost its weapon");
+                    lumberjack.discard();
+                    f.v.discard();
+                    island.release();
+                }).thenSucceed();
         });
     }
 
@@ -2897,10 +3012,11 @@ public final class MilitaryGameTests {
         var residential=f.home.north();
         f.l.setBlock(residential,Blocks.STONE.defaultBlockState(),3);
         var protectedHouse=cityLoot(f.l,residential.above(),Items.QUARTZ,2);
-        var protectedFarm=cityLoot(f.l,farmPos.east().above(),Items.LAPIS_LAZULI,3);
+        var nonFarmResource=cityLoot(f.l,farmPos.east().above(),Items.LAPIS_LAZULI,3);
+        var farmResource=cityLoot(f.l,farmPos.east(2).above(),Items.WHEAT,2);
         var guardLoot=cityLoot(f.l,f.p.east(10),Items.COBBLESTONE,4);
         var patrolLoot=cityLoot(f.l,patrolPos.offset(29,0,4),Items.IRON_NUGGET,5);
-        recordMobDrops(f.v, guardLoot, protectedHouse, protectedFarm);
+        recordMobDrops(f.v, guardLoot, protectedHouse, nonFarmResource, farmResource);
         recordMobDrops(patrol, patrolLoot);
         front.discard();
         rear.discard();
@@ -2911,12 +3027,12 @@ public final class MilitaryGameTests {
             .thenExecute(()->patrol.setNoAi(false))
             .thenWaitUntil(()->check(!patrolLoot.isAlive()&&patrolBarrel.isEmpty()&&patrolStation.countItem(Items.IRON_NUGGET)==5,
                 "City patrol did not collect at 29 blocks and retain stock: "+patrol.position()+" path="+patrol.getNavigation().getTargetPos()))
-            .thenWaitUntil(()->check(!protectedFarm.isAlive(),"Military pickup did not reach the overlapping farm"))
+            .thenWaitUntil(()->check(!nonFarmResource.isAlive(),"Military pickup did not reach the overlapping farm"))
             .thenWaitUntil(()->check(patrol.getNavigation().getTargetPos()!=null
                 &&patrol.getNavigation().getTargetPos().distSqr(patrolChest)>4,"City patrol did not resume"))
             .thenExecute(()->{
-                check(protectedHouse.isAlive()&&!protectedFarm.isAlive(),"Civic loot rule: residence="+protectedHouse.isAlive()
-                    +" farm="+protectedFarm.isAlive()+" farm stock="+farm.getItem(0));
+                check(protectedHouse.isAlive() && !nonFarmResource.isAlive() && farmResource.isAlive(),
+                    "Military pickup must defer only eligible resources inside the active farm");
                 check(br.com.kraftcity.logistics.DiscardChests.automaticMilitaryDestinations(f.l,patrolStation).equals(List.of(patrolChest)),
                     "The unbound Ender chest became a candidate");
                 f.v.discard();

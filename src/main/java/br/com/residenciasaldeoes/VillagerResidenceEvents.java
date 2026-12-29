@@ -1063,19 +1063,11 @@ public class VillagerResidenceEvents {
                     finishEmeraldTransfer(level,villager,job,true);
                     return true;
                 }
-                if(chest!=null&&job.contains("deposit_started")&&now-job.getLongOr("deposit_started", 0L)<10L)return true;
                 if(!ResidenceChestBinding.canDeposit(level,destination,villager)
                         ||!destination.equals(ResidenceChestBinding.target(level,anchor))){
                     finishEmeraldTransfer(level,villager,job,true);
                     return true;
                 }
-                if(chest!=null&&!chest.isCourierDepositing(villager.getUUID())){
-                    chest.beginCourierDeposit(villager.getUUID());
-                    job.putLong("deposit_started",now);
-                    villager.getNavigation().stop();
-                    return true;
-                }
-                if(chest!=null)chest.refreshCourierDeposit(villager.getUUID());
                 List<ItemStack> remainder=new ArrayList<>();
                 int delivered=0;
                 for(ItemStack stack:readTransferCargo(job)){
@@ -1087,8 +1079,7 @@ public class VillagerResidenceEvents {
                 }
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.deliverResidentFragments(readTransferSources(job),delivered));
-                if(chest!=null)chest.finishCourierDeposit(villager.getUUID());
-                else if(delivered>0)br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
+                if(chest==null&&delivered>0)br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
                 job.remove("deposit_started");
                 if(remainder.isEmpty()){
                     job.remove("cargo");
@@ -1223,8 +1214,6 @@ public class VillagerResidenceEvents {
         villager.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
     }
     private static void finishEmeraldTransfer(ServerLevel level,Villager villager,CompoundTag job,boolean returnCargo){
-        BlockPos depositChest=BlockPos.of(job.getLongOr("chest", 0L));
-        if(level.hasChunkAt(depositChest)&&level.getBlockEntity(depositChest) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity chest)chest.finishCourierDeposit(villager.getUUID());
         if(returnCargo){List<ItemStack> cargo=readTransferCargo(job);BlockPos anchorPos=BlockPos.of(job.getLongOr("anchor", 0L));
             ResidenceData data=ResidenceData.get(level);List<ResidenceData.ResidentFragmentSource> sources=readTransferSources(job);
             if(level.hasChunkAt(anchorPos)&&level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity anchor){anchor.restoreFragments(cargo);data.releaseResidentFragments(sources);}

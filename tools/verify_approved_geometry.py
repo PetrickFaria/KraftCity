@@ -3,10 +3,13 @@ import hashlib
 import json
 import struct
 root=Path('src/main/resources');expected=json.loads(Path('tools/approved_geometry_1_0_46.json').read_text())
+redesigned = {'ancora_residencial', 'emerald_chest'}
 for rel,entry in expected.items():
     p=root/rel
-    if rel in ('assets/residenciasaldeoes/blockstates/ancora_residencial.json',
-               'assets/residenciasaldeoes/blockstates/emerald_chest_body.json'):
+    if p.stem in redesigned and '/models/item/' not in rel:
+        # The current models are intentionally different. Check their new geometry below.
+        continue
+    if rel == 'assets/residenciasaldeoes/blockstates/emerald_chest_body.json':
         parts = []
         layouts = {'false': 'emerald_chest_model', 'true': 'emerald_chest_lid_model'}
         if p.stem == 'ancora_residencial':
@@ -30,14 +33,8 @@ for rel,entry in expected.items():
         if data.get('loader') in ('neoforge:composite', 'neoforge:obj'):
             data['loader'] = data['loader'].replace('neoforge:', 'forge:', 1)
         if rel.endswith('/models/item/emerald_chest.json'):
-            parts = {}
-            for group, child in entry['json']['children'].items():
-                component = json.loads((root/'assets/residenciasaldeoes/models'/f"{child['parent'].split(':', 1)[1]}.json").read_text())
-                parts.update({f'{group}_{name}': value for name, value in component['children'].items()})
-            assert data['children'] == parts, rel
-            data['children'] = entry['json']['children']
-        if rel.endswith('/models/block/ancora_residencial.json'):
-            assert data['children'].pop('plinth') == {'parent':'residenciasaldeoes:block/ancora_residencial_plinth'}
+            assert data == {'parent':'residenciasaldeoes:block/emerald_chest', 'display':entry['json']['display']}, rel
+            continue
         for child in data.get('children',{}).values():
             if 'parent' in child:child['parent']=child['parent'].replace('emerald_chest_finished_emerald_top_','emerald_top_')
         assert data==entry['json'],rel
@@ -55,6 +52,25 @@ def pixel_tile(texture, size):
     pixels=(textures/f'{texture}.png').read_bytes()
     assert pixels[:8]==bytes.fromhex('89504e470d0a1a0a') and struct.unpack('>II',pixels[16:24])==(size,size), texture
     return pixels
+
+models_by_block = {}
+for block in redesigned:
+    variants=json.loads((assets/'blockstates'/f'{block}.json').read_text())['variants']
+    assert {name: state.get('y',0) for name,state in variants.items()} == {
+        'facing=north':0,'facing=east':90,'facing=south':180,'facing=west':270}
+    assert all(entry['model']==f'residenciasaldeoes:block/{block}' for entry in variants.values())
+    model=json.loads((models/f'{block}.json').read_text())
+    models_by_block[block]=model['elements']
+    assert len(model['elements']) >= 20
+    gems=[element for element in model['elements'] if element['faces']['up']['texture']=='#gem']
+    assert any(piece['from'][1]>=16 and piece['to'][1]>17 for piece in gems)
+    assert any(piece['from'][2]<1 and piece['to'][1]<13 for piece in gems)
+    for texture in model['textures'].values():
+        pixel_tile(texture.split(':',1)[1],16)
+    for element in model['elements']:
+        assert all(-1 <= lo < hi <= 21 for lo,hi in zip(element['from'],element['to'])), element
+        assert all(face['texture'][1:] in model['textures'] for face in element['faces'].values()), element
+assert models_by_block['ancora_residencial']!=models_by_block['emerald_chest']
 
 categories={
     'industrial': ('farmer','lumberjack','beekeeper','collector','butcher','shepherd','breeder','wolf_trainer',
@@ -117,4 +133,4 @@ for category,roles in categories.items():
         assert pixels not in tops, name
         tops.add(pixels)
 
-print('Preserved residential and storage geometry, cubical workplace family, category palettes, distinct tops and rotations verified.')
+print('Residential and converter geometry, cubical workplace family, category palettes, distinct tops and rotations verified.')
