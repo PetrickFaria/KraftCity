@@ -1873,6 +1873,8 @@ public class VillagerResidenceEvents {
                         station.pos.above(),false,speed);
             var nextHomeTarget=destinations.iterator().next();
             if(leavingGuardPost||br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)
+                    ||workerRest&&br.com.kraftcity.military.MilitaryMount.knight(station)
+                        &&br.com.kraftcity.employment.ResidentialLadderRoute.descendForMilitaryTravel(level,villager,nextHomeTarget,speed)
                     ||workerRest&&startHomeApproach(level,villager,home,nextHomeTarget,speed))
                 FAILED_HOME_ROUTES.remove(villager);
             else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));

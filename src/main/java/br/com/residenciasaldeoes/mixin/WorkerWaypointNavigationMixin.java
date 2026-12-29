@@ -7,12 +7,14 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.ResidentTraffic;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.industry.IndustrialWork;
+import br.com.kraftcity.military.MilitaryMount;
 import br.com.residenciasaldeoes.ResidentialMeals;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -53,7 +55,8 @@ abstract class WorkerWaypointNavigationMixin {
 
     @Inject(method="shouldTargetNextNodeInDirection",at=@At("HEAD"),cancellable=true)
     private void kraftcity$keepStairWaypoint(Vec3 position,CallbackInfoReturnable<Boolean> callback) {
-        if(kraftcity$centeredWaypoint)callback.setReturnValue(false);
+        // Wide mounted paths cannot skip a corner that their bodies still have to clear.
+        if(kraftcity$centeredWaypoint || mob instanceof Horse horse && MilitaryMount.bound(horse))callback.setReturnValue(false);
     }
 
     @Unique

@@ -655,6 +655,120 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1200,
+            environment="residenciasaldeoes:batch/knight_existing_tower_commute")
+    public static void knight_existing_rider_leaves_tower_and_remounts_on_shift_change(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(530432,0,155648));
+        var post=h.absolutePos(new BlockPos(8,34,8)).offset(area.offset);
+        area.include(post.offset(-16,0,-28),post.offset(21,16,16));
+        area.whenReady(h,()->{
+            var f=fixture(h,34,area.offset,MilitaryRole.KNIGHT);
+            var shaft=towerForKnight(f);
+            var center=Vec3.atBottomCenterOf(f.p.above());
+            var horse=new net.minecraft.world.entity.animal.equine.Horse[1];
+            var usedLadder=new boolean[1];
+            var previous=new Vec3[1];
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","DAY");
+            f.v.setNoAi(false);
+            h.onEachTick(()->{
+                if(previous[0]==null||f.v.isPassenger())return;
+                check(previous[0].distanceToSqr(f.v.position())<1.5,"Knight jumped across the tower");
+                previous[0]=f.v.position();
+                usedLadder[0]|=f.v.blockPosition().getX()==shaft.getX()
+                        &&f.v.blockPosition().getZ()==shaft.getZ()&&f.v.getY()>shaft.getY()+1&&f.v.getY()<shaft.getY()+9;
+            });
+            h.startSequence().thenWaitUntil(()->{
+                check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse,
+                        "Knight never mounted after hiring");
+                horse[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
+                check(horse[0].distanceToSqr(center)<.0056,"New Knight failed to center at his post");
+            }).thenExecute(()->{
+                f.v.stopRiding();
+                var upper=shaft.above(10).south(5);
+                f.l.setBlockAndUpdate(upper,Blocks.STONE.defaultBlockState());
+                f.v.setPos(Vec3.atBottomCenterOf(upper.above()));
+                f.v.setOnGround(true);
+                f.s.military.putBoolean("offDuty",true);
+                f.s.military.putBoolean("resting",true);
+                f.s.military.putBoolean("meal_return",true);
+                f.s.military.putString("shift","NIGHT");
+                previous[0]=f.v.position();
+            }).thenIdle(8).thenExecute(()->{
+                check(!f.v.isPassenger()&&!Military.onDuty(f.l,f.s),"Knight ignored the night shift");
+                f.s.military.putString("shift","INTEGRAL");
+            }).thenWaitUntil(()->{
+                check(usedLadder[0]&&f.v.getVehicle()==horse[0]&&horse[0].distanceToSqr(center)<.0056,
+                        "Existing Knight stranded after the shift change: "+f.v.position()+" horse="+horse[0].position());
+                check(f.s.worker.equals(f.v.getUUID())&&!f.s.military.getBooleanOr("offDuty",false),
+                        "Return lost the original worker or retained obsolete rest");
+            }).thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=4100,
+            environment="residenciasaldeoes:batch/knight_existing_hunger_recovery")
+    public static void knight_existing_rider_leaves_foreign_tower_to_eat_rest_and_replace_absent_mount(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(531456,0,155648));
+        var post=h.absolutePos(new BlockPos(8,34,8)).offset(area.offset);
+        area.include(post.offset(-16,0,-28),post.offset(21,16,16));
+        area.whenReady(h,()->{
+            var f=fixture(h,34,area.offset,MilitaryRole.KNIGHT);
+            var shaft=towerForKnight(f);
+            clearTestHostiles(f);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            var bed=f.home.east().above();
+            var foot=ForgeFixtures.bed(DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+            f.l.setBlockAndUpdate(bed.south(),foot);
+            f.l.setBlockAndUpdate(bed,foot.setValue(BedBlock.PART,BedPart.HEAD));
+            f.l.setBlockAndUpdate(f.home.west().above(),ResidenciasDosAldeoes.ROAST_PLATE.get().defaultBlockState());
+            f.l.setBlockAndUpdate(f.home.south(2).above(),ResidenciasDosAldeoes.BREAD_PLATE.get().defaultBlockState());
+            var upper=shaft.above(10).south(5);
+            f.v.setPos(Vec3.atBottomCenterOf(upper));
+            f.v.setOnGround(true);
+            f.v.setHealth(1);
+            f.v.getPersistentData().putBoolean("KCIntegralRecovery",true);
+            var data=ResidenceData.get(f.l);
+            data.setResidentHunger(f.v.getUUID(),0);
+            f.v.setNoAi(false);
+            var slept=new boolean[1];
+            var usedLadder=new boolean[1];
+            h.onEachTick(()->{
+                slept[0]|=f.v.getSleepingPos().filter(bed::equals).isPresent();
+                usedLadder[0]|=f.v.blockPosition().getX()==shaft.getX()
+                        &&f.v.blockPosition().getZ()==shaft.getZ()&&f.v.getY()>shaft.getY()+1&&f.v.getY()<shaft.getY()+9;
+            });
+            h.startSequence().thenWaitUntil(()->check(usedLadder[0]&&data.residentHunger(f.v.getUUID())>0,
+                    "Starving Knight did not descend to real food: "+f.v.position()))
+                .thenWaitUntil(()->check(slept[0],"Knight did not use his residential bed"))
+                .thenWaitUntil(()->{
+                    check(f.v.getHealth()>=f.v.getMaxHealth()&&data.residentHunger(f.v.getUUID())>=8,
+                            "Knight never recovered enough to resume duty");
+                    var center=Vec3.atBottomCenterOf(f.p.above());
+                    check(f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse
+                            &&horse.distanceToSqr(center)<.0056,"Recovered Knight never rode to post: "+f.v.position());
+                    check(f.s.worker.equals(f.v.getUUID()),"Workplace replaced the recovered resident");
+                }).thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
+    private static BlockPos towerForKnight(F f) {
+        for(var position:BlockPos.betweenClosed(f.p.offset(-14,0,-24),f.p.offset(17,0,12)))
+            if(!position.equals(f.p)&&!position.equals(f.home))
+                f.l.setBlockAndUpdate(position,Blocks.STONE.defaultBlockState());
+        var shaft=f.p.north(20).east(11).above();
+        var ladder=Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING,Direction.SOUTH);
+        for(int y=0;y<=11;y++){
+            f.l.setBlockAndUpdate(shaft.north().above(y),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(shaft.above(y),ladder);
+        }
+        for(var position:BlockPos.betweenClosed(shaft.offset(-3,9,1),shaft.offset(3,9,7)))
+            f.l.setBlockAndUpdate(position,Blocks.STONE.defaultBlockState());
+        return shaft;
+    }
+
     private static void clickKnightHorse(F f,net.minecraft.world.entity.animal.equine.Horse horse) {
         f.player.setPos(horse.position().add(0,0,2));
         var click=new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract(

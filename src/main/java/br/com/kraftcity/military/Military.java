@@ -580,7 +580,7 @@ public final class Military {
         station.setChanged();
     }
 
-    private static void orderGuardReturn(EmploymentData.Station station,Villager soldier){
+    static void orderGuardReturn(EmploymentData.Station station,Villager soldier){
         station.military.putBoolean("guard_order",true);
         clearGuardExit(station);
         soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
@@ -941,7 +941,11 @@ public final class Military {
             return;
         }
         if (MilitaryMount.meal(level,station,rider,horse,area)) return;
-        if (collectAndDiscard(level,station,rider,area,false)) return;
+        var mode=mode(station);
+        boolean returning=mode==Mode.GUARD&&station.military.getBooleanOr("guard_order",false)
+                ||mode==Mode.FREE&&station.military.getBooleanOr("start_patrol",false);
+        if (returning) MilitaryLoot.finish(rider);
+        else if (collectAndDiscard(level,station,rider,area,false)) return;
         MilitaryMount.patrol(level,station,rider,horse,area);
         if (mode(station)==Mode.FOLLOW && horse.getNavigation().isDone())
             MilitaryLoot.collect(level,station,rider,area,false);

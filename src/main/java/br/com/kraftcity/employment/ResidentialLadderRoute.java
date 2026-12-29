@@ -26,6 +26,7 @@ public final class ResidentialLadderRoute {
     private static final int VERTICAL_COMMUTE_RANGE = 90;
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Long> NEXT_SEARCH = new WeakHashMap<>();
+    private static final Map<Villager, Long> NEXT_MILITARY_DESCENT = new WeakHashMap<>();
     private static final Map<Villager, Commute> COMMUTES = new WeakHashMap<>();
     private static final Map<Villager, WorkplaceSearch> WORKPLACE_SEARCHES = new WeakHashMap<>();
     private static final Map<Villager, Map<Shaft, Long>> BLOCKED_SHAFTS = new WeakHashMap<>();
@@ -194,6 +195,11 @@ public final class ResidentialLadderRoute {
         }finally{
             navigation.resetMaxVisitedNodesMultiplier();
         }
+    }
+
+    public static boolean descendingToHome(Villager worker,ResidenceData.Home home){
+        var route=ROUTES.get(worker);
+        return route!=null&&route.access.start.getY()>route.access.end.getY()&&home.contains(route.destination);
     }
 
     public static boolean approachingLanding(Villager worker,BlockPos target){
@@ -408,18 +414,49 @@ public final class ResidentialLadderRoute {
         return findApproach(level,worker,destination,permitted,false,false);
     }
 
+    /** Find a physically accessible descent from the floor the soldier actually occupies. */
+    public static boolean descendForMilitaryTravel(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        var current=worker.blockPosition();
+        if(current.getY()-destination.getY()<3||worker.isPassenger()||worker.isNoAi()||worker.isSleeping()
+                ||worker.isInWater()||!level.hasChunkAt(destination))return false;
+        long now=level.getGameTime();
+        if(now<NEXT_MILITARY_DESCENT.getOrDefault(worker,0L))return false;
+        NEXT_MILITARY_DESCENT.put(worker,now+SEARCH_INTERVAL+Math.floorMod(worker.getId(),13));
+        confirmFooting(worker);
+        if(!worker.onGround()&&!ladder(level,current))return false;
+        var approach=findApproach(level,worker,destination,null,false,false,current);
+        if(approach==null)return false;
+        var path=approach.path();
+        if(path!=null){
+            ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
+            if(!worker.getNavigation().moveTo(path,speed))return false;
+        }
+        worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+        ROUTES.put(worker,new Route(approach,worker,now,null,false,destination));
+        return true;
+    }
+
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
                                          Predicate<BlockPos> permitted,boolean toGround,boolean climbFromBasement){
-        if(!verticalTrip(level,worker,destination,permitted!=null,toGround))return null;
+        return findApproach(level,worker,destination,permitted,toGround,climbFromBasement,null);
+    }
+
+    private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
+                                         Predicate<BlockPos> permitted,boolean toGround,boolean climbFromBasement,
+                                         BlockPos localOrigin){
+        boolean local=localOrigin!=null;
+        if(!local&&!verticalTrip(level,worker,destination,permitted!=null,toGround))return null;
         var current=worker.blockPosition();
         var home=ResidenceData.get(level).owner(worker.getUUID());
-        boolean toHome=home.contains(destination);
+        boolean toHome=!local&&home.contains(destination);
         boolean onLadder=ladder(level,current);
-        int radius=home.size/2+6;
+        var searchOrigin=local?localOrigin:home.pos;
+        int radius=local?9:home.size/2+6;
         // An outbound resident can start on any floor within the home.
         // When already in a shaft below the anchor, retain access to its landing.
         int targetY=destination.getY();
-        int startY=!toGround&&permitted==null&&!toHome&&onLadder
+        int startY=!local&&!toGround&&permitted==null&&!toHome&&onLadder
                 ?Math.max(current.getY(),home.pos.getY()+1):current.getY();
         boolean ascending=climbFromBasement||(permitted==null?toHome:targetY>startY);
         var profession=profession(level,worker);
@@ -431,8 +468,8 @@ public final class ResidentialLadderRoute {
             if(resumed!=null)return resumed;
         }
         var routes=new ArrayList<Access>();
-        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,upperY-home.pos.getY()-1,-radius),
-                home.pos.offset(radius,upperY-home.pos.getY(),radius))){
+        for(var cell:BlockPos.betweenClosed(searchOrigin.atY(upperY-1).offset(-radius,0,-radius),
+                searchOrigin.atY(upperY).offset(radius,0,radius))){
             var top=cell.immutable();
             if (blocked(worker, top, destination, level.getGameTime())) continue;
             if(!ladder(level,top)||!clear(level,worker,top))continue;
@@ -442,8 +479,9 @@ public final class ResidentialLadderRoute {
             var lowerEnd=toGround?bottom:lowerLanding(level,worker,top,bottom,lowerY,permitted);
             var upper = top.getY() == upperY ? landings(level, worker, top)
                     : clear(level, worker, top.above()) ? landings(level, worker, top.above()) : new ArrayList<BlockPos>();
+            if(local&&top.getY()<upperY)upper.addAll(landings(level,worker,top));
             var lower=landings(level,worker,lowerEnd);
-            if (top.equals(lowerEnd) && top.getY() == upperY) continue;
+            if (top.equals(lowerEnd) && (local || top.getY() == upperY)) continue;
             if(permitted!=null){
                 if(!permitted.test(top)||!permitted.test(lowerEnd))continue;
                 upper.removeIf(permitted.negate());

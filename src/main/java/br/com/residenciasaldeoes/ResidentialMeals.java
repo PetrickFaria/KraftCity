@@ -12,6 +12,7 @@ import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.military.Military;
+import br.com.kraftcity.military.MilitaryMount;
 import com.google.common.base.Suppliers;
 import com.mojang.authlib.GameProfile;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
@@ -1003,9 +1004,11 @@ public final class ResidentialMeals {
         }
         var ticket=MealReservations.current(level,resident);
         if (!tags.contains(EATING)) {
+            // Finish the descent toward the residence before a new food search takes its route.
+            var station=EmploymentData.get(level).assigned(id);
+            if(MilitaryMount.knight(station)&&ResidentialLadderRoute.descendingToHome(resident,home))return false;
             long day = Math.floorDiv(level.getDayTime(), 24_000);
             long time=level.getDayTime();
-            var station=EmploymentData.get(level).assigned(id);
             boolean dusk=Military.military(station)
                     ?Military.restTransition(level,station)||Military.preparingNightShift(level,station)
                     :VillagerResidenceEvents.sunsetHours(time);

@@ -22,6 +22,30 @@ final class MilitaryLoot {
     private record Claim(java.util.UUID worker, long expires) {}
     private static final WeakHashMap<ItemEntity,Claim> CLAIMS = new WeakHashMap<>();
     private static final WeakHashMap<Villager,ItemEntity> DESTINATIONS = new WeakHashMap<>();
+    private static final WeakHashMap<Villager,MountedLoot> MOUNTED_LOOT = new WeakHashMap<>();
+
+    private static final class MountedLoot {
+        final WeakHashMap<ItemEntity,Long> retry = new WeakHashMap<>();
+        ItemEntity target;
+        double closest;
+        long lastProgress;
+
+        boolean stalled(ItemEntity item, double distance, long now) {
+            if(target!=item)return false;
+            if(distance+.25<closest){
+                closest=distance;
+                lastProgress=now;
+            }
+            return now-lastProgress>=100;
+        }
+
+        void pursue(ItemEntity item,double distance,long now) {
+            if(target==item)return;
+            target=item;
+            closest=distance;
+            lastProgress=now;
+        }
+    }
 
     static boolean collecting(Villager soldier) {
         return DESTINATIONS.containsKey(soldier);
@@ -29,6 +53,8 @@ final class MilitaryLoot {
 
     private static void release(Villager soldier) {
         var item = DESTINATIONS.remove(soldier);
+        var mounted=MOUNTED_LOOT.get(soldier);
+        if(mounted!=null)mounted.target=null;
         var claim = item == null ? null : CLAIMS.get(item);
         if (claim != null && claim.worker().equals(soldier.getUUID())) CLAIMS.remove(item);
     }
@@ -74,10 +100,14 @@ final class MilitaryLoot {
         else if(survey==null||survey.mode()!=mode||level.getGameTime()-survey.tick()>=15){
             items=level.getEntitiesOfClass(ItemEntity.class,area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier)
                 &&MilitaryDropOrigin.within(station,item));
-            items.sort(Comparator.<ItemEntity>comparingDouble((horse==null?soldier:horse)::distanceToSqr).thenComparingInt(ItemEntity::getId));
+            var continuing=horse==null?null:DESTINATIONS.get(soldier);
+            items.sort(Comparator.<ItemEntity>comparingInt(item->item==continuing?0:1)
+                    .thenComparingDouble((horse==null?soldier:horse)::distanceToSqr).thenComparingInt(ItemEntity::getId));
             SURVEYS.put(soldier,new Survey(level.getGameTime(),mode,items));
         }else items=survey.items();
         if(items.isEmpty())return false;
+        var mounted=horse!=null&&approach?MOUNTED_LOOT.computeIfAbsent(soldier,unused->new MountedLoot()):null;
+        long now=level.getGameTime();
         var homes=residentialAreas(level,area);
         int attempts=0;
         boolean checkedSafety=false;
@@ -104,12 +134,21 @@ final class MilitaryLoot {
                 else item.setItem(stack.copy());
                 station.setChanged();
                 finish(soldier);
+                if(mounted!=null&&mode==Military.Mode.GUARD)Military.orderGuardReturn(station,soldier);
                 return true;
             }
+            if(mounted!=null&&mounted.retry.getOrDefault(item,0L)>now)continue;
             if(approach&&attempts++<16){
+                double distance=mounted==null?0:horse.distanceTo(item);
+                if(mounted!=null&&mounted.stalled(item,distance,now)){
+                    mounted.retry.put(item,now+200);
+                    finish(soldier);
+                    if(mode==Military.Mode.GUARD)Military.orderGuardReturn(station,soldier);
+                    return false;
+                }
                 java.util.function.Predicate<Vec3> allowed = node -> combatLoot || !blocked(homes,node);
                 boolean moving = horse == null ? area.move(soldier,point,MilitaryArea.WALK,allowed)
-                        : MilitaryMount.approachLoot(level,horse,area,point,allowed);
+                        : MilitaryMount.approachLoot(level,horse,area,item,allowed);
                 if (!moving && horse == null && mode == Military.Mode.GUARD)
                     moving = area.leaveGuardPost(station.pos, soldier, point);
                 if(moving){
@@ -117,9 +156,19 @@ final class MilitaryLoot {
                         release(soldier);
                         DESTINATIONS.put(soldier, item);
                     }
-                    CLAIMS.put(item, new Claim(soldier.getUUID(), level.getGameTime() + 40));
+                    CLAIMS.put(item, new Claim(soldier.getUUID(), now+40));
+                    if(mounted!=null)mounted.pursue(item,distance,now);
                     if (!combatLoot) protectRoute(soldier,homes);
                     return true;
+                }
+                if(mounted!=null){
+                    boolean abandoned=DESTINATIONS.get(soldier)==item;
+                    mounted.retry.put(item,now+(abandoned?200:40));
+                    if(abandoned&&mode==Military.Mode.GUARD){
+                        finish(soldier);
+                        Military.orderGuardReturn(station,soldier);
+                        return false;
+                    }
                 }
             }
         }
