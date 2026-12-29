@@ -33,7 +33,7 @@ public final class EmeraldChestBlock extends BaseEntityBlock implements SimpleWa
     public static final MapCodec<EmeraldChestBlock> CODEC = simpleCodec(EmeraldChestBlock::new);
 
     public EmeraldChestBlock(ResourceKey<Block> id) {
-        this(Properties.of().strength(2.5F).sound(SoundType.STONE).setId(id));
+        this(Properties.of().strength(2.5F).sound(SoundType.STONE).setId(id).noOcclusion());
     }
 
     private EmeraldChestBlock(Properties properties) {
@@ -71,6 +71,9 @@ public final class EmeraldChestBlock extends BaseEntityBlock implements SimpleWa
             ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
+
+    // Recessed model faces must not cull adjacent blocks. Keep the original light blocking.
+    @Override protected int getLightBlock(BlockState state) { return 15; }
 
     @Override protected net.minecraft.world.level.block.RenderShape getRenderShape(BlockState state) {
         return net.minecraft.world.level.block.RenderShape.MODEL;

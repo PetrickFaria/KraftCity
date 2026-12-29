@@ -58,6 +58,13 @@ def pixel_tile(texture, size):
     return pixels
 
 models_by_block = {}
+material_rows = (models/'emerald_architecture.mtl').read_text().splitlines()
+material_textures = {}
+for row in material_rows:
+    if row.startswith('newmtl '):
+        name = row.split()[1]
+    if row.startswith('map_Kd '):
+        material_textures[name] = row.split()[1].removeprefix('#')
 for block in redesigned:
     variants=json.loads((assets/'blockstates'/f'{block}.json').read_text())['variants']
     assert {name: state.get('y',0) for name,state in variants.items()} == {
@@ -67,15 +74,14 @@ for block in redesigned:
     assert model['loader']=='neoforge:obj' and model['model']==f'residenciasaldeoes:models/block/{block}_architecture.obj'
     assert model['shade_quads'] and not model['automatic_culling'], block
     for texture in set(model['textures'].values()):
-        pixel_tile(texture.split(':',1)[1],64)
+        pixel_tile(texture.split(':',1)[1],32)
 
     obj=assets/model['model'].split(':',1)[1]
-    material_rows=(models/'emerald_architecture.mtl').read_text().splitlines()
-    material_names={line.split()[1] for line in material_rows if line.startswith('newmtl ')}
-    texture_names={line.split()[1].removeprefix('#') for line in material_rows if line.startswith('map_Kd ')}
-    assert material_names==texture_names==set(model['textures'])-{'particle'}
     vertices=[]
     gems=[]
+    cut_faces=[]
+    channels=[]
+    used_textures=set()
     face_count=0
     material=''
     for row in obj.read_text().splitlines():
@@ -89,13 +95,39 @@ for block in redesigned:
             vertices.append(point)
         elif op=='usemtl':
             material,=data
-            assert material in material_names
+            used_textures.add(material_textures[material])
         elif op=='f':
             assert len(data) in (3,4)
             face_count+=1
-            if material.startswith('gem_'):
-                gems.extend(vertices[int(index.split('/')[0])-1] for index in data)
+            points = [vertices[int(index.split('/')[0])-1] for index in data]
+            if material.startswith(('gem_', 'cut_')):
+                gems.extend(points)
+            if material.startswith('cut_'):
+                cut_faces.append(points)
+            if material == 'channel_green':
+                channels.append(points)
+    assert used_textures == set(model['textures']) - {'particle'}, block
     assert 220<=face_count<=520, (block,face_count)
+    if block == 'ancora_residencial':
+        assert not cut_faces and not channels
+        assert hashlib.sha256(obj.read_bytes()).hexdigest() == 'caa26e77b52f8ef80713d4b6f3eaa822a522f71090f6fd440d8a1d307b8110eb'
+    else:
+        up = [face for face in cut_faces if all(y > .9 for x, y, z in face)]
+        front = [face for face in cut_faces if all(z < .04 for x, y, z in face)]
+        assert len(up) == len(front) == 24 and len(cut_faces) == 48
+        assert len({y for face in up for x, y, z in face}) == 3
+        assert len({z for face in front for x, y, z in face}) == 3
+        assert len(channels) == 4 and all(len(face) == 4 for face in channels)
+        centers = set()
+        relative_faces = set()
+        for face in channels:
+            dx, dy = (sum(point[axis] for point in face) / 4 for axis in (0, 1))
+            centers.add((round(dx, 4), round(dy, 4)))
+            relative_faces.add(tuple((round(x-dx, 6), round(y-dy, 6), z) for x, y, z in face))
+        assert len(relative_faces) == 1
+        xs, ys = (sorted({center[axis] for center in centers}) for axis in (0, 1))
+        assert len(centers) == 4 and len(xs) == len(ys) == 2
+        assert abs(sum(xs) - 1.0) < .0002 and abs(sum(ys) - 1.0) < .0002
     assert len({p[1] for p in gems if p[1]>.93})>=3 and max(p[1] for p in gems)>1.05, block
     assert all(any(p[axis]<.003 for p in gems) and any(p[axis]>.997 for p in gems) for axis in (0,2)), block
 
@@ -109,7 +141,7 @@ for block in redesigned:
     models_by_block[block]=(set(top),lateral_profiles)
 residential_top, residential_sides=models_by_block['ancora_residencial']
 converter_top, converter_sides=models_by_block['emerald_chest']
-assert residential_top==converter_top and residential_sides[0]
+assert residential_top and converter_top and residential_top != converter_top and residential_sides[0]
 assert residential_sides==[residential_sides[0]]*4
 assert converter_sides[1:]==residential_sides[1:]
 assert converter_sides[0] and converter_sides[0]!=residential_sides[0]

@@ -42,3 +42,23 @@ newmtl gem_deep
 Ka 0.6 0.6 0.6
 Kd 1 1 1
 map_Kd #gem_deep
+
+newmtl channel_green
+Ka 0.46 0.46 0.46
+Kd 1 1 1
+map_Kd #channel_green
+
+newmtl cut_light
+Ka 0.8 0.8 0.8
+Kd 1 1 1
+map_Kd #gem_light
+
+newmtl cut_mid
+Ka 0.68 0.68 0.68
+Kd 1 1 1
+map_Kd #gem_mid
+
+newmtl cut_dark
+Ka 0.48 0.48 0.48
+Kd 1 1 1
+map_Kd #gem_dark

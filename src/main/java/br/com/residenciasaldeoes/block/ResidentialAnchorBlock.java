@@ -34,7 +34,7 @@ public class ResidentialAnchorBlock extends BaseEntityBlock {
             simpleCodec(ResidentialAnchorBlock::new);
 
     public ResidentialAnchorBlock(net.minecraft.resources.ResourceKey<Block> id) {
-        this(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(1.0F, 2.0F).sound(SoundType.WOOD));
+        this(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(1.0F, 2.0F).sound(SoundType.WOOD).noOcclusion());
     }
 
     private ResidentialAnchorBlock(BlockBehaviour.Properties properties) {
@@ -49,6 +49,9 @@ public class ResidentialAnchorBlock extends BaseEntityBlock {
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state){return new ResidentialAnchorBlockEntity(pos,state);}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<net.minecraft.world.level.block.Block,BlockState> b){b.add(FACING);}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
+    // Recessed model faces must not cull adjacent blocks. Keep the original light blocking.
+    @Override protected int getLightBlock(BlockState state) { return 15; }
+
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     @Override public InteractionResult useItemOn(net.minecraft.world.item.ItemStack used, BlockState state, Level level, BlockPos pos,
                                        Player player, InteractionHand hand, BlockHitResult hit){

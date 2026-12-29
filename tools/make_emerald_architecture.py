@@ -1,4 +1,4 @@
-"""Generate the two emerald-and-gold block meshes and their 64 px texture tiles.
+"""Generate the two emerald-and-gold block meshes and their 32 px texture tiles.
 
 Coordinates are in block pixels. The final OBJ uses Minecraft's one-block unit.
 Run with Pillow installed to reproduce the checked-in resources.
@@ -22,7 +22,10 @@ MATERIALS = {
     'gem_mid': ((4, 120, 70), (7, 190, 113), (66, 244, 164)),
     'gem_dark': ((1, 64, 36), (4, 131, 68), (23, 189, 112)),
     'gem_deep': ((1, 35, 22), (4, 91, 52), (10, 144, 82)),
+    'channel_green': ((4, 104, 52), (15, 220, 108), (89, 250, 146)),
 }
+CUT_TEXTURES = {'cut_light': 'gem_light', 'cut_mid': 'gem_mid', 'cut_dark': 'gem_dark'}
+MATERIAL_TEXTURES = {**{name: name for name in MATERIALS}, **CUT_TEXTURES}
 FACE_COORDINATES = {
     'north': lambda u, v, d: (16 - u, v, d),
     'east': lambda u, v, d: (16 - d, v, 16 - u),
@@ -33,47 +36,48 @@ FACE_COORDINATES = {
 }
 SIDES = ('north', 'east', 'south', 'west')
 # Use only baked crystal light. The block and its block entity emit no light.
-CRYSTAL_AMBIENT = {'gem_light': .99, 'gem_mid': .89, 'gem_dark': .76, 'gem_deep': .60}
+CRYSTAL_AMBIENT = {'gem_light': .99, 'gem_mid': .89, 'gem_dark': .76, 'gem_deep': .60,
+                   'cut_light': .80, 'cut_mid': .68, 'cut_dark': .48, 'channel_green': .46}
 
 
 def texture(material, colors, seed):
     dark, mid, bright = colors
     random = Random(seed)
-    tile = Image.new('RGB', (64, 64), mid)
+    tile = Image.new('RGB', (32, 32), mid)
     draw = ImageDraw.Draw(tile)
-    for y in range(0, 64, 4):
-        for x in range(0, 64, 4):
+    for y in range(0, 32, 2):
+        for x in range(0, 32, 2):
             if material == 'enamel':
-                sheen = .17 - .28 * ((x - 27)**2 + (y - 23)**2) / 1150
-                variation = random.choice((-.14, -.05, 0, .04, .10))
-            elif material.startswith('gem'):
-                sheen = .30 - .55 * (x * .38 + y * .62) / 63
-                variation = random.choice((-.14, -.07, 0, .04, .12, .22))
+                sheen = .17 - .28 * ((x - 14)**2 + (y - 11)**2) / 288
+                variation = random.choice((-.12, -.05, 0, .04, .09))
+            elif material.startswith('gem') or material == 'channel_green':
+                sheen = .30 - .55 * (x * .38 + y * .62) / 31
+                variation = random.choice((-.12, -.06, 0, .04, .10, .19))
             else:
-                # Broad polished bands and a dark lower edge that read at item scale.
-                sheen = (.25 if y < 14 else .09 if y < 44 else -.13)
-                variation = random.choice((-.11, -.07, 0, .04, .09))
+                # Two broad gold bands and a dark lower edge survive the inventory scale.
+                sheen = .25 if y < 7 else .09 if y < 22 else -.13
+                variation = random.choice((-.10, -.06, 0, .04, .08))
             mix = max(-.8, min(.8, sheen + variation))
             stop = bright if mix >= 0 else dark
             color = tuple(round(a + (b - a) * abs(mix)) for a, b in zip(mid, stop))
-            draw.rectangle((x, y, x + 3, y + 3), fill=color)
+            draw.rectangle((x, y, x + 1, y + 1), fill=color)
     if material == 'enamel':
-        draw.line((1, 1, 62, 1), fill=(17, 114, 66), width=2)
-        draw.line((3, 3, 60, 3), fill=(10, 95, 57))
-        draw.line((1, 3, 1, 60), fill=(9, 87, 55))
-        draw.line((62, 3, 62, 60), fill=(4, 58, 38))
-        draw.line((1, 62, 62, 62), fill=(3, 45, 29), width=2)
+        draw.line((0, 0, 31, 0), fill=(17, 114, 66))
+        draw.line((1, 1, 30, 1), fill=(10, 95, 57))
+        draw.line((0, 1, 0, 30), fill=(9, 87, 55))
+        draw.line((31, 1, 31, 30), fill=(4, 58, 38))
+        draw.line((0, 31, 31, 31), fill=(3, 45, 29))
     elif material == 'gem_light':
-        draw.polygon([(10, 15), (31, 15), (25, 19), (14, 20), (10, 24)], fill=(124, 253, 189))
-        draw.rectangle((12, 16, 21, 17), fill=(212, 255, 225))
+        draw.polygon([(5, 7), (15, 7), (12, 9), (7, 10), (5, 12)], fill=(124, 253, 189))
+        draw.line((6, 8, 10, 8), fill=(212, 255, 225))
     elif material == 'gem_mid':
-        draw.polygon([(8, 11), (33, 11), (24, 15), (13, 16), (8, 20)], fill=(26, 215, 140))
-        draw.line((11, 12, 25, 12), fill=(46, 230, 157))
+        draw.polygon([(4, 5), (16, 5), (12, 7), (6, 8), (4, 10)], fill=(26, 215, 140))
+        draw.line((5, 6, 12, 6), fill=(46, 230, 157))
     elif material in ('gold', 'gold_light'):
-        draw.line((1, 3, 62, 3), fill=bright, width=2)
-        draw.line((6, 5, 58, 5), fill=tuple(round((a+b)/2) for a,b in zip(mid,bright)))
-        draw.line((3, 60, 60, 60), fill=tuple(round((a+b)/2) for a,b in zip(mid,dark)))
-        draw.line((1, 61, 62, 61), fill=dark)
+        draw.line((0, 1, 31, 1), fill=bright)
+        draw.line((3, 2, 29, 2), fill=tuple(round((a+b)/2) for a,b in zip(mid,bright)))
+        draw.line((1, 30, 30, 30), fill=tuple(round((a+b)/2) for a,b in zip(mid,dark)))
+        draw.line((0, 31, 31, 31), fill=dark)
     return tile
 
 
@@ -108,9 +112,11 @@ class Mesh:
         for prefix, values in [('v', self.vertices), ('vt', self.uvs), ('vn', self.normals)]:
             lines.extend(prefix + ' ' + ' '.join(map(str, row)) for row in values)
         # Material sorting avoids an OBJ group for every alternating bevel colour.
-        for material in MATERIALS:
-            lines.append('usemtl ' + material)
-            lines.extend(face for key, face in self.faces if key == material)
+        for material in MATERIAL_TEXTURES:
+            faces = [face for key, face in self.faces if key == material]
+            if faces:
+                lines.append('usemtl ' + material)
+                lines.extend(faces)
         file.write_text('\n'.join(lines) + '\n')
 
 
@@ -138,6 +144,8 @@ def flat(mesh, frame, outline, depth, material, center=None):
     if len(outline) == 4:
         mesh.face([at(u, v, depth) for u, v in outline], material)
         return
+    if center is None:
+        center = tuple(sum(axis) / len(outline) for axis in zip(*outline))
     u0 = min(u for u, _ in outline)
     v0 = min(v for _, v in outline)
     sx = max(u for u, _ in outline) - u0
@@ -219,6 +227,29 @@ def rectangle(u, v, half_width, half_height):
             (u+half_width,v+half_height),(u-half_width,v+half_height)]
 
 
+def clipped_rectangle(u, v, half_width, half_height):
+    x, y = half_width, half_height
+    cut_x, cut_y = x * .37, y * .27
+    return [(u-x+cut_x,v-y),(u+x-cut_x,v-y),(u+x,v-y+cut_y),(u+x,v+y-cut_y),
+            (u+x-cut_x,v+y),(u-x+cut_x,v+y),(u-x,v+y-cut_y),(u-x,v-y+cut_y)]
+
+
+def emerald_cut(mesh, frame, width, height, base_depth, shoulder_depth, table_depth):
+    base = clipped_rectangle(8, 8, width, height)
+    shoulder = clipped_rectangle(8, 8, width * .93, height * .94)
+    table = clipped_rectangle(8, 8, width * .57, height * .52)
+    facets = ('cut_dark', 'cut_dark', 'cut_mid', 'cut_light',
+              'cut_light', 'cut_light', 'cut_mid', 'cut_dark')
+    ring(mesh, frame, base, base_depth, shoulder, shoulder_depth, facets)
+    crown(mesh, frame, shoulder, shoulder_depth, table, table_depth, facets, 'cut_mid')
+
+
+def converter_top(mesh):
+    # The square gold frame is the same as on the residential block.
+    bezel(mesh, 'up', [square(8, 8, r) for r in (4.51, 4.30, 3.56, 3.23)], (1.47, .73, 1.04))
+    emerald_cut(mesh, 'up', 2.67, 3.03, 1.02, .27, -1.12)
+
+
 def converter_panel(mesh):
     frame = 'north'
     center = (8, 8)
@@ -230,21 +261,18 @@ def converter_panel(mesh):
     ring(mesh, frame, middle, .30, inside, .48, ('gold_light','gold','gold_edge','gold'))
     flat(mesh, frame, inside, .48, 'bronze', center)
 
-    # A narrow feed opening connects to the refinery's gem through two etched channels.
-    inlet = [rectangle(8, 11.35, w, h) for w,h in ((2.80,.67),(2.60,.52),(2.23,.26),(2.10,.20))]
-    bezel(mesh, frame, inlet, (.49,.21,.43))
-    flat(mesh, frame, rectangle(8,11.35,1.94,.16), .415, 'gem_deep')
-    for x in (4.95,11.05):
-        flat(mesh, frame, rectangle(x,8.10,.23,1.99), .455, 'gold_edge')
-        flat(mesh, frame, rectangle(x,8.10,.105,1.89), .423, 'gem_mid')
+    bezel(mesh, frame, [clipped_rectangle(8, 8, w, h) for w, h in
+                        ((2.18, 2.60), (2.05, 2.46), (1.83, 2.23), (1.69, 2.08))],
+          (.49, .19, .44))
+    emerald_cut(mesh, frame, 1.65, 2.04, .43, .26, .012)
 
-    bezel(mesh, frame, [diamond(8,8,r) for r in (2.86,2.67,2.36,2.17)], (.49,.19,.40))
-    crown(mesh, frame, diamond(8,8,2.12), .39, diamond(7.86,8.10,.82), .01,
-          ('gem_dark','gem_mid','gem_light','gem_deep'),'gem_mid')
-
-    outlet = [rectangle(8, 4.58, w, h) for w,h in ((2.31,.60),(2.14,.46),(1.86,.25),(1.66,.18))]
-    bezel(mesh, frame, outlet, (.49,.20,.42))
-    flat(mesh, frame, rectangle(8,4.58,1.57,.11), .40, 'gem_dark')
+    # The upper and lower channels are mirrored copies of the same gold-and-green insert.
+    for u in (6.20, 9.80):
+        for v in (4.72, 11.28):
+            outline = [rectangle(u, v, w, h) for w, h in
+                       ((1.17, .39), (1.10, .32), (.98, .21), (.92, .16))]
+            bezel(mesh, frame, outline, (.49, .22, .34))
+            flat(mesh, frame, rectangle(u, v, .91, .145), .32, 'channel_green')
 
 
 def write_assets():
@@ -254,14 +282,14 @@ def write_assets():
         texture(material, colors, seed).save(textures / f'{material}.png')
     models = ASSETS / 'models/block'
     materials = []
-    for name in MATERIALS:
+    for name, texture_name in MATERIAL_TEXTURES.items():
         ambient = CRYSTAL_AMBIENT.get(name, 0)
-        materials.append(f'newmtl {name}\nKa {ambient} {ambient} {ambient}\nKd 1 1 1\nmap_Kd #{name}\n')
+        materials.append(f'newmtl {name}\nKa {ambient} {ambient} {ambient}\nKd 1 1 1\nmap_Kd #{texture_name}\n')
     (models / 'emerald_architecture.mtl').write_text('\n'.join(materials))
     for block, converter in [('ancora_residencial', False), ('emerald_chest', True)]:
         mesh = Mesh()
         block_frame(mesh)
-        top_gem(mesh)
+        (converter_top if converter else top_gem)(mesh)
         for frame in SIDES:
             if converter and frame == 'north':
                 converter_panel(mesh)
@@ -275,7 +303,8 @@ def write_assets():
             'flip_v': False, 'automatic_culling': False, 'shade_quads': True, 'ambientocclusion': False,
             'textures': {
                 'particle': 'residenciasaldeoes:block/emerald_architecture/enamel',
-                **{name: f'residenciasaldeoes:block/emerald_architecture/{name}' for name in MATERIALS},
+                **{name: f'residenciasaldeoes:block/emerald_architecture/{name}' for name in MATERIALS
+                   if converter or name != 'channel_green'},
             },
         }
         (models / f'{block}.json').write_text(json.dumps(model, indent=2) + '\n')

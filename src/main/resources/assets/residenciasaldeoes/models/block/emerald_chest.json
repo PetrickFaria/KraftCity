@@ -16,6 +16,7 @@
     "gem_light": "residenciasaldeoes:block/emerald_architecture/gem_light",
     "gem_mid": "residenciasaldeoes:block/emerald_architecture/gem_mid",
     "gem_dark": "residenciasaldeoes:block/emerald_architecture/gem_dark",
-    "gem_deep": "residenciasaldeoes:block/emerald_architecture/gem_deep"
+    "gem_deep": "residenciasaldeoes:block/emerald_architecture/gem_deep",
+    "channel_green": "residenciasaldeoes:block/emerald_architecture/channel_green"
   }
 }
