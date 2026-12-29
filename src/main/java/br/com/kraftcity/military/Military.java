@@ -431,7 +431,8 @@ public final class Military {
             int nextRank=priority(l,s,v,candidate,area);
             boolean remembered=!visible&&candidate.getUUID().equals(previous)&&MilitaryPursuit.remembered(v,candidate);
             if(nextRank==Integer.MAX_VALUE&&!remembered)continue;
-            boolean territorial=protectsTerritory&&nextRank<=2;
+            // A threat near a protected resident remains eligible for pursuit around obstacles.
+            boolean territorial=protectsTerritory&&nextRank<=3;
             boolean mountedRetaliation=MilitaryMount.ridden(v)!=null&&struck(v,candidate);
             if(!visible&&!remembered&&!mountedRetaliation&&(!territorial||MilitaryPursuit.seenBefore(v,candidate)))continue;
             double nextDistance=v.distanceToSqr(candidate);

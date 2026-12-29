@@ -1847,7 +1847,10 @@ public final class IndustryGameTests {
             for (var cell : BlockPos.betweenClosed(f.p.offset(-9, 0, -27), f.p.offset(9, 0, 9))) {
                 if (!cell.equals(f.p) && !f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
                     f.l.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
-                if (Math.max(Math.abs(cell.getX() - f.p.getX()), Math.abs(cell.getZ() - f.p.getZ())) == 3)
+                int dx=cell.getX()-f.p.getX();
+                int dz=cell.getZ()-f.p.getZ();
+                // Keep the cow on the test platform while its native goals are active.
+                if (Math.max(Math.abs(dx),Math.abs(dz))==3 || Math.abs(dx)==9 || dz==-27 || dz==9)
                     f.l.setBlockAndUpdate(cell.above(), Blocks.OAK_FENCE.defaultBlockState());
             }
             var gate = f.p.south(3).above();
@@ -4752,7 +4755,15 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/breeder_chickens")
     public static void breeder_walks_for_eggs_and_breeds_chickens_without_slaughter(GameTestHelper h){
-        var f=animalPen(h,Profession.BREEDER);
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(606720,0,155648));
+        var post=h.absolutePos(new BlockPos(8,6,8)).offset(isolated.offset);
+        isolated.include(post.offset(-6,0,-6),post.offset(6,2,6));
+        isolated.whenReady(h,()->exerciseBreederEggs(h,isolated));
+    }
+
+    private static void exerciseBreederEggs(GameTestHelper h,IsolatedGameTestArea isolated){
+        // Other GameTest structures can reset adjacent entities during their setup.
+        var f=animalPen(fixture(h,Profession.BREEDER,4,isolated.offset,pos->{}));
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"Breeder room for two parents and one child");
         configure(f,HerdQuotas.Species.CHICKEN,3);
@@ -4789,7 +4800,10 @@ public final class IndustryGameTests {
             "The breeder did not physically take the laid egg from "+eggCell+" at "+f.v.position()))
             .thenExecute(()->{
                 check(first.isAlive()&&second.isAlive()&&count(f,Items.CHICKEN)==0,"The breeder slaughtered a chicken");
-                f.v.setNoAi(true);
+                f.v.discard();
+                first.discard();
+                second.discard();
+                isolated.release();
             }).thenSucceed();
     }
 
