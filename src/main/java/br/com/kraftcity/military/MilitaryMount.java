@@ -980,7 +980,9 @@ public final class MilitaryMount {
     }
 
     static boolean approachDiscard(ServerLevel level, Horse horse, MilitaryArea area, BlockPos feet) {
-        return travelTo(level, horse, area, feet, .8) == Arrival.MOVING;
+        var center = Vec3.atBottomCenterOf(feet);
+        return level.noBlockCollision(horse, horse.getBoundingBox().move(center.subtract(horse.position())))
+                && travelTo(level, horse, area, feet, runningSpeed(horse)) == Arrival.MOVING;
     }
 
     private static boolean lootLanding(ServerLevel level,Horse horse,net.minecraft.world.entity.item.ItemEntity drop,

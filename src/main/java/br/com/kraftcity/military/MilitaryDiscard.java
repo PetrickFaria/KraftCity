@@ -3,6 +3,7 @@ package br.com.kraftcity.military;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
+import br.com.kraftcity.logistics.DiscardLids;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
@@ -10,8 +11,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class MilitaryDiscard {
@@ -59,21 +58,21 @@ final class MilitaryDiscard {
         if(!level.hasChunkAt(target)||following&&owner.distanceToSqr(center)>25
             ||!DiscardChests.accepts(level,station,worker,target,offers))return false;
         var horse=MilitaryMount.ridden(worker);
-        if((horse==null?worker:horse).distanceToSqr(center)<=3){
-            var hit=level.clip(new ClipContext(worker.getEyePosition(),center,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
-            if(hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(target)){
-                if(horse==null)worker.getNavigation().stop();
-                else horse.getNavigation().stop();
-                int before=java.util.Arrays.stream(offers).sum();
-                DiscardChests.deposit(level,station,worker,target,offers,"military_discard");
-                return java.util.Arrays.stream(offers).sum()<before;
-            }
+        var traveler = horse == null ? worker : horse;
+        if (traveler.distanceToSqr(center) <= (horse == null ? 3 : 6.25)
+                && DiscardLids.accessible(level,worker,target)) {
+            if (horse == null) worker.getNavigation().stop();
+            else MilitaryMount.brake(horse);
+            int before=java.util.Arrays.stream(offers).sum();
+            DiscardChests.deposit(level,station,worker,target,offers,"military_discard");
+            return java.util.Arrays.stream(offers).sum()<before;
         }
         for(var side:Direction.Plane.HORIZONTAL){
-            var beside=target.relative(side);
-            for(var feet:new net.minecraft.core.BlockPos[]{beside,beside.below()}){
+            // A horse centered on an adjacent block intersects a full chest.
+            var beside=target.relative(side,horse == null ? 1 : 2);
+            for(var feet:new BlockPos[]{beside,beside.below()}){
                 var destination=Vec3.atBottomCenterOf(feet);
-                if((!following||owner.distanceToSqr(destination)<=49)&&worker.distanceToSqr(destination)>.25
+                if((!following||owner.distanceToSqr(destination)<=49)&&traveler.distanceToSqr(destination)>.25
                     &&(horse==null?area.move(worker,destination,MilitaryArea.WALK)
                         :MilitaryMount.approachDiscard(level,horse,area,feet)))return true;
             }

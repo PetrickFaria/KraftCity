@@ -281,13 +281,17 @@ public final class MilitaryGameTests {
                     .thenWaitUntil(() -> check(chest.countItem(Items.SLIME_BALL)==7 && !stock[0].isAlive() && !stock[1].isAlive(),
                             "After combat the mounted guard did not collect and deposit both piles: deposited="+chest.countItem(Items.SLIME_BALL)
                                     +" first="+stock[0].isAlive()+" second="+stock[1].isAlive()+" horse="+mount[0].position()))
-                    .thenWaitUntil(() -> check(mount[0].distanceToSqr(center)<.006 && f.v.getVehicle()==mount[0],
-                            "Guard did not return mounted to the post"))
-                    .thenExecute(() -> {
-                        check(!prematureReturn[0] && f.s.countItem(Items.SLIME_BALL)==0
-                                && f.v.getOffhandItem().is(Items.SHIELD), "Guard returned between tasks or lost equipped gear");
-                        check(mount[0].getYRot()==f.l.getBlockState(f.p).getValue(WorkBlock.FACING).toYRot(),
-                                "Idle horse does not face the post orientation");
+                    .thenWaitUntil(() -> {
+                        float facing = f.l.getBlockState(f.p).getValue(WorkBlock.FACING).toYRot();
+                        check(!mount[0].isSprinting() && mount[0].distanceToSqr(center)<.000001
+                                && f.v.getVehicle()==mount[0]
+                                && Math.abs(net.minecraft.util.Mth.wrapDegrees(mount[0].getYRot()-facing))<.01F
+                                && Math.abs(net.minecraft.util.Mth.wrapDegrees(f.v.getYRot()-facing))<.01F,
+                                "Mounted guard did not settle at the center facing the post orientation");
+                    }).thenIdle(8).thenExecute(() -> {
+                        check(mount[0].distanceToSqr(center)<.000001 && f.v.getVehicle()==mount[0]
+                                && !prematureReturn[0] && f.s.countItem(Items.SLIME_BALL)==0
+                                && f.v.getOffhandItem().is(Items.SHIELD), "Guard drifted, returned between tasks or lost equipped gear");
                         f.v.discard();
                         island.release();
                     }).thenSucceed();
