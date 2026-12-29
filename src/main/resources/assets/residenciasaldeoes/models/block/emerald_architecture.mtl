@@ -1,0 +1,44 @@
+newmtl enamel
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #enamel
+
+newmtl gold
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #gold
+
+newmtl gold_light
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #gold_light
+
+newmtl gold_edge
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #gold_edge
+
+newmtl bronze
+Ka 0 0 0
+Kd 1 1 1
+map_Kd #bronze
+
+newmtl gem_light
+Ka 0.8 0.8 0.8
+Kd 1 1 1
+map_Kd #gem_light
+
+newmtl gem_mid
+Ka 0.73 0.73 0.73
+Kd 1 1 1
+map_Kd #gem_mid
+
+newmtl gem_dark
+Ka 0.61 0.61 0.61
+Kd 1 1 1
+map_Kd #gem_dark
+
+newmtl gem_deep
+Ka 0.48 0.48 0.48
+Kd 1 1 1
+map_Kd #gem_deep

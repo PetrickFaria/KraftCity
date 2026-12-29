@@ -108,6 +108,10 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (!System.getProperty("kraftcity.emeraldArchitecture", "").isEmpty()) {
+            EmeraldArchitectureVisualCheck.tick(mc);
+            return;
+        }
         if (Boolean.getBoolean("kraftcity.workerLocatorVisual")) {
             br.com.kraftcity.test.WorkerLocatorVisualCheck.tick(mc);
             return;

@@ -60,17 +60,52 @@ for block in redesigned:
         'facing=north':0,'facing=east':90,'facing=south':180,'facing=west':270}
     assert all(entry['model']==f'residenciasaldeoes:block/{block}' for entry in variants.values())
     model=json.loads((models/f'{block}.json').read_text())
-    models_by_block[block]=model['elements']
-    assert len(model['elements']) >= 20
-    gems=[element for element in model['elements'] if element['faces']['up']['texture']=='#gem']
-    assert any(piece['from'][1]>=16 and piece['to'][1]>17 for piece in gems)
-    assert any(piece['from'][2]<1 and piece['to'][1]<13 for piece in gems)
-    for texture in model['textures'].values():
-        pixel_tile(texture.split(':',1)[1],16)
-    for element in model['elements']:
-        assert all(-1 <= lo < hi <= 21 for lo,hi in zip(element['from'],element['to'])), element
-        assert all(face['texture'][1:] in model['textures'] for face in element['faces'].values()), element
-assert models_by_block['ancora_residencial']!=models_by_block['emerald_chest']
+    assert model['loader']=='neoforge:obj' and model['model']==f'residenciasaldeoes:models/block/{block}_architecture.obj'
+    assert model['shade_quads'] and not model['automatic_culling'], block
+    for texture in set(model['textures'].values()):
+        pixel_tile(texture.split(':',1)[1],64)
+
+    obj=assets/model['model'].split(':',1)[1]
+    material_rows=(models/'emerald_architecture.mtl').read_text().splitlines()
+    material_names={line.split()[1] for line in material_rows if line.startswith('newmtl ')}
+    texture_names={line.split()[1].removeprefix('#') for line in material_rows if line.startswith('map_Kd ')}
+    assert material_names==texture_names==set(model['textures'])-{'particle'}
+    vertices=[]
+    gems=[]
+    face_count=0
+    material=''
+    for row in obj.read_text().splitlines():
+        op,*data=row.split()
+        if op=='v':
+            point=tuple(map(float,data))
+            assert len(point)==3 and all(0<=n<=1 for n in point), (block,point)
+            vertices.append(point)
+        elif op=='usemtl':
+            material,=data
+            assert material in material_names
+        elif op=='f':
+            assert len(data) in (3,4)
+            face_count+=1
+            if material.startswith('gem_'):
+                gems.extend(vertices[int(index.split('/')[0])-1] for index in data)
+    assert 220<=face_count<=520, (block,face_count)
+    assert len({p[1] for p in gems if p[1]>.93})>=3, block
+    assert all(any(p[axis]<.003 for p in gems) and any(p[axis]>.997 for p in gems) for axis in (0,2)), block
+
+    top=[p for p in gems if p[1]>.93]
+    directions=((2,0,False,False),(0,2,True,False),(2,0,True,True),(0,2,False,True))
+    lateral_profiles=[]
+    for depth_axis,width_axis,reverse_depth,reverse_width in directions:
+        profile={(round(1-p[width_axis] if reverse_width else p[width_axis],5),p[1]) for p in gems
+                 if p[1]<.9 and (1-p[depth_axis] if reverse_depth else p[depth_axis])<.0625}
+        lateral_profiles.append(profile)
+    models_by_block[block]=(set(top),lateral_profiles)
+residential_top, residential_sides=models_by_block['ancora_residencial']
+converter_top, converter_sides=models_by_block['emerald_chest']
+assert residential_top==converter_top and residential_sides[0]
+assert residential_sides==[residential_sides[0]]*4
+assert converter_sides[1:]==residential_sides[1:]
+assert converter_sides[0] and converter_sides[0]!=residential_sides[0]
 
 categories={
     'industrial': ('farmer','lumberjack','beekeeper','collector','butcher','shepherd','breeder','wolf_trainer',
