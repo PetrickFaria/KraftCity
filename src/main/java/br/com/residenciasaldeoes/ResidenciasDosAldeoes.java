@@ -80,6 +80,7 @@ public class ResidenciasDosAldeoes {
     public ResidenciasDosAldeoes(IEventBus bus, ModContainer context) {
         BLOCKS.register(bus); ITEMS.register(bus); BLOCK_ENTITIES.register(bus); MENUS.register(bus); PARTICLES.register(bus);
         br.com.kraftcity.core.AnimalAppearanceData.register(bus);
+        CompatibilityGuide.register(bus);
         context.registerConfig(ModConfig.Type.COMMON, ResidenceConfig.SPEC, "residenciasaldeoes-common.toml");
         bus.addListener(ResidenciasDosAldeoes::populateVanillaTabs);
         bus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent.class, event ->
