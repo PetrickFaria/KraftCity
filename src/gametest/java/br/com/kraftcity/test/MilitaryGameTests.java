@@ -266,7 +266,7 @@ public final class MilitaryGameTests {
                 mount[0]=(net.minecraft.world.entity.animal.equine.Horse)f.v.getVehicle();
             }).thenExecute(() -> {
                 stock[0] = cityLoot(f.l, f.p.west(12).above(), Items.SLIME_BALL, 3);
-                stock[1] = cityLoot(f.l, f.p.west(8).north(7).above(), Items.SLIME_BALL, 4);
+                stock[1] = cityLoot(f.l, f.p.west(8).south(7).above(), Items.SLIME_BALL, 4);
             }).thenWaitUntil(() -> {
                 pursuing[0] |= mount[0].isSprinting();
                 check(pursuing[0] && mount[0].distanceToSqr(center)>4 && stock[0].isAlive() && stock[1].isAlive(),
@@ -279,7 +279,8 @@ public final class MilitaryGameTests {
                 f.v.setLastHurtByMob(enemy[0]);
             }).thenWaitUntil(() -> check(!enemy[0].isAlive(), "A threat did not preempt collection"))
                     .thenWaitUntil(() -> check(chest.countItem(Items.SLIME_BALL)==7 && !stock[0].isAlive() && !stock[1].isAlive(),
-                            "After combat the mounted guard did not collect and deposit both piles"))
+                            "After combat the mounted guard did not collect and deposit both piles: deposited="+chest.countItem(Items.SLIME_BALL)
+                                    +" first="+stock[0].isAlive()+" second="+stock[1].isAlive()+" horse="+mount[0].position()))
                     .thenWaitUntil(() -> check(mount[0].distanceToSqr(center)<.006 && f.v.getVehicle()==mount[0],
                             "Guard did not return mounted to the post"))
                     .thenExecute(() -> {
