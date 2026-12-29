@@ -10,9 +10,11 @@ import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.mixin.MobGoalsAccessor;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -96,6 +98,8 @@ public final class MilitaryMount {
             this.stableSince = now;
         }
     }
+
+    private record Detour(BlockPos position, BlockPos firstStep) {}
 
     private record Kick(LivingEntity target, long impactAt) {}
 
@@ -462,13 +466,19 @@ public final class MilitaryMount {
     }
 
     private static boolean clearShortApproach(ServerLevel level, Horse horse, BlockPos feet) {
-        var from=horse.position();
-        var offset=Vec3.atBottomCenterOf(feet).subtract(from);
-        if (Math.abs(offset.y)>.18 || offset.horizontalDistanceSqr()>9.61 || !supported(level,feet)) return false;
+        return clearShortApproach(level,horse,horse.position(),feet,point->true);
+    }
+
+    private static boolean clearShortApproach(ServerLevel level,Horse horse,Vec3 from,BlockPos feet,
+                                               Predicate<Vec3> allowed) {
+        var center=Vec3.atBottomCenterOf(feet);
+        var offset=center.subtract(from);
+        if (Math.abs(offset.y)>.18 || offset.horizontalDistanceSqr()>9.61
+                || !allowed.test(center) || !supported(level,feet)) return false;
         for (int step=1;step<4;step++) {
-            var progress=offset.scale(step*.25);
-            if (!supported(level,BlockPos.containing(from.add(progress)))
-                    || !level.noBlockCollision(horse,horse.getBoundingBox().move(progress))) return false;
+            var point=from.add(offset.scale(step*.25));
+            if (!allowed.test(point) || !supported(level,BlockPos.containing(point))
+                    || !level.noBlockCollision(horse,horse.getBoundingBox().move(point.subtract(horse.position())))) return false;
         }
         return true;
     }
@@ -522,7 +532,7 @@ public final class MilitaryMount {
         if (trip.recoveryStep!=null) {
             var step=Vec3.atBottomCenterOf(trip.recoveryStep);
             if (horse.distanceToSqr(step)>.04 && now<trip.nextPlan
-                    && allowed.test(step) && clearShortApproach(level,horse,trip.recoveryStep)) {
+                    && clearShortApproach(level,horse,horse.position(),trip.recoveryStep,allowed)) {
                 horse.getMoveControl().setWantedPosition(step.x,step.y,step.z,speed);
                 return Arrival.MOVING;
             }
@@ -577,21 +587,46 @@ public final class MilitaryMount {
         var origin=horse.blockPosition();
         var goal=Vec3.atBottomCenterOf(trip.goal);
         double remaining=horse.distanceToSqr(goal);
-        trip.recoveryStep=java.util.stream.Stream.concat(java.util.stream.Stream.of(origin),
-                    Direction.Plane.HORIZONTAL.stream().map(origin::relative))
+        Predicate<Vec3> permitted=point->area.contains(point)&&allowed.test(point);
+        trip.recoveryStep=BlockPos.betweenClosedStream(origin.offset(-1,0,-1),origin.offset(1,0,1))
+                .map(BlockPos::immutable)
                 .filter(point -> {
                     var center=Vec3.atBottomCenterOf(point);
-                    return horse.distanceToSqr(center)>.25 && area.contains(center) && allowed.test(center)
-                            && (!towardGoal || center.distanceToSqr(goal)+.25<remaining)
-                            && clearShortApproach(level,horse,point);
+                    return horse.distanceToSqr(center)>.25 && (!towardGoal || center.distanceToSqr(goal)+.25<remaining)
+                            && clearShortApproach(level,horse,horse.position(),point,permitted);
                 })
                 .min(Comparator.comparingDouble(point->point.distSqr(trip.goal))).orElse(null);
+        if(trip.recoveryStep==null&&towardGoal)trip.recoveryStep=findLocalDetour(level,horse,origin,goal,permitted);
         if(trip.recoveryStep==null)return false;
         trip.nextPlan=now+20;
         trip.blockedSince=-1;
         var step=Vec3.atBottomCenterOf(trip.recoveryStep);
         horse.getMoveControl().setWantedPosition(step.x,step.y,step.z,speed);
         return true;
+    }
+
+    private static BlockPos findLocalDetour(ServerLevel level,Horse horse,BlockPos origin,Vec3 goal,
+                                             Predicate<Vec3> permitted) {
+        // A corner beside a fence or a chest can require stepping away from the post first.
+        // This search is local and only runs when ordinary navigation cannot start.
+        double targetDistance=horse.position().distanceTo(goal)-1;
+        var queue=new ArrayDeque<Detour>();
+        var seen=new HashSet<BlockPos>();
+        queue.add(new Detour(origin,null));
+        seen.add(origin);
+        while(!queue.isEmpty()){
+            var current=queue.removeFirst();
+            var from=current.firstStep()==null?horse.position():Vec3.atBottomCenterOf(current.position());
+            if(current.firstStep()!=null&&from.distanceTo(goal)<=targetDistance)return current.firstStep();
+            for(var direction:Direction.Plane.HORIZONTAL){
+                var next=current.position().relative(direction);
+                if(Math.abs(next.getX()-origin.getX())>4||Math.abs(next.getZ()-origin.getZ())>4
+                        ||seen.contains(next)||!clearShortApproach(level,horse,from,next,permitted))continue;
+                seen.add(next);
+                queue.addLast(new Detour(next,current.firstStep()==null?next:current.firstStep()));
+            }
+        }
+        return null;
     }
 
     private static void facePost(ServerLevel level, EmploymentData.Station station, Horse horse) {
