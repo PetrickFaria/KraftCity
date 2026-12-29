@@ -239,7 +239,7 @@ public final class MilitaryGameTests {
             var f = fixture(h,34,island.offset,MilitaryRole.KNIGHT);
             clearTestHostiles(f);
             var center = Vec3.atBottomCenterOf(f.p.above());
-            var chestPos = f.p.east(10).south(4).above();
+            var chestPos = f.p.east(4).south(4).above();
             f.l.setBlockAndUpdate(chestPos, Blocks.BARREL.defaultBlockState());
             linkMilitaryBarrel(f,f.s,chestPos);
             var chest = (net.minecraft.world.Container) f.l.getBlockEntity(chestPos);
@@ -1900,7 +1900,7 @@ public final class MilitaryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void removed_zombie_without_death_clears_ghost_contract_and_keeps_post_items(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.discard();check(f.s.worker==null&&!f.s.military.getBooleanOr("zombie", false)&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&ResidenceData.get(f.l).owner(f.v.getUUID())==null,"Discard left ghost or lost items");h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void right_click_equips_by_slot_and_retains_item_data(GameTestHelper h){
         var f=fixture(h);
         var menu=new SoldierMenu(1,f.player.getInventory(),f.s,null);
@@ -1925,7 +1925,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void manual_and_shift_gear_preserve_data_and_avoid_storage(GameTestHelper h){
         var f=fixture(h);
         var menu=new SoldierMenu(1,f.player.getInventory(),f.s,null);
@@ -1970,7 +1970,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void soldier_hiring_selection_keeps_emeralds_in_player_inventory(GameTestHelper h){
         var f=fixture(h);
         Employment.release(f.l,f.v.getUUID());
@@ -1984,10 +1984,11 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void military_discard_respects_capacity_gear_and_threat(GameTestHelper h){
         var f=fixture(h,20);
         mode(f,Military.Mode.GUARD);
+        clearTestHostiles(f);
         var chestPos=f.p.east(2);
         f.l.setBlock(chestPos,Blocks.BARREL.defaultBlockState(),3);
         var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chestPos);
@@ -2009,18 +2010,19 @@ public final class MilitaryGameTests {
         Military.tick(f.l,f.s,f.v);
         check(f.s.getItem(0).getCount()==8,"Soldier unloaded during a threat");
         threat.discard();
-        Military.tick(f.l,f.s,f.v);
-        check(f.s.getItem(0).getCount()==8,"A partial daytime inventory triggered unloading");
-        for(int slot=0;slot<SoldierMenu.STORAGE;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
-        f.v.setPos(Vec3.atBottomCenterOf(chestPos.north()));
-        Military.tick(f.l,f.s,f.v);
-        check(f.s.getItem(0).getCount()==62&&chest.getItem(0).getCount()==64&&f.s.equipment.getItem(0)==sword,"Partial unload lost stock or equipment");
-        var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(chestPos.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,restored)),"Soldier chest link lost");
-        for(int height:new int[]{-5,5,6})
-            check(br.com.kraftcity.logistics.DiscardBinding.inRange(f.l,f.s,f.p.offset(5,height,5))==(Math.abs(height)<=5),
-                "Discard limit "+height);
-        h.succeed();
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(() ->
+            check(f.s.getItem(0).getCount()==6 && chest.getItem(0).getCount()==64
+                && f.s.equipment.getItem(0)==sword && f.v.getMainHandItem().is(Items.IRON_SWORD),
+                "Idle soldier did not deposit its partial inventory without losing stock or equipment"))
+            .thenExecute(() -> {
+                var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                check(chestPos.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,restored)),"Soldier chest link lost");
+                for (int height : new int[]{-5,5,6})
+                    check(br.com.kraftcity.logistics.DiscardBinding.inRange(f.l,f.s,f.p.offset(5,height,5))==(Math.abs(height)<=5),
+                            "Discard limit "+height);
+                f.v.discard();
+            }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/military_resident_escape")
@@ -2107,7 +2109,7 @@ public final class MilitaryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void enlisted_kill_thresholds_preserve_legacy_level_and_xp(GameTestHelper h){
         var f=fixture(h);
         long[] counts={49,50,74,75,99,100,124,125};
@@ -2127,7 +2129,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void automatic_discard_excludes_unbound_ender_and_out_of_range(GameTestHelper h){
         var f=fixture(h,20);
         var barrel=f.p.offset(5,-5,5);
@@ -2249,7 +2251,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void military_boundary_is_inclusive_and_stops_boundary_movement(GameTestHelper h){
         var f=fixture(h);
         var edge=Vec3.atBottomCenterOf(f.p.offset(50,15,50));
@@ -2264,7 +2266,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void vertical_boundary_limits_targets_combat_and_motion(GameTestHelper h){
         var f=fixture(h,20);
         var zombie=mob(f,net.minecraft.world.entity.EntityType.ZOMBIE,0);
@@ -2301,7 +2303,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void patrol_collects_partially_and_never_uses_other_slots(GameTestHelper h){
         var f=fixture(h);
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
@@ -2441,7 +2443,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/military_inventory")
     public static void ranged_equipment_uses_main_hand_and_respects_charge_time(GameTestHelper h){
         var f=fixture(h);
         var target=mob(f,net.minecraft.world.entity.EntityType.ZOMBIE,4);

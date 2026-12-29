@@ -29,6 +29,8 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
     private NonNullList<ItemStack> legacy = NonNullList.withSize(27, ItemStack.EMPTY);
     private int fragments;
     private boolean migrationPending;
+    private boolean legacyItems;
+    private int legacyFragmentSlot = -1;
 
     public EmeraldChestBlockEntity(BlockPos pos, BlockState state) {
         super(ResidenciasDosAldeoes.EMERALD_CHEST_BE.get(), pos, state);
@@ -47,13 +49,25 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
     @Override protected AbstractContainerMenu createMenu(int id, Inventory inventory) { return new EmeraldChestMenu(id, inventory, this); }
 
     public int accumulated() { return fragments; }
-    public boolean hasLegacyItems() { return legacy.stream().anyMatch(stack -> !stack.isEmpty()); }
+    public boolean hasLegacyItems() { return legacyItems; }
     public void recoverLegacy(Player player) {
         for (int slot = 0; slot < legacy.size(); slot++) {
             var stack = legacy.set(slot, ItemStack.EMPTY);
             if (!stack.isEmpty()) player.getInventory().placeItemBackInInventory(stack);
         }
+        refreshLegacy();
         setChanged();
+    }
+
+    private void refreshLegacy() {
+        legacyItems = false;
+        legacyFragmentSlot = -1;
+        for (int slot = 0; slot < legacy.size(); slot++) {
+            var stack = legacy.get(slot);
+            if (stack.isEmpty()) continue;
+            legacyItems = true;
+            if (legacyFragmentSlot < 0 && isFragment(stack)) legacyFragmentSlot = slot;
+        }
     }
 
     private static boolean isFragment(ItemStack stack) { return stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()); }
@@ -88,14 +102,15 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
         }
         if (!canOutput()) return;
         ItemStack input = getItem(0);
-        if (!isFragment(input)) {
-            if (!hasLegacyItems()) return;
-            input = legacy.stream().filter(EmeraldChestBlockEntity::isFragment).findFirst().orElse(ItemStack.EMPTY);
+        boolean fromLegacy = !isFragment(input);
+        if (fromLegacy) {
+            if (legacyFragmentSlot < 0) return;
+            input = legacy.get(legacyFragmentSlot);
         }
-        if (input.isEmpty()) return;
         int consumed = Math.min(input.getCount(), COST - fragments);
         fragments += consumed;
         input.shrink(consumed);
+        if (fromLegacy && input.isEmpty()) refreshLegacy();
         if (fragments == COST) {
             var output = getItem(1);
             if (output.isEmpty()) setItem(1, new ItemStack(Items.EMERALD));
@@ -125,6 +140,7 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
             ContainerHelper.loadAllItems(input, slots);
             input.child("legacy").ifPresent(contents -> ContainerHelper.loadAllItems(contents, legacy));
         }
+        refreshLegacy();
     }
 
     @Override public void onLoad() {
@@ -141,6 +157,7 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
         if (level instanceof ServerLevel server) {
             for (var stack : legacy) if (!stack.isEmpty()) Containers.dropItemStack(server, pos.getX(), pos.getY(), pos.getZ(), stack);
             legacy.clear();
+            refreshLegacy();
             var item = ResidenciasDosAldeoes.EMERALD_FRAGMENT.get();
             int max = new ItemStack(item).getMaxStackSize();
             while (fragments > 0) {

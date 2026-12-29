@@ -27,6 +27,7 @@ public final class VisualClientCheck {
     private static volatile boolean fencePassageRestored;
     private static volatile String courierState="";
     private static int lastCourierIntegrityCheckTick;
+    private static int converterMenuTicks;
     private static volatile int opacityVillagerEntityId=-1;
     private static volatile int[] multiOpacityVillagerIds=new int[0];
     private static final int[] MULTI_OPACITY_PERCENTAGES={0,25,75,100};
@@ -327,7 +328,7 @@ public final class VisualClientCheck {
                 });
             }
             if(depositCaptured&&!converterMenuChecked&&mc.screen instanceof br.com.residenciasaldeoes.client.EmeraldConverterScreen screen
-                    &&screen.getMenu().accumulated()==17){
+                    &&screen.getMenu().accumulated()==17&&++converterMenuTicks>=4){
                 converterMenuChecked=true;
                 Screenshot.grab(new File("../build"),"visual-emerald-converter-menu.png",mc.getMainRenderTarget(),1,message->{});
                 System.out.println("CONVERTER_GUI_PROGRESS_PASSED");
