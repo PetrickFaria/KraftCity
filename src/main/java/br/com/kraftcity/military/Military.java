@@ -126,7 +126,38 @@ public final class Military {
     }
 
     public static boolean mustEvadeCreeper(EmploymentData.Station station){
-        return military(station)&&!rangedWeapon(weapon(station));
+        return military(station) && MilitaryRole.of(station) != MilitaryRole.ARCHER;
+    }
+
+    public static boolean unpreparedArcher(ServerLevel level, EmploymentData.Station station) {
+        return military(station) && MilitaryRole.of(station) == MilitaryRole.ARCHER
+                && !MilitaryAmmo.hasShot(level, station);
+    }
+
+    public static boolean seekingArcherShelter(Villager soldier) { return MilitaryAmmo.sheltering(soldier); }
+
+    public static void resumeAfterEscape(EmploymentData.Station station,Villager rider) {
+        MilitaryMount.stop(rider);
+        if(mode(station)==Mode.GUARD) orderGuardReturn(station,rider);
+        else if(mode(station)==Mode.FREE) station.military.putBoolean("start_patrol",true);
+    }
+
+    public static void evadeMounted(ServerLevel level, EmploymentData.Station station, Villager rider,
+                                    List<? extends LivingEntity> threats) {
+        var horse=MilitaryMount.ridden(rider);
+        if (horse==null || !military(station)) return;
+        if (ResidentThreats.safePath(rider,threats,horse.getNavigation().getPath())) return;
+        var origin=horse.position();
+        var away=origin.subtract(threats.getFirst().position()).multiply(1,0,1).normalize();
+        var space=new MilitaryArea(horse.getBoundingBox().inflate(15,4,15));
+        var side=new Vec3(-away.z,0,away.x);
+        var paths=List.of(away.scale(9), away.scale(7).add(side.scale(4)), away.scale(7).add(side.scale(-4)));
+        for (var offset:paths) {
+            if (MilitaryMount.move(level,horse,space,origin.add(offset),MilitaryMount.runningSpeed(horse),
+                    point->threats.stream().allMatch(threat->point.distanceToSqr(threat.position())+0.03>=
+                            Math.min(25,origin.distanceToSqr(threat.position()))))) return;
+        }
+        MilitaryMount.brake(horse);
     }
 
     private static boolean mayFight(EmploymentData.Station station,LivingEntity target){
@@ -359,12 +390,12 @@ public final class Military {
             villager->villager!=soldier&&villager.isAlive()&&area.contains(villager.position())&&villager.distanceToSqr(candidate)<=100
                 &&(ResidenceData.get(level).owner(villager.getUUID())!=null||Employment.active(villager)))){
             if (struck(resident, candidate)
-                    || !stationaryArcher(station) && ((Mob) candidate).getTarget() == resident) return 0;
+                    || ((Mob) candidate).getTarget() == resident) return 0;
             nearResident=true;
         }
-        if(nearResident)return 1;
-        if (protectedArea(level, candidate, area, stationaryArcher(station) ? 5 : 9)) return 2;
-        if(struck(soldier,candidate))return 3;
+        if (protectedArea(level, candidate, area, stationaryArcher(station) ? 5 : 9)) return 1;
+        if(struck(soldier,candidate))return 2;
+        if(nearResident)return 3;
         if(stationaryArcher(station))return 4;
         int localRange=weapon(station).getItem() instanceof BowItem
             ?BOW_RANGE:Math.min(10,MilitaryModule.DETECTION.get());
@@ -405,11 +436,7 @@ public final class Military {
             if(!visible&&!remembered&&!mountedRetaliation&&(!territorial||MilitaryPursuit.seenBefore(v,candidate)))continue;
             double nextDistance=v.distanceToSqr(candidate);
             if(ranged&&candidate.getUUID().equals(previous))nextDistance=Math.max(0,nextDistance-2);
-            boolean local=(stationary || mode == Mode.FOLLOW && ranged) && nextDistance<=100;
-            boolean previousLocal=(stationary || mode == Mode.FOLLOW && ranged) && distance<=100;
-            boolean better=local||previousLocal
-                ?local&&(!previousLocal||nextDistance<distance)
-                :nextRank<rank||nextRank==rank&&nextDistance<distance;
+            boolean better=nextRank<rank||nextRank==rank&&nextDistance<distance;
             if(best==null||better){
                 if(!stationary&&!territorial&&!remembered&&!mountedRetaliation&&!canEngage(s,v,candidate,area,nextDistance,true))continue;
                 best=candidate;rank=nextRank;distance=nextDistance;
@@ -446,7 +473,8 @@ public final class Military {
                 &&!br.com.kraftcity.employment.ResidentWaterEscape.active(soldier))
             return MilitaryTravelDefense.limit(soldier,movement);
         if(!military(station)||!onDuty(level,station)||recovering(station,soldier)
-                ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier)||Employment.fleeing(soldier))return movement;
+                ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier)||Employment.fleeing(soldier)
+                || MilitaryAmmo.sheltering(soldier))return movement;
         if(!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 &&(br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(soldier,station.pos.above())
                     ||ResidentialLadderRoute.marchingToDuty(soldier)
@@ -640,10 +668,20 @@ public final class Military {
         }
         if(Employment.fleeing(v)){
             MilitaryAmmo.cancel(v);
-            if (MilitaryMount.ridden(v) != null) MilitaryMount.patrol(l,s,v,MilitaryMount.ridden(v),area);
             heal(l,v);
             return;
         }
+        if (unpreparedArcher(l,s) && recovering(s,v)) {
+            updateRecovery(s,v);
+            MilitaryAmmo.interruptShelter(v);
+            MilitaryAmmo.cancel(v);
+            return;
+        }
+        if (unpreparedArcher(l,s) && br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v) && mealIsSafe(l,s,v)) {
+            MilitaryAmmo.cancel(v);
+            return;
+        }
+        if (MilitaryAmmo.handleShortage(l,s,v)) return;
         var recorded = s.military.read("target",net.minecraft.core.UUIDUtil.CODEC).map(l::getEntity).orElse(null);
         MilitaryCombatContinuation.defeated(l,v,recorded);
         if (v.tickCount % 20 == 0) MilitaryAmmo.notice(l, s, v);
@@ -659,7 +697,7 @@ public final class Military {
         }
         if (ResidentialDefense.tick(l, s, v)) return;
         var mountedThreat = mount != null && onDuty(l,s) ? dutyThreat(l,s,v,area,false) : null;
-        boolean defendBeforeRecovery = mountedThreat != null
+        boolean defendBeforeRecovery = mountedThreat != null && priority(l,s,v,mountedThreat,area)<=2
                 && (mount.distanceToSqr(mountedThreat) <= 81 || struck(v,mountedThreat));
         if (MilitaryMount.beforeDuty(l,s,v,defendBeforeRecovery)) return;
         if (mount != null && MilitaryMount.ridden(v) == mount) {
@@ -682,7 +720,21 @@ public final class Military {
             if(!recovering&&onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
             br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(l,v);
         }
-        if (recovering) { MilitaryAmmo.cancel(v); return; }
+        if (recovering) {
+            MilitaryAmmo.cancel(v);
+            if(onDuty(l,s)&&!v.isSleeping()&&area.contains(v.position())){
+                var emergency=dutyThreat(l,s,v,area,stationaryArcher(s));
+                if(emergency!=null&&priority(l,s,v,emergency,area)<=2
+                        &&(v.distanceToSqr(emergency)<=81||struck(v,emergency))&&v.hasLineOfSight(emergency)){
+                    MilitaryDiscard.interrupt(v);
+                    MilitaryLoot.finish(v);
+                    s.military.store("target",net.minecraft.core.UUIDUtil.CODEC,emergency.getUUID());
+                    MilitaryPursuit.observe(v,emergency,true);
+                    combat(l,s,v,emergency);
+                }
+            }
+            return;
+        }
         if(!onDuty(l,s)){
             MilitaryAmmo.cancel(v);
             var immediateThreat=guardThreatAtRest(l,s,v);
@@ -805,8 +857,8 @@ public final class Military {
         }
         boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBooleanOr("guard_order", false);
         if(returningToGuard&&!s.military.getBooleanOr("guard_exit_checked", false)&&area.leaveResidence(l,s,v))return;
-        if (collectAndDiscard(l,s,v,area,returningToGuard)) return;
         if (!returningToGuard && MilitaryAmmo.tick(l,s,v)) return;
+        if (collectAndDiscard(l,s,v,area,returningToGuard)) return;
         if(returningToGuard){
             var post=guardPost(s);
             if(v.distanceToSqr(post)>.25){
@@ -1029,6 +1081,11 @@ public final class Military {
             }
         }
         if(loaded){ranged(l,s,v,t,weapon,distance,area,stationary);return;}
+        if (MilitaryRole.of(s) == MilitaryRole.ARCHER) {
+            stopAim(s,v);
+            if (!retreat(l,s,v,area)) v.getNavigation().stop();
+            return;
+        }
         if(MilitaryHostility.creeper(t)){
             stopAim(s,v);
             if(!retreat(l,s,v,area))v.getNavigation().stop();

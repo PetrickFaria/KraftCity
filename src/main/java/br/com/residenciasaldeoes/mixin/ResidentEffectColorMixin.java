@@ -17,6 +17,12 @@ public abstract class ResidentEffectColorMixin implements FullnessRegeneration.P
     @Shadow @Final private static EntityDataAccessor<List<ParticleOptions>> DATA_EFFECT_PARTICLES;
 
     @Override
+    public boolean kraftcity$hasFullnessHeart() {
+        return ((LivingEntity) (Object) this).getEntityData().get(DATA_EFFECT_PARTICLES)
+                .contains(br.com.residenciasaldeoes.ResidenciasDosAldeoes.FULLNESS_HEART.get());
+    }
+
+    @Override
     public int kraftcity$particleColor() {
         var entity = (LivingEntity) (Object) this;
         for (var particle : entity.getEntityData().get(DATA_EFFECT_PARTICLES)) {

@@ -94,6 +94,11 @@ public final class EmploymentEvents {
                 return;
             }
             if (!aquarist) Employment.flee(level,v);
+            if (Employment.tickEscapeLadder(level,v)) {
+                WorkerGates.openAlongPath(level,v);
+                return;
+            }
+            if (br.com.residenciasaldeoes.ResidentialMeals.stepOffPlate(level,v)) return;
             WorkplaceVisits.tick(level,v);
             WorkerGates.openAlongPath(level,v);
         }

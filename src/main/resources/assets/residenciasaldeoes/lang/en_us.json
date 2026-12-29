@@ -110,5 +110,9 @@
   "item.residenciasaldeoes.diamond_shield": "Diamond Shield",
   "item.residenciasaldeoes.netherite_shield": "Netherite Shield",
   "block.residenciasaldeoes.emerald_chest": "Emerald Converter",
-  "gui.residenciasaldeoes.converter_recover": "Recover old chest items"
+  "gui.residenciasaldeoes.converter_recover": "Recover old chest items",
+  "config.jade.plugin_residenciasaldeoes.resident_fullness": "Resident fullness",
+  "gui.residenciasaldeoes.jade_fullness": "Fullness: %s%%",
+  "gui.residenciasaldeoes.converter_rate": "%s fragments per emerald",
+  "message.kraftcity.archer.no_weapon": "[KraftCity] %s the Archer has no bow or crossbow."
 }

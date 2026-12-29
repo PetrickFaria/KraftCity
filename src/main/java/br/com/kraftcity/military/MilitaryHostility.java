@@ -14,7 +14,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 
-final class MilitaryHostility {
+public final class MilitaryHostility {
     private static final TagKey<EntityType<?>> HOSTILE = tag("military_hostile");
     private static final TagKey<EntityType<?>> NEUTRAL = tag("military_neutral");
     private static final TagKey<EntityType<?>> CREEPERS = tag("military_creepers");
@@ -27,7 +27,7 @@ final class MilitaryHostility {
 
     static TagKey<EntityType<?>> creeperTag() { return CREEPERS; }
 
-    static boolean creeper(LivingEntity entity) {
+    public static boolean creeper(LivingEntity entity) {
         return entity instanceof Creeper || entity.getType().is(CREEPERS);
     }
 
@@ -40,7 +40,7 @@ final class MilitaryHostility {
         return type.is(HOSTILE) || type.getCategory() == MobCategory.MONSTER;
     }
 
-    static boolean automaticallyHostile(LivingEntity entity) {
+    public static boolean automaticallyHostile(LivingEntity entity) {
         if (!(entity instanceof Mob mob) || entity instanceof Villager || creeper(entity)) return false;
         if (neutral(mob.getType(), mob)) {
             var target = mob.getTarget();

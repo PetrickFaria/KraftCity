@@ -38,7 +38,7 @@ public final class EmeraldConverterScreen extends KraftContainerScreen<EmeraldCh
         KraftGui.panel(graphics, leftPos, topPos, imageWidth, imageHeight);
         KraftGui.header(graphics, leftPos, topPos, imageWidth, 19);
         KraftGui.well(graphics, leftPos + 45, topPos + 38, 86, 8);
-        int width = menu.accumulated() * 84 / EmeraldChestBlockEntity.COST;
+        int width = Math.min(menu.accumulated(), EmeraldChestBlockEntity.COST) * 84 / EmeraldChestBlockEntity.COST;
         if (width > 0) graphics.fill(leftPos + 46, topPos + 39, leftPos + 46 + width, topPos + 45, 0xFF54C96A);
         for (var slot : menu.slots) KraftGui.slot(graphics, leftPos + slot.x, topPos + slot.y);
     }

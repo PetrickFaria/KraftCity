@@ -21,7 +21,8 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
 public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity implements WorldlyContainer {
-    public static final int COST = 1_000;
+    public static final int COST = 250;
+    private static final int LEGACY_COST = 1_000;
     private static final int[] INPUT = {0};
     private static final int[] OUTPUT = {1};
     private static final int[] SIDES = {0, 1};
@@ -101,21 +102,23 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
             setChanged();
         }
         if (!canOutput()) return;
-        ItemStack input = getItem(0);
-        boolean fromLegacy = !isFragment(input);
-        if (fromLegacy) {
-            if (legacyFragmentSlot < 0) return;
-            input = legacy.get(legacyFragmentSlot);
+        if (fragments < COST) {
+            ItemStack input = getItem(0);
+            boolean fromLegacy = !isFragment(input);
+            if (fromLegacy) {
+                if (legacyFragmentSlot < 0) return;
+                input = legacy.get(legacyFragmentSlot);
+            }
+            int consumed = Math.min(input.getCount(), COST - fragments);
+            fragments += consumed;
+            input.shrink(consumed);
+            if (fromLegacy && input.isEmpty()) refreshLegacy();
         }
-        int consumed = Math.min(input.getCount(), COST - fragments);
-        fragments += consumed;
-        input.shrink(consumed);
-        if (fromLegacy && input.isEmpty()) refreshLegacy();
-        if (fragments == COST) {
+        if (fragments >= COST) {
             var output = getItem(1);
             if (output.isEmpty()) setItem(1, new ItemStack(Items.EMERALD));
             else output.grow(1);
-            fragments = 0;
+            fragments -= COST;
         }
         setChanged();
     }
@@ -133,7 +136,7 @@ public final class EmeraldChestBlockEntity extends BaseContainerBlockEntity impl
         super.loadAdditional(input);
         slots = NonNullList.withSize(2, ItemStack.EMPTY);
         legacy = NonNullList.withSize(27, ItemStack.EMPTY);
-        fragments = Math.clamp(input.getIntOr("accumulated", 0), 0, COST - 1);
+        fragments = Math.clamp(input.getIntOr("accumulated", 0), 0, LEGACY_COST - 1);
         migrationPending = input.getIntOr("converter_version", 0) == 0;
         if (migrationPending) ContainerHelper.loadAllItems(input, legacy);
         else {

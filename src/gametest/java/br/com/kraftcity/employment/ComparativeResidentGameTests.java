@@ -173,6 +173,97 @@ public final class ComparativeResidentGameTests {
             .thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/emergency_archer_evasion",maxTicks=380)
+    public static void resident_detours_from_skeleton_shots_then_reaches_refuge(GameTestHelper helper) {
+        var level=helper.getLevel();
+        ForgeFixtures.setDayTime(level,1000);
+        var home=new BlockPos(12,1,7);
+        for(int x=1;x<=15;x++)for(int z=3;z<=11;z++)helper.setBlock(new BlockPos(x,1,z),Blocks.STONE);
+        helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
+        var anchor=helper.absolutePos(home);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(5,5);
+        for(int x=10;x<=14;x++)for(int z=5;z<=9;z++){
+            if(x==10||x==14||z==5||z==9)
+                for(int y=2;y<=3;y++)helper.setBlock(new BlockPos(x,y,z),Blocks.STONE);
+            helper.setBlock(new BlockPos(x,4,z),Blocks.STONE);
+        }
+        var door=helper.absolutePos(new BlockPos(10,2,7));
+        setDoor(level,door,Direction.WEST);
+        var resident=helper.spawn(EntityType.VILLAGER,new BlockPos(4,2,7));
+        resident.getBrain().removeAllBehaviors();
+        resident.setAge(0);
+        var data=ResidenceData.get(level);
+        helper.assertTrue(data.link(level,anchor,resident).equals("ok"),"Resident not linked");
+        var skeleton=helper.spawn(EntityType.SKELETON,new BlockPos(1,2,7));
+        skeleton.setNoAi(true);
+        skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,new net.minecraft.world.item.ItemStack(
+                net.minecraft.world.item.Items.BOW));
+        skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,new net.minecraft.world.item.ItemStack(
+                net.minecraft.world.item.Items.IRON_HELMET));
+        skeleton.setTarget(resident);
+        var detour=new boolean[1];
+        var launched=new boolean[1];
+        var street=door.getZ()+.5;
+        helper.onEachTick(() -> {
+            if (resident.getX()<door.getX() && Employment.fleeing(resident) && Math.abs(resident.getZ()-street)>.55)
+                detour[0]=true;
+            if (!launched[0] && Employment.fleeing(resident)) {
+                skeleton.performRangedAttack(resident,1f);
+                launched[0]=true;
+            }
+        });
+        helper.startSequence().thenWaitUntil(()->helper.assertTrue(launched[0] && resident.getX()>door.getX()+1 && resident.isAlive(),
+                "Resident did not reach shelter under fire: "+resident.position()))
+            .thenExecute(()->helper.assertTrue(detour[0],"Resident never sidestepped on the open street"))
+            .thenWaitUntil(()->helper.assertTrue(!level.getBlockState(door).getValue(DoorBlock.OPEN),
+                "Refuge door remained open after crossing"))
+            .thenExecute(()->{skeleton.discard();resident.discard();}).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/emergency_foreign_refuge",maxTicks=420)
+    public static void resident_uses_another_home_when_zombies_block_its_own(GameTestHelper helper) {
+        var level=helper.getLevel();
+        ForgeFixtures.setDayTime(level, 1000);
+        var own=new BlockPos(3,1,6);
+        var guest=new BlockPos(10,1,7);
+        for(int x=1;x<=13;x++)for(int z=2;z<=10;z++)helper.setBlock(new BlockPos(x,1,z),Blocks.STONE);
+        for(var anchor:java.util.List.of(own,guest)){
+            helper.setBlock(anchor,ResidenciasDosAldeoes.ANCHOR.get());
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(helper.absolutePos(anchor))).setDimensions(5,5);
+        }
+        for(int x=8;x<=12;x++)for(int z=5;z<=9;z++){
+            if(x==8||x==12||z==5||z==9)
+                for(int y=2;y<=3;y++)helper.setBlock(new BlockPos(x,y,z),Blocks.STONE);
+            helper.setBlock(new BlockPos(x,4,z),Blocks.STONE);
+        }
+        var door=helper.absolutePos(new BlockPos(8,2,7));
+        setDoor(level,door,Direction.WEST);
+        var resident=helper.spawn(EntityType.VILLAGER,new BlockPos(6,2,7));
+        resident.setAge(0);
+        var data=ResidenceData.get(level);
+        var origin=helper.absolutePos(own);
+        helper.assertTrue(data.link(level,origin,resident).equals("ok"),"Resident not linked");
+        resident.getBrain().removeAllBehaviors();
+        var first=helper.spawn(EntityType.ZOMBIE,new BlockPos(4,2,6));
+        var second=helper.spawn(EntityType.ZOMBIE,new BlockPos(4,2,8));
+        for(var mob:java.util.List.of(first,second)){
+            mob.setNoAi(true);
+            mob.setTarget(resident);
+        }
+        var refuge=data.home(level.dimension(),helper.absolutePos(guest));
+        helper.startSequence().thenWaitUntil(()->helper.assertTrue(Employment.fleeing(resident)
+                    &&refuge.contains(resident.blockPosition())&&resident.getX()>door.getX()+1,
+                    "Resident did not reach the safe foreign house: "+resident.position()))
+              .thenWaitUntil(()->helper.assertTrue(!level.getBlockState(door).getValue(DoorBlock.OPEN),
+                    "Emergency entry door remained open"))
+              .thenIdle(16).thenExecute(()-> {
+                  helper.assertTrue(refuge.contains(resident.blockPosition())&&data.owner(resident.getUUID()).pos.equals(origin),
+                      "Resident left the refuge or changed housing while threatened");
+                  first.discard();second.discard();
+              }).thenWaitUntil(()->helper.assertTrue(!Employment.fleeing(resident),"Danger state persisted without enemies"))
+              .thenExecute(resident::discard).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/crowded_shared_passage", maxTicks=420)
     public static void residents_pass_head_on_through_shared_passage(GameTestHelper helper) {
         var level=helper.getLevel();

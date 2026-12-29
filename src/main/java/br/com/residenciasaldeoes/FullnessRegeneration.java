@@ -4,14 +4,13 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
 public interface FullnessRegeneration {
-    int PARTICLE_COLOR = 0x55CD58;
-
     boolean kraftcity$isFullnessRegeneration();
 
     void kraftcity$setFullnessRegeneration(boolean fullnessRegeneration);
 
     interface ParticleColor {
         int kraftcity$particleColor();
+        boolean kraftcity$hasFullnessHeart();
     }
 
     static MobEffectInstance create() {

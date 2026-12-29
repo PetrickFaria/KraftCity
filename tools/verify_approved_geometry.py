@@ -28,6 +28,10 @@ for rel,entry in expected.items():
         actual = json.loads(p.read_text())
         assert sorted(map(repr, actual['multipart'])) == sorted(map(repr, parts)), rel
         continue
+    if rel.endswith('/models/item/reinforced_door.json'):
+        assert json.loads(p.read_text()) == {'parent':'minecraft:item/generated',
+            'textures':{'layer0':'residenciasaldeoes:item/reinforced_door'}}
+        continue
     if 'json' in entry:
         data=json.loads(p.read_text());data.pop('textures',None)
         if data.get('loader') in ('neoforge:composite', 'neoforge:obj'):
@@ -78,7 +82,10 @@ for block in redesigned:
         op,*data=row.split()
         if op=='v':
             point=tuple(map(float,data))
-            assert len(point)==3 and all(0<=n<=1 for n in point), (block,point)
+            x,y,z=point
+            assert 0<=x<=1 and 0<=z<=1 and 0<=y<=1.075, (block,point)
+            if y>1:
+                assert .40<=x<=.60 and .40<=z<=.60, (block,point)
             vertices.append(point)
         elif op=='usemtl':
             material,=data
@@ -89,7 +96,7 @@ for block in redesigned:
             if material.startswith('gem_'):
                 gems.extend(vertices[int(index.split('/')[0])-1] for index in data)
     assert 220<=face_count<=520, (block,face_count)
-    assert len({p[1] for p in gems if p[1]>.93})>=3, block
+    assert len({p[1] for p in gems if p[1]>.93})>=3 and max(p[1] for p in gems)>1.05, block
     assert all(any(p[axis]<.003 for p in gems) and any(p[axis]>.997 for p in gems) for axis in (0,2)), block
 
     top=[p for p in gems if p[1]>.93]

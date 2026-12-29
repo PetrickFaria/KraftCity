@@ -38,7 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 public final class WorkerGates {
-    private record OpenDoor(Block block,UUID worker,long closeAfter){}
+    private record OpenDoor(Block block,UUID worker,long closeAfter,boolean emergency){}
     private record GateLease(Identifier block,Direction facing,UUID worker,long closeAfter){}
     private static final Map<ServerLevel,Map<BlockPos,OpenDoor>> OPENED_DOORS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_OPEN=new WeakHashMap<>();
@@ -113,6 +113,7 @@ public final class WorkerGates {
         if(state.getBlock() instanceof FenceGateBlock)return state.getValue(FenceGateBlock.OPEN)||manages(level,worker);
         return state.getBlock() instanceof DoorBlock&&state.is(BlockTags.WOODEN_DOORS)
                 &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
+                    ||Employment.fleeing(worker)
                     ||br.com.kraftcity.military.Military.guardReturning(level,worker)
                     ||VillagerResidenceEvents.returningFromWork(worker)
                     ||VillagerResidenceEvents.returningThroughHomeDoor(level,worker,pos)
@@ -150,16 +151,22 @@ public final class WorkerGates {
                                               BlockPos pos) {
         if (!level.hasChunkAt(pos) || worker.distanceToSqr(Vec3.atCenterOf(pos)) > 6.25) return false;
         var state = level.getBlockState(pos);
+        boolean emergency=Employment.fleeing(worker);
         boolean door = state.is(BlockTags.WOODEN_DOORS) && state.getBlock() instanceof DoorBlock
-            && !worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
-            && !worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer");
+            && (emergency || !worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
+                && !worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer"));
         if (!door && !(state.getBlock() instanceof FenceGateBlock)) return false;
         if (door && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {
             pos = pos.below();
             state = level.getBlockState(pos);
             if (!(state.getBlock() instanceof DoorBlock)) return false;
         }
-        if (state.getValue(BlockStateProperties.OPEN) || !passable(level, worker, pos)) return false;
+        if (state.getValue(BlockStateProperties.OPEN)) {
+            if (door && emergency && !state.getValue(BlockStateProperties.POWERED))
+                rememberDoor(level,pos,state.getBlock(),worker.getUUID(),true);
+            return false;
+        }
+        if (!passable(level, worker, pos)) return false;
         open(level, worker, station, pos, state, door);
         return true;
     }
@@ -257,9 +264,16 @@ public final class WorkerGates {
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
         long now=level.getGameTime();
-        if(door)OPENED_DOORS.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenDoor(opened.getBlock(),opener,now+15));
+        if(door)rememberDoor(level,pos,opened.getBlock(),opener,traveler instanceof Villager worker&&Employment.fleeing(worker));
         else FenceLeases.get(level).remember(pos,opened,opener,now+CROSSING_GRACE);
         return true;
+    }
+
+    private static void rememberDoor(ServerLevel level,BlockPos pos,Block block,UUID worker,boolean emergency) {
+        var doors=OPENED_DOORS.computeIfAbsent(level,key->new HashMap<>());
+        var previous=doors.get(pos);
+        if (previous!=null&&previous.block()==block&&previous.emergency()) return;
+        doors.put(pos.immutable(),new OpenDoor(block,worker,level.getGameTime()+15,emergency));
     }
 
     private static net.minecraft.server.level.ServerPlayer actor(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -281,8 +295,11 @@ public final class WorkerGates {
             var state=level.getBlockState(pos);
             if(!state.is(entry.getValue().block())||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return true;
+            double clearance=entry.getValue().emergency()?.12:.85;
             if(now<entry.getValue().closeAfter()||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                    AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(.85,1,.85)).isEmpty())return false;
+                    new AABB(pos).inflate(clearance,1,clearance)).isEmpty())return false;
+            if (level.getEntitiesOfClass(Villager.class,AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(pos)).inflate(3,1,3),
+                    villager -> Employment.fleeing(villager) && isCrossing(villager,pos)).size()>0) return false;
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
@@ -296,6 +313,16 @@ public final class WorkerGates {
             state.useWithoutItem(level, actor, hit);
             return true;
         });
+    }
+
+    private static boolean isCrossing(Villager worker, BlockPos door) {
+        var path=worker.getNavigation().getPath();
+        if (path==null || path.isDone()) return false;
+        for (int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+4);i++) {
+            var step=path.getNode(i).asBlockPos();
+            if (step.equals(door) || step.equals(door.above())) return true;
+        }
+        return false;
     }
 
     private static void closeFencePassages(ServerLevel level){

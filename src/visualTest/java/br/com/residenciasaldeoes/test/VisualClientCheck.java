@@ -108,6 +108,10 @@ public final class VisualClientCheck {
             openFixture(mc, title);
         }
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if (Boolean.getBoolean("kraftcity.jadeFullness")) {
+            ResidentJadeVisualCheck.tick(mc);
+            return;
+        }
         if (!System.getProperty("kraftcity.emeraldArchitecture", "").isEmpty()) {
             EmeraldArchitectureVisualCheck.tick(mc);
             return;
@@ -504,6 +508,8 @@ public final class VisualClientCheck {
         var worlds = mc.createWorldOpenFlows();
         String fixture = Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual"
                 : Boolean.getBoolean("kraftcity.workerLocatorVisual") ? "worker-locator-visual" : "visual-check";
+        if (Boolean.getBoolean("kraftcity.jadeFullness")) fixture = "jade-fullness-visual";
+        if (!System.getProperty("kraftcity.emeraldArchitecture", "").isEmpty()) fixture = "emerald-architecture-visual";
         if (Boolean.getBoolean("residencias.visualRestore")) {
             worlds.openWorld(fixture, () -> mc.setScreen(title));
             return;

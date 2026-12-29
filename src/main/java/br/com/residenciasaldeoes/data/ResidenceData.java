@@ -62,6 +62,31 @@ public class ResidenceData extends SavedData {
 
     /** A spatial lookup only. This does not load the anchor or any neighboring chunk. */
     public boolean residentialAt(ResourceKey<Level> dimension, BlockPos feet) {
+        indexHomes();
+        var chunks = homesByChunk.get(dimension);
+        if (chunks == null) return false;
+        var candidates = chunks.get(ChunkPos.asLong(feet));
+        if (candidates == null) return false;
+        for (Home home : candidates) if (home.contains(feet)) return true;
+        return false;
+    }
+    public Collection<Home> near(ResourceKey<Level> dimension, BlockPos center, int radius) {
+        indexHomes();
+        var chunks=homesByChunk.get(dimension);
+        if (chunks==null) return List.of();
+        var result=new LinkedHashSet<Home>();
+        for (int x=SectionPos.blockToSectionCoord(center.getX()-radius);
+             x<=SectionPos.blockToSectionCoord(center.getX()+radius);x++) {
+            for (int z=SectionPos.blockToSectionCoord(center.getZ()-radius);
+                 z<=SectionPos.blockToSectionCoord(center.getZ()+radius);z++) {
+                var homesInChunk=chunks.get(ChunkPos.asLong(x,z));
+                if (homesInChunk!=null) result.addAll(homesInChunk);
+            }
+        }
+        return result;
+    }
+
+    private void indexHomes() {
         if (!homesByChunkReady) {
             homesByChunk.clear();
             for (Home home : homes.values()) {
@@ -77,13 +102,8 @@ public class ResidenceData extends SavedData {
             }
             homesByChunkReady = true;
         }
-        var chunks = homesByChunk.get(dimension);
-        if (chunks == null) return false;
-        var candidates = chunks.get(ChunkPos.asLong(feet));
-        if (candidates == null) return false;
-        for (Home home : candidates) if (home.contains(feet)) return true;
-        return false;
     }
+
     private final Map<UUID, String> owners = new HashMap<>();
     /** Stable identity copied in the villager's persistent NBT by capture/release mods. */
     private final Map<UUID, UUID> residentIdentityOwners = new HashMap<>();

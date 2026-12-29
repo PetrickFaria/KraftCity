@@ -14,7 +14,7 @@ for registry_name in ('ITEMS', 'BLOCKS', 'BLOCK_ENTITIES'):
     assert f'{registry_name}.register("emerald_chest"' in registry
 assert 'extends BaseEntityBlock' in block and 'converter.process()' in block
 assert 'implements WorldlyContainer' in entity and 'WorldlyContainerWrapper(chest, side)' in registry
-assert 'COST = 1_000' in entity and entity.index('if (!canOutput()) return;') < entity.index('fragments += consumed')
+assert 'COST = 250' in entity and entity.index('if (!canOutput()) return;') < entity.index('fragments += consumed')
 assert 'ContainerHelper.loadAllItems(input, legacy)' in entity and 'recoverLegacy(Player player)' in entity
 assert 'player.getInventory().placeItemBackInInventory(stack)' in entity
 assert 'int accumulated()' in menu and menu.count('new Slot(converter,') == 2

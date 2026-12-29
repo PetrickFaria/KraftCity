@@ -92,6 +92,10 @@ final class MilitaryLoot {
     }
 
     static boolean collect(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area,boolean approach){
+        if (MilitaryRole.of(station) == MilitaryRole.ARCHER && Military.mode(station) == Military.Mode.GUARD) {
+            finish(soldier);
+            return false;
+        }
         if(full(station))return false;
         var mode=Military.mode(station);
         var horse=MilitaryMount.ridden(soldier);

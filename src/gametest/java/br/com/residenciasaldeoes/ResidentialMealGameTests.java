@@ -1043,7 +1043,7 @@ public final class ResidentialMealGameTests {
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
         saved.baseTick();
         saved.updateDataBeforeSync();
-        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness tint changed after saving");
+        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$hasFullnessHeart(),"Fullness tint changed after saving");
         saved.addEffect(vanillaRegeneration);
         saved.baseTick();
         saved.updateDataBeforeSync();
@@ -1055,7 +1055,7 @@ public final class ResidentialMealGameTests {
         player.updateDataBeforeSync();
         check(((FullnessRegeneration.ParticleColor)(net.minecraft.world.entity.LivingEntity)player).kraftcity$particleColor()==regeneration.value().getColor(),"Player regeneration changed color");
         h.startSequence().thenExecuteAfter(2,()->{
-            check(((FullnessRegeneration.ParticleColor)resident).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness regeneration did not synchronize green");
+            check(((FullnessRegeneration.ParticleColor)resident).kraftcity$hasFullnessHeart(),"Fullness regeneration did not synchronize green");
         }).thenExecuteAfter(288,()->{
             var remaining=resident.getEffect(regeneration);
             check(remaining!=null&&remaining.getDuration()<15,"Effect did not tick down");
@@ -1437,6 +1437,47 @@ public final class ResidentialMealGameTests {
           }).thenWaitUntil(()->check(level.getBlockState(plates[0]).getValue(IronPlateBlock.PORTIONS)==7
                   &&bread.countItem(Items.BREAD)==3,"same-day top-up did not conserve existing bread"))
           .thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/off_meal_plate",maxTicks=160)
+    public static void two_residents_step_off_the_same_plate_and_keep_their_food(GameTestHelper h) {
+        var level=h.getLevel();
+        var anchor=home(h);
+        var plate=anchor.above().north(2);
+        var first=resident(h,anchor,-1);
+        var second=resident(h,anchor,1);
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.BREAD_PLATE.get().defaultBlockState());
+        for(var worker:java.util.List.of(first,second)){
+            worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(plate).add(0,.22,0));
+            worker.setOnGround(true);
+        }
+        h.startSequence().thenWaitUntil(()->check(
+                    !first.blockPosition().atY(plate.getY()).equals(plate)
+                    &&!second.blockPosition().atY(plate.getY()).equals(plate)
+                    &&!first.blockPosition().equals(second.blockPosition()), "Two residents remained trapped on one plate"))
+                .thenExecute(()->{
+                    check(level.getBlockState(plate).is(ResidenciasDosAldeoes.BREAD_PLATE.get()),"Fleeing the plate consumed food");
+                    first.discard();second.discard();
+                }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/off_raised_meal_plate",maxTicks=160)
+    public static void resident_steps_down_from_a_full_plate_on_a_block(GameTestHelper h) {
+        var level=h.getLevel();
+        var anchor=home(h);
+        var plate=anchor.above(2).north(2);
+        level.setBlockAndUpdate(plate.below(),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.BREAD_PLATE.get().defaultBlockState());
+        var worker=resident(h,anchor,0);
+        worker.setPos(Vec3.atBottomCenterOf(plate).add(0,.375,0));
+        worker.setOnGround(true);
+        h.startSequence().thenWaitUntil(()->check(worker.onGround() && worker.getY() < plate.getY()
+                    && !worker.blockPosition().atY(plate.getY()).equals(plate),
+                    "Resident remained trapped on the raised plate: "+worker.position()))
+                .thenExecute(()-> {
+                    check(level.getBlockState(plate).is(ResidenciasDosAldeoes.BREAD_PLATE.get()),"Plate lost its food");
+                    worker.discard();
+                }).thenSucceed();
     }
 
     private static BlockPos home(GameTestHelper h) {

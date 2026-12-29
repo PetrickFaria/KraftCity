@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 
 public final class MilitaryDropOrigin {
@@ -56,8 +55,7 @@ public final class MilitaryDropOrigin {
 
     static boolean within(EmploymentData.Station station, ItemEntity item) {
         return Military.insideArea(station, item.position())
-                && (combatLoot(item) || MilitaryMount.knight(station) || Military.mode(station) != Military.Mode.GUARD
-                    || Vec3.atCenterOf(station.pos).distanceToSqr(item.position()) <= 625);
+                && (Military.mode(station) != Military.Mode.GUARD || MilitaryRole.of(station) != MilitaryRole.ARCHER);
     }
 
     static boolean belongsTo(ItemEntity item, Villager soldier) {

@@ -3,6 +3,7 @@ package br.com.residenciasaldeoes;
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
@@ -79,6 +80,7 @@ public final class ResidentialMeals {
     private static final WeakHashMap<Villager, Map<BlockPos, Long>> REFUSED_SUPPLIERS = new WeakHashMap<>();
     private static final double WALK_SPEED = 0.5;
     private static final WeakHashMap<Villager, Long> NEXT_EAT_SEARCH = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, BlockPos> PLATE_EXITS = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Walk> WALKS = new WeakHashMap<>();
     private static final WeakHashMap<ServerLevel, SearchSlots> SUNSET_SEARCHES = new WeakHashMap<>();
     private static final class SearchSlots {
@@ -94,7 +96,7 @@ public final class ResidentialMeals {
 
     public static boolean ownsNavigation(Villager villager) {
         var tags = villager.getPersistentData();
-        return tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompoundOrEmpty(DELIVERY).getBooleanOr("paused", false);
+        return PLATE_EXITS.containsKey(villager) || tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompoundOrEmpty(DELIVERY).getBooleanOr("paused", false);
     }
 
     private static boolean belowMealThreshold(ServerLevel level,Villager resident,int hunger) {
@@ -1237,9 +1239,66 @@ public final class ResidentialMeals {
                 &&resident.distanceToSqr(standingAt(level,ticket.position))<.06;
     }
 
+    static boolean leavingPlate(Villager resident) { return PLATE_EXITS.containsKey(resident); }
+
     public static boolean blocksMealStep(ServerLevel level,Villager resident,BlockPos pos){
-        return eating(resident)&&(MealReservations.positionTaken(level,resident,pos)||foodBlock(level.getBlockState(pos))
-                ||foodBlock(level.getBlockState(pos.below())));
+        if (eating(resident) && MealReservations.positionTaken(level,resident,pos)) return true;
+        return (foodBlock(level.getBlockState(pos)) || foodBlock(level.getBlockState(pos.below())))
+                && br.com.kraftcity.employment.WorkerGates.manages(level,resident);
+    }
+
+    /** Recover a resident displaced onto a plate without claiming the neighboring diner's seat. */
+    public static boolean stepOffPlate(ServerLevel level, Villager resident) {
+        var station=EmploymentData.get(level).assigned(resident.getUUID());
+        if (resident.isPassenger() || resident.isSleeping() || resident.isNoAi()
+                || Military.military(station) && station.military.contains("target")
+                || Employment.fleeing(resident)
+                || br.com.kraftcity.military.Military.defendingDuringTravel(resident)
+                || br.com.kraftcity.military.Military.defendingResidence(resident)) {
+            PLATE_EXITS.remove(resident);
+            return false;
+        }
+        var feet=resident.blockPosition();
+        var plate=foodBlock(level.getBlockState(feet)) ? feet : feet.below();
+        if (!foodBlock(level.getBlockState(plate)) || !br.com.kraftcity.employment.WorkerGates.manages(level,resident)) {
+            PLATE_EXITS.remove(resident);
+            return false;
+        }
+        var exit=PLATE_EXITS.get(resident);
+        if (exit==null || !availablePlateExit(level,resident,exit)) {
+            exit=null;
+            for (var side:Direction.Plane.HORIZONTAL) {
+                var around=plate.relative(side);
+                for (int dy=-1;dy<=1;dy++) {
+                    var step=around.offset(0,dy,0);
+                    if (availablePlateExit(level,resident,step)
+                            && (exit==null || step.distToCenterSqr(resident.position())<exit.distToCenterSqr(resident.position())))
+                        exit=step;
+                }
+            }
+            if (exit==null) {
+                PLATE_EXITS.remove(resident);
+                return false;
+            }
+            var interruptedMeal=eating(resident);
+            pause(resident);
+            if (interruptedMeal) resumeInterruptedMeal(level,resident);
+            PLATE_EXITS.put(resident,exit);
+            resident.getNavigation().stop();
+            resident.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        }
+        var step=standingAt(level,exit);
+        resident.getMoveControl().setWantedPosition(step.x,step.y,step.z,Employment.WALK_SPEED);
+        return true;
+    }
+
+    private static boolean availablePlateExit(ServerLevel level,Villager resident,BlockPos feet) {
+        if(!eligiblePosition(level,resident,feet)||!absentOtherVillager(level,resident,feet))return false;
+        var destination=standingAt(level,feet);
+        double difference=destination.y-resident.getY();
+        // A full plate can sit up to half a block above its supporting block.
+        return difference<=1 && difference>=-1.51
+                && PLATE_EXITS.entrySet().stream().noneMatch(entry->entry.getKey()!=resident && entry.getValue().equals(feet));
     }
 
     static void releaseMealPosition(ServerLevel level,Villager resident){

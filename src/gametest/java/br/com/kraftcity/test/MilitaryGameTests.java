@@ -360,6 +360,7 @@ public final class MilitaryGameTests {
         f.l.setBlockAndUpdate(entry.above(),door.setValue(DoorBlock.HALF,net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         mode(f,Military.Mode.GUARD);
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,12));
         f.s.military.putBoolean("meal_return",true);
         f.s.military.putBoolean("guard_order",true);
         f.v.setNoAi(false);
@@ -379,14 +380,13 @@ public final class MilitaryGameTests {
         var origin = h.absolutePos(new BlockPos(8, 32, 8)).offset(area.offset);
         area.include(origin.offset(-6, 0, -6), origin.offset(34, 0, 6));
         area.whenReady(h, () -> {
-            var f = fixture(h, 32, area.offset, MilitaryRole.ARCHER);
+            var f = fixture(h, 32, area.offset, MilitaryRole.WARRIOR);
             for (var tile : BlockPos.betweenClosed(f.p.offset(-4,-1,-4), f.p.offset(33,-1,4)))
                 f.l.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
             clearTestHostiles(f);
             mode(f, Military.Mode.GUARD);
             f.s.military.putString("shift", "INTEGRAL");
-            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
-            f.s.setItem(0, new ItemStack(Items.ARROW, 50));
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
             var dropSite = Vec3.atBottomCenterOf(f.p.east(29));
             for (int i = 0; i < 8; i++) {
                 var slime = EntityType.SLIME.create(f.l, EntitySpawnReason.COMMAND);
@@ -403,7 +403,7 @@ public final class MilitaryGameTests {
             h.startSequence().thenWaitUntil(() -> check(f.s.countItem(Items.SLIME_BALL) == 8,
                     "Guard did not collect all real slime drops beyond 25 blocks: " + f.v.position()))
                 .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
-                    "Archer did not return to the original post after slime loot"))
+                    "Warrior did not return to the original post after slime loot"))
                 .thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
         });
     }
@@ -665,6 +665,38 @@ public final class MilitaryGameTests {
                     && !f.l.getBlockState(door).getValue(DoorBlock.OPEN), "Soldier did not return or did not restore both entrances"))
                 .thenExecute(() -> { farmer.discard(); f.v.discard(); area.release(); }).thenSucceed();
         });
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/archer_unarmed_recovery")
+    public static void archer_walks_to_safety_and_returns_after_fetching_a_crossbow(GameTestHelper h) {
+        var f=fixture(h,24,BlockPos.ZERO,MilitaryRole.ARCHER);
+        clearTestHostiles(f);
+        mode(f,Military.Mode.GUARD);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-8,0,-7),f.p.offset(13,0,3)))
+            if(!cell.equals(f.p)&&!cell.equals(f.home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var bed=protectionBed(f);
+        f.s.military.putString("shift","DAY");
+        var chest=f.p.east(5).above();
+        f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
+        linkMilitaryBarrel(f,f.s,chest);
+        var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chest);
+        f.s.setItem(0,new ItemStack(Items.ARROW,2));
+        f.v.setNoAi(false);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+        h.startSequence().thenWaitUntil(()->check(home.contains(f.v.blockPosition()) && Military.seekingArcherShelter(f.v),
+                    "Archer stayed at the post while unarmed: "+f.v.position()))
+                .thenExecute(()->ForgeFixtures.setDayTime(f.l,14500))
+                .thenWaitUntil(()->check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
+                        "Weapon shortage prevented normal sleep"))
+                .thenExecute(()-> {
+                    barrel.setItem(0,new ItemStack(Items.CROSSBOW));
+                    ForgeFixtures.setDayTime(f.l,1000);
+                })
+                .thenWaitUntil(()->check(f.s.equipment.getItem(0).is(Items.CROSSBOW) && barrel.getItem(0).isEmpty(),
+                        "Archer did not retrieve its weapon from the physical chest"))
+                .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.005,
+                        "Supplied Archer did not return to the guard post"))
+                .thenExecute(f.v::discard).thenSucceed();
     }
 
     private static void linkMilitaryBarrel(F f, EmploymentData.Station post, BlockPos pos) {
@@ -1675,6 +1707,7 @@ public final class MilitaryGameTests {
             station.military.putString("mode","GUARD");
             station.military.putBoolean("offDuty",true);
             station.equipment.setItem(0,new ItemStack(Items.BOW));
+            station.setItem(0,new ItemStack(Items.ARROW,12));
             level.setBlockAndUpdate(post.above(),Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(post.above(2),Blocks.STONE.defaultBlockState());
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 14500);
@@ -2184,7 +2217,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_loot_range")
-    public static void guard_and_patrol_scan_distinct_radii_and_skip_residences(GameTestHelper h){
+    public static void warrior_guard_and_patrol_collect_across_the_red_area_and_skip_residences(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(28672,0,24576));
         var post=h.absolutePos(new BlockPos(8,80,8)).offset(isolated.offset);
         isolated.include(post.east(30));
@@ -2214,10 +2247,15 @@ public final class MilitaryGameTests {
                 "Guard did not collect at 25 blocks or touched protected loot");
             f.v.setPos(f.p.getX()+27.8,f.p.getY(),f.p.getZ()+.5);
             Military.tick(f.l,f.s,f.v);
-            check(patrolItem.isAlive(),"Guard collected outside 25 blocks");
+            check(!patrolItem.isAlive() && f.s.countItem(Items.GOLD_NUGGET)==1,
+                "Warrior guard did not collect an eligible drop beyond 25 blocks");
+            var extra=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+28.5,
+                f.p.getY()+.5,f.p.getZ()+.5,new ItemStack(Items.GOLD_NUGGET));
+            recordMobDrops(f.v, extra);
+            check(f.l.addFreshEntity(extra),"Could not register the second distant loot entity");
             mode(f,Military.Mode.FREE);
             Military.tick(f.l,f.s,f.v);
-            check(!patrolItem.isAlive()&&f.s.countItem(Items.GOLD_NUGGET)==1&&protectedItem.isAlive(),
+            check(!extra.isAlive()&&f.s.countItem(Items.GOLD_NUGGET)==2&&protectedItem.isAlive(),
                 "Patrol did not collect distant loot or touched a residence");
             f.v.discard();
             isolated.release();
@@ -2568,7 +2606,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_guard_bow_volume",maxTicks=170)
-    public static void military_revision_guard_bow_reaches_each_side_collects_and_returns(GameTestHelper h){
+    public static void military_revision_guard_archer_shoots_in_all_directions_without_collecting(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(151552,0,157696));
         var anticipated=h.absolutePos(new BlockPos(8,48,8)).offset(area.offset);
         for(int x=-16;x<=16;x+=16)for(int z=-16;z<=16;z+=16)area.include(anticipated.offset(x,0,z));
@@ -2608,9 +2646,9 @@ public final class MilitaryGameTests {
                 enemy.discard();
                 Military.clearTask(f.v,f.s);
                 f.v.setNoAi(false);
-            }).thenWaitUntil(()->check(!loot.isAlive()&&f.s.countItem(Items.BONE)==3,"Archer did not collect the kill drop"))
-                .thenWaitUntil(()->check(f.v.distanceToSqr(center)<.01&&f.v.getNavigation().isDone(),
-                    "Archer did not return to the post after collection")).thenExecute(()->{
+            }).thenIdle(60).thenExecute(()->{
+                check(loot.isAlive() && f.s.countItem(Items.BONE)==0 && f.v.distanceToSqr(center)<.01
+                    && f.v.getNavigation().isDone(),"Guard Archer abandoned its post for a kill drop");
                 loot.discard();
                 f.v.discard();
                 area.release();
@@ -2647,6 +2685,7 @@ public final class MilitaryGameTests {
         var post = Vec3.atBottomCenterOf(f.p.above());
         mode(f, Military.Mode.GUARD);
         f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,12));
         f.s.military.putString("shift", "INTEGRAL");
         f.s.military.putBoolean("guard_order", true);
         f.v.setPos(Vec3.atBottomCenterOf(upper.north()));
@@ -2911,7 +2950,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/military_live_loot")
-    public static void guard_walks_to_loot_at_10_and_25_keeps_stock_and_returns(GameTestHelper h){
+    public static void warrior_guard_walks_to_loot_beyond_25_and_returns(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
         area.include(h.absolutePos(new BlockPos(0,0,0)),h.absolutePos(new BlockPos(40,0,16)));
         area.whenReady(h,()->exerciseGuardLoot(h));
@@ -2927,24 +2966,24 @@ public final class MilitaryGameTests {
         f.l.setBlock(chest,Blocks.BARREL.defaultBlockState(),3);
         mode(f,Military.Mode.GUARD);
         var item10=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+10.5,f.p.getY()+.05,f.p.getZ()+.5,new ItemStack(Items.COBBLESTONE,2));
-        var item25=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+25.4,f.p.getY()+.05,f.p.getZ()+.5,new ItemStack(Items.IRON_NUGGET,3));
-        var outside=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+27.5,f.p.getY()+.05,f.p.getZ()+.5,new ItemStack(Items.GOLD_NUGGET));
-        recordMobDrops(f.v, item10, item25, outside);
-        for(var item:List.of(item10,item25,outside)){
+        var item27=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+27.4,f.p.getY()+.05,f.p.getZ()+.5,new ItemStack(Items.IRON_NUGGET,3));
+        var outside=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+52.5,f.p.getY()+.05,f.p.getZ()+.5,new ItemStack(Items.GOLD_NUGGET));
+        recordMobDrops(f.v, item10, item27, outside);
+        for(var item:List.of(item10,item27,outside)){
             item.setDeltaMovement(Vec3.ZERO);f.l.addFreshEntity(item);
         }
         f.v.setOnGround(true);
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chest);
-            check(!item10.isAlive()&&!item25.isAlive()&&outside.isAlive()&&barrel.isEmpty()
+            check(!item10.isAlive()&&!item27.isAlive()&&outside.isAlive()&&barrel.isEmpty()
                     &&f.s.countItem(Items.COBBLESTONE)==2&&f.s.countItem(Items.IRON_NUGGET)==3,
               "Guard did not physically collect and retain the items in range: "+f.v.position()+" / "+f.v.getNavigation().getTargetPos());
         }).thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<1e-8,"Guard did not return to its post"))
           .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/military_city_workflow")
-    public static void guard_and_patrol_share_a_city_with_workplace_loot_priority(GameTestHelper h){
+    public static void guard_archer_leaves_loot_while_patrol_respects_the_active_workplace(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(40960,0,32768));
         area.include(h.absolutePos(new BlockPos(-4,0,-2)).offset(area.offset),
                 h.absolutePos(new BlockPos(47,0,30)).offset(area.offset));
@@ -3029,9 +3068,12 @@ public final class MilitaryGameTests {
         rear.discard();
         creeper.discard();
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(!guardLoot.isAlive()&&guardBarrel.isEmpty()&&f.s.countItem(Items.COBBLESTONE)==4
-            &&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0025,"City guard did not collect, retain stock and return: "+f.v.position()))
-            .thenExecute(()->patrol.setNoAi(false))
+        h.startSequence().thenIdle(220).thenExecute(()->{
+                check(guardLoot.isAlive() && guardBarrel.isEmpty() && f.s.countItem(Items.COBBLESTONE)==0
+                        && f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0025,
+                        "Guard Archer collected a drop or left its post: "+f.v.position());
+                patrol.setNoAi(false);
+            })
             .thenWaitUntil(()->check(!patrolLoot.isAlive()&&patrolBarrel.isEmpty()&&patrolStation.countItem(Items.IRON_NUGGET)==5,
                 "City patrol did not collect at 29 blocks and retain stock: "+patrol.position()+" path="+patrol.getNavigation().getTargetPos()))
             .thenWaitUntil(()->check(!nonFarmResource.isAlive(),"Military pickup did not reach the overlapping farm"))
@@ -3353,7 +3395,10 @@ public final class MilitaryGameTests {
             net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         f.l.setWeatherParameters(0,12000,true,false);
         mode(f,Military.Mode.GUARD);
-        if (integralArcher) f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+        if (integralArcher) {
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            f.s.setItem(0,new ItemStack(Items.ARROW,12));
+        }
         f.v.setNoAi(false);
         var sequence=h.startSequence();
         for(int day=0;day<2;day++){

@@ -24,21 +24,21 @@ Kd 1 1 1
 map_Kd #bronze
 
 newmtl gem_light
-Ka 0.8 0.8 0.8
+Ka 0.99 0.99 0.99
 Kd 1 1 1
 map_Kd #gem_light
 
 newmtl gem_mid
-Ka 0.73 0.73 0.73
+Ka 0.89 0.89 0.89
 Kd 1 1 1
 map_Kd #gem_mid
 
 newmtl gem_dark
-Ka 0.61 0.61 0.61
+Ka 0.76 0.76 0.76
 Kd 1 1 1
 map_Kd #gem_dark
 
 newmtl gem_deep
-Ka 0.48 0.48 0.48
+Ka 0.6 0.6 0.6
 Kd 1 1 1
 map_Kd #gem_deep

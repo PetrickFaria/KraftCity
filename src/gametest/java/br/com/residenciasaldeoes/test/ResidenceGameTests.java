@@ -230,7 +230,7 @@ public final class ResidenceGameTests {
         items.add(spare);
         legacy.put("Items", items);
         br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(converter, legacy);
-        h.startSequence().thenWaitUntil(() -> check(converter.accumulated() == 24 && converter.getItem(1).getCount() == 1,
+        h.startSequence().thenWaitUntil(() -> check(converter.accumulated() == 24 && converter.getItem(1).getCount() == 4,
                     "The original chest's 1024 fragments were not converted exactly once"))
                 .thenExecute(() -> {
                     var saved = converter.saveWithFullMetadata(h.getLevel().registryAccess());
@@ -575,15 +575,15 @@ public final class ResidenceGameTests {
         h.setBlock(position, ResidenciasDosAldeoes.EMERALD_CHEST.get());
         var converter = h.getBlockEntity(position, EmeraldChestBlockEntity.class);
         var fragment = ResidenciasDosAldeoes.EMERALD_FRAGMENT.get();
-        for (int remaining = 999; remaining > 0; remaining -= 64) {
+        for (int remaining = 249; remaining > 0; remaining -= 64) {
             converter.setItem(0, new ItemStack(fragment, Math.min(64, remaining)));
             converter.process();
         }
-        check(converter.accumulated() == 999 && converter.getItem(1).isEmpty(), "999 fragments produced an emerald");
+        check(converter.accumulated() == 249 && converter.getItem(1).isEmpty(), "249 fragments produced an emerald");
         converter.setItem(1, new ItemStack(Items.EMERALD, 64));
         converter.setItem(0, new ItemStack(fragment));
         converter.process();
-        check(converter.accumulated() == 999 && converter.getItem(0).getCount() == 1, "A full output consumed the input");
+        check(converter.accumulated() == 249 && converter.getItem(0).getCount() == 1, "A full output consumed the input");
         converter.removeItem(0,1);
         converter.removeItem(1,64);
         h.setBlock(position.above(), Blocks.HOPPER.defaultBlockState());
@@ -592,17 +592,35 @@ public final class ResidenceGameTests {
         var lower = h.getBlockEntity(position.below(), net.minecraft.world.level.block.entity.HopperBlockEntity.class);
         upper.setItem(0, new ItemStack(fragment));
         h.startSequence().thenWaitUntil(() -> check(lower.countItem(Items.EMERALD) == 1 && converter.accumulated() == 0,
-                "The upper and lower hoppers did not convert exactly 1000 fragments"))
+                "The upper and lower hoppers did not convert exactly 250 fragments"))
             .thenExecute(() -> {
-                int total = 10_250;
+                int total = 10_125;
                 while (total > 0) {
                     int count = Math.min(64, total);
                     converter.setItem(0, new ItemStack(fragment, count));
                     while (!converter.getItem(0).isEmpty()) converter.process();
                     total -= count;
                 }
-                check(converter.getItem(1).getCount() == 10 && converter.accumulated() == 250, "Batch processing lost a remainder");
+                check(converter.getItem(1).getCount() == 40 && converter.accumulated() == 125, "Batch processing lost a remainder");
             }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=20,environment="residenciasaldeoes:batch/lid")
+    public static void converter_keeps_preupdate_credit_while_output_is_full(GameTestHelper h) {
+        var position = new BlockPos(2,2,2);
+        h.setBlock(position, ResidenciasDosAldeoes.EMERALD_CHEST.get());
+        var converter = h.getBlockEntity(position, EmeraldChestBlockEntity.class);
+        converter.setItem(1, new ItemStack(Items.EMERALD, 64));
+        var saved = converter.saveWithFullMetadata(h.getLevel().registryAccess());
+        saved.putInt("accumulated", 750);
+        br.com.kraftcity.test.ForgeFixtures.loadBlockEntity(converter, saved);
+        converter.process();
+        check(converter.accumulated() == 750, "Migration consumed credit with a full output");
+        converter.removeItem(1, 64);
+        for (int i = 0; i < 4; i++) converter.process();
+        check(converter.accumulated() == 0 && converter.getItem(1).getCount() == 3,
+                "Stored 750 fragments must yield exactly three emeralds without new input");
+        h.succeed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")

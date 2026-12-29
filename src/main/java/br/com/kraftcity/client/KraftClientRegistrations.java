@@ -24,6 +24,12 @@ public final class KraftClientRegistrations {
     private KraftClientRegistrations() {}
 
     @SubscribeEvent
+    public static void particles(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(br.com.residenciasaldeoes.ResidenciasDosAldeoes.FULLNESS_HEART.get(),
+                net.minecraft.client.particle.HeartParticle.Provider::new);
+    }
+
+    @SubscribeEvent
     public static void screens(RegisterMenuScreensEvent event) {
         event.register(ResidenciasDosAldeoes.ANCHOR_MENU.get(), AnchorScreen::new);
         event.register(ResidenciasDosAldeoes.CONVERTER_MENU.get(), EmeraldConverterScreen::new);

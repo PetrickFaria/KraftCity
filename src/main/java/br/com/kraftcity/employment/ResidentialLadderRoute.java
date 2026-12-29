@@ -231,6 +231,15 @@ public final class ResidentialLadderRoute {
         return start(level,worker,destination,speed,permitted);
     }
 
+    static boolean safeEscapeAccess(Villager worker,Predicate<BlockPos> permitted) {
+        var route=ROUTES.get(worker);
+        if(route==null || route.permitted==null) return false;
+        var access=route.access;
+        return permitted.test(access.entrance)&&permitted.test(access.exit)
+                && permitted.test(access.start)&&permitted.test(access.end)
+                && permittedPath(worker.getNavigation().getPath(), permitted);
+    }
+
     public static boolean tickDelivery(ServerLevel level,Villager worker,double speed){
         var route=ROUTES.get(worker);
         if(route==null||route.permitted==null)return false;
@@ -570,7 +579,7 @@ public final class ResidentialLadderRoute {
     }
 
     private static boolean permittedPath(Path path,Predicate<BlockPos> permitted){
-        if(permitted==null)return true;
+        if(permitted==null||path==null)return true;
         for(int i=0;i<path.getNodeCount();i++)if(!permitted.test(path.getNode(i).asBlockPos()))return false;
         return true;
     }

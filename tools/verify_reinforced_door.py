@@ -13,7 +13,7 @@ assert '.strength(5.0F, 5.0F)' in door and 'MapColor.WOOD' in door
 assert 'InteractionResult use(' not in door and 'super.use(' not in door
 assert 'DoorBlock' in door, 'Use the inherited vanilla door state and interaction behavior.'
 item=json.loads((resources/'assets/residenciasaldeoes/models/item/reinforced_door.json').read_text())
-assert item['display']['gui']['scale']==[0.75,1.0,1.0]
+assert item['parent']=='minecraft:item/generated' and 'display' not in item
 recipe=json.loads((resources/'data/residenciasaldeoes/recipe/reinforced_door.json').read_text())
 assert recipe['pattern']==['INI','NDN','INI']
 assert recipe['key']['I']=='minecraft:iron_ingot'
@@ -61,7 +61,10 @@ for half in ('lower','upper'):
  width,height,alphas=png_rgba(resources/f'assets/residenciasaldeoes/textures/block/reinforced_door_{half}.png')
  assert (width,height)==(64,64) and 0 in alphas
 width,height,alphas=png_rgba(resources/'assets/residenciasaldeoes/textures/item/reinforced_door.png')
-assert (width,height)==(64,128) and 0 in alphas
+assert (width,height)==(64,64) and 0 in alphas
+opaque=[(index%width,index//width) for index,alpha in enumerate(alphas) if alpha]
+assert tuple(min(axis) for axis in zip(*opaque))==(12,8)
+assert tuple(max(axis) for axis in zip(*opaque))==(51,63)
 for path in resources.glob('assets/residenciasaldeoes/models/block/reinforced_door*.json'):
  model=json.loads(path.read_text())
  assert model['render_type']=='minecraft:cutout'

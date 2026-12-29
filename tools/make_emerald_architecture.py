@@ -33,7 +33,7 @@ FACE_COORDINATES = {
 }
 SIDES = ('north', 'east', 'south', 'west')
 # Use only baked crystal light. The block and its block entity emit no light.
-CRYSTAL_AMBIENT = {'gem_light': .80, 'gem_mid': .73, 'gem_dark': .61, 'gem_deep': .48}
+CRYSTAL_AMBIENT = {'gem_light': .99, 'gem_mid': .89, 'gem_dark': .76, 'gem_deep': .60}
 
 
 def texture(material, colors, seed):
@@ -59,12 +59,20 @@ def texture(material, colors, seed):
             draw.rectangle((x, y, x + 3, y + 3), fill=color)
     if material == 'enamel':
         draw.line((1, 1, 62, 1), fill=(17, 114, 66), width=2)
+        draw.line((3, 3, 60, 3), fill=(10, 95, 57))
+        draw.line((1, 3, 1, 60), fill=(9, 87, 55))
+        draw.line((62, 3, 62, 60), fill=(4, 58, 38))
         draw.line((1, 62, 62, 62), fill=(3, 45, 29), width=2)
     elif material == 'gem_light':
         draw.polygon([(10, 15), (31, 15), (25, 19), (14, 20), (10, 24)], fill=(124, 253, 189))
         draw.rectangle((12, 16, 21, 17), fill=(212, 255, 225))
+    elif material == 'gem_mid':
+        draw.polygon([(8, 11), (33, 11), (24, 15), (13, 16), (8, 20)], fill=(26, 215, 140))
+        draw.line((11, 12, 25, 12), fill=(46, 230, 157))
     elif material in ('gold', 'gold_light'):
         draw.line((1, 3, 62, 3), fill=bright, width=2)
+        draw.line((6, 5, 58, 5), fill=tuple(round((a+b)/2) for a,b in zip(mid,bright)))
+        draw.line((3, 60, 60, 60), fill=tuple(round((a+b)/2) for a,b in zip(mid,dark)))
         draw.line((1, 61, 62, 61), fill=dark)
     return tile
 
@@ -202,40 +210,41 @@ def top_gem(mesh):
     bezel(mesh, 'up', [square(8, 8, r) for r in (4.51, 4.30, 3.56, 3.23)], (1.47, .73, 1.04))
     ring(mesh, 'up', square(8, 8, 3.14), 1.025, square(8, 8, 2.88), .91,
          ('gem_dark', 'gem_mid', 'gem_light', 'gem_deep'))
-    crown(mesh, 'up', square(8, 8, 2.88), .91, square(7.94, 8.06, .20), .02,
+    crown(mesh, 'up', square(8, 8, 2.88), .91, square(7.94, 8.06, .20), -1.15,
           ('gem_dark', 'gem_mid', 'gem_light', 'gem_mid'), 'gem_mid')
 
 
-def stepped_panel():
-    return [(4.35, 3.10), (11.65, 3.10), (11.65, 3.75), (12.75, 3.75), (12.75, 4.68),
-            (13.0, 4.68), (13.0, 10.72), (12.35, 10.72), (12.35, 11.55), (11.60, 11.55),
-            (11.60, 12.16), (4.40, 12.16), (4.40, 11.55), (3.65, 11.55), (3.65, 10.72),
-            (3.0, 10.72), (3.0, 4.68), (3.25, 4.68), (3.25, 3.75), (4.35, 3.75)]
+def rectangle(u, v, half_width, half_height):
+    return [(u-half_width,v-half_height),(u+half_width,v-half_height),
+            (u+half_width,v+half_height),(u-half_width,v+half_height)]
 
 
 def converter_panel(mesh):
     frame = 'north'
-    center = (8, 7.9)
-    panel = stepped_panel()
-    previous, depth = panel, .78
-    for scale, new_depth, material in [
-        (.96, .44, 'gold_edge'), (.90, .43, 'gold_light'), (.87, .53, 'gold_edge'),
-        (.76, .52, 'bronze'), (.71, .38, 'gold_edge'), (.58, .365, 'gold'),
-    ]:
-        outline = [(center[0] + (u - center[0]) * scale, center[1] + (v - center[1]) * scale)
-                   for u, v in panel]
-        ring(mesh, frame, previous, depth, outline, new_depth, (material,))
-        previous, depth = outline, new_depth
-    flat(mesh, frame, previous, depth, 'gold_light', center)
-    def clasp(s):
-        return [(8 + u*s, 10.38 + v*s) for u, v in
-                [(-.69, -1.83), (.69, -1.83), (1.26, -1.21), (1.26, .92),
-                 (.62, 1.76), (-.62, 1.76), (-1.26, .92), (-1.26, -1.21)]]
-    ring(mesh, frame, clasp(1.42), .56, clasp(1.24), .17, ('gold_edge', 'gold', 'gold_light'))
-    ring(mesh, frame, clasp(1.24), .17, clasp(1.0), .30, ('gold_light', 'gold', 'gold_edge'))
-    crown(mesh, frame, clasp(1.0), .30, clasp(.53), .012,
-          ('gem_deep', 'gem_dark', 'gem_mid', 'gem_light', 'gem_light', 'gem_mid', 'gem_dark', 'gem_deep'),
-          'gem_mid')
+    center = (8, 8)
+    outer = [(4.55,2.93),(11.45,2.93),(13.00,4.48),(13.00,11.52),
+             (11.45,13.07),(4.55,13.07),(3.00,11.52),(3.00,4.48)]
+    middle = [(8 + (u-8)*.91, 8 + (v-8)*.91) for u,v in outer]
+    inside = [(8 + (u-8)*.79, 8 + (v-8)*.79) for u,v in outer]
+    ring(mesh, frame, outer, .78, middle, .30, ('gold_edge','gold','gold_light','gold'))
+    ring(mesh, frame, middle, .30, inside, .48, ('gold_light','gold','gold_edge','gold'))
+    flat(mesh, frame, inside, .48, 'bronze', center)
+
+    # A narrow feed opening connects to the refinery's gem through two etched channels.
+    inlet = [rectangle(8, 11.35, w, h) for w,h in ((2.80,.67),(2.60,.52),(2.23,.26),(2.10,.20))]
+    bezel(mesh, frame, inlet, (.49,.21,.43))
+    flat(mesh, frame, rectangle(8,11.35,1.94,.16), .415, 'gem_deep')
+    for x in (4.95,11.05):
+        flat(mesh, frame, rectangle(x,8.10,.23,1.99), .455, 'gold_edge')
+        flat(mesh, frame, rectangle(x,8.10,.105,1.89), .423, 'gem_mid')
+
+    bezel(mesh, frame, [diamond(8,8,r) for r in (2.86,2.67,2.36,2.17)], (.49,.19,.40))
+    crown(mesh, frame, diamond(8,8,2.12), .39, diamond(7.86,8.10,.82), .01,
+          ('gem_dark','gem_mid','gem_light','gem_deep'),'gem_mid')
+
+    outlet = [rectangle(8, 4.58, w, h) for w,h in ((2.31,.60),(2.14,.46),(1.86,.25),(1.66,.18))]
+    bezel(mesh, frame, outlet, (.49,.20,.42))
+    flat(mesh, frame, rectangle(8,4.58,1.57,.11), .40, 'gem_dark')
 
 
 def write_assets():

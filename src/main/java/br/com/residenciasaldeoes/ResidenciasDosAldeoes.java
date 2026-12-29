@@ -10,6 +10,12 @@ import br.com.residenciasaldeoes.block.EmeraldChestBlockEntity;
 import br.com.residenciasaldeoes.menu.AnchorMenu;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -33,6 +39,10 @@ public class ResidenciasDosAldeoes {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM, MODID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE, MODID);
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(net.minecraft.core.registries.Registries.MENU, MODID);
+    private static final DeferredRegister<ParticleType<?>> PARTICLES =
+            DeferredRegister.create(net.minecraft.core.registries.Registries.PARTICLE_TYPE, MODID);
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> FULLNESS_HEART =
+            PARTICLES.register("fullness_heart", () -> new SimpleParticleType(false));
     public static final DeferredHolder<Block, ResidentialAnchorBlock> ANCHOR = BLOCKS.register("ancora_residencial", () -> new ResidentialAnchorBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "ancora_residencial")));
     public static final DeferredHolder<Block, SharedPlateBlock> BREAD_PLATE = BLOCKS.register("bread_plate", () -> new SharedPlateBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "bread_plate")));
     public static final DeferredHolder<Block, SharedPlateBlock> ROAST_PLATE = BLOCKS.register("roast_plate", () -> new SharedPlateBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "roast_plate")));
@@ -47,7 +57,16 @@ public class ResidenciasDosAldeoes {
     public static final DeferredHolder<Block, EmeraldChestBodyBlock> EMERALD_CHEST_BODY = BLOCKS.register("emerald_chest_body", () -> new EmeraldChestBodyBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "emerald_chest_body")));
     public static final DeferredHolder<Item, Item> ANCHOR_ITEM = ITEMS.register("ancora_residencial", () -> new BlockItem(ANCHOR.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "ancora_residencial")).useBlockDescriptionPrefix()));
     public static final DeferredHolder<Item, Item> REINFORCED_DOOR_ITEM = ITEMS.register("reinforced_door", () -> new BlockItem(REINFORCED_DOOR.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "reinforced_door")).useBlockDescriptionPrefix()));
-    public static final DeferredHolder<Item, Item> EMERALD_CHEST_ITEM = ITEMS.register("emerald_chest", () -> new BlockItem(EMERALD_CHEST.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "emerald_chest")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> EMERALD_CHEST_ITEM = ITEMS.register("emerald_chest",
+            () -> new BlockItem(EMERALD_CHEST.get(), new Item.Properties()
+                    .setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "emerald_chest")).useBlockDescriptionPrefix()) {
+                @Override
+                public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+                                            java.util.function.Consumer<Component> lines, TooltipFlag flag) {
+                    super.appendHoverText(stack, context, display, lines, flag);
+                    lines.accept(Component.translatable("gui.residenciasaldeoes.converter_rate", EmeraldChestBlockEntity.COST));
+                }
+            });
     public static final DeferredHolder<Item, Item> EMERALD_FRAGMENT = ITEMS.register("emerald_fragment", () -> new Item(new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "emerald_fragment")).stacksTo(64)));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ResidentialAnchorBlockEntity>> ANCHOR_BE = BLOCK_ENTITIES.register("ancora_residencial", () -> new BlockEntityType<>(ResidentialAnchorBlockEntity::new, Set.of(ANCHOR.get())));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmeraldChestBlockEntity>> EMERALD_CHEST_BE = BLOCK_ENTITIES.register("emerald_chest", () -> new BlockEntityType<>(EmeraldChestBlockEntity::new, Set.of(EMERALD_CHEST.get())));
@@ -59,7 +78,7 @@ public class ResidenciasDosAldeoes {
     static { br.com.residenciasaldeoes.block.StumpBlock.registerVariants(); }
 
     public ResidenciasDosAldeoes(IEventBus bus, ModContainer context) {
-        BLOCKS.register(bus); ITEMS.register(bus); BLOCK_ENTITIES.register(bus); MENUS.register(bus);
+        BLOCKS.register(bus); ITEMS.register(bus); BLOCK_ENTITIES.register(bus); MENUS.register(bus); PARTICLES.register(bus);
         br.com.kraftcity.core.AnimalAppearanceData.register(bus);
         context.registerConfig(ModConfig.Type.COMMON, ResidenceConfig.SPEC, "residenciasaldeoes-common.toml");
         bus.addListener(ResidenciasDosAldeoes::populateVanillaTabs);

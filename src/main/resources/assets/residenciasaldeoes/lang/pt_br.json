@@ -151,5 +151,9 @@
   "item.residenciasaldeoes.emerald_shield": "Escudo de Esmeralda",
   "item.residenciasaldeoes.diamond_shield": "Escudo de Diamante",
   "item.residenciasaldeoes.netherite_shield": "Escudo de Netherita",
-  "gui.residenciasaldeoes.converter_recover": "Recuperar itens do baú"
+  "gui.residenciasaldeoes.converter_recover": "Recuperar itens do baú",
+  "config.jade.plugin_residenciasaldeoes.resident_fullness": "Fartura dos residentes",
+  "gui.residenciasaldeoes.jade_fullness": "Fartura: %s%%",
+  "gui.residenciasaldeoes.converter_rate": "%s fragmentos por esmeralda",
+  "message.kraftcity.archer.no_weapon": "[KraftCity] %s, o Arqueiro, está sem arco ou besta."
 }

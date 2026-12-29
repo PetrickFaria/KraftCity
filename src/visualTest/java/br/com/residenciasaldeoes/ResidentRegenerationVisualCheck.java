@@ -44,7 +44,7 @@ public final class ResidentRegenerationVisualCheck {
         if (!captured && ticks >= 15 && ticks % 3 == 0
                 && client.level.getEntity(residentId) instanceof Villager resident
                 && client.level.getEntity(comparisonId) instanceof Villager comparison
-                && particleColor(resident) == FullnessRegeneration.PARTICLE_COLOR
+                && ((FullnessRegeneration.ParticleColor) resident).kraftcity$hasFullnessHeart()
                 && particleColor(comparison) == MobEffects.REGENERATION.value().getColor()
                 && captureParticles(client)) {
             captured = true;
@@ -90,7 +90,7 @@ public final class ResidentRegenerationVisualCheck {
                 for (int x = image.getWidth() / 5; x < image.getWidth() * 4 / 5; x++) {
                     int pixel = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, x, y);
                     int red = pixel & 255, g = (pixel >> 8) & 255, blue = (pixel >> 16) & 255;
-                    if (x < image.getWidth() / 2 && g > red + 24 && g > blue + 24 && Math.abs(red - blue) < 15) green++;
+                    if (x < image.getWidth() / 2 && g > red + 24 && g > blue + 20 && blue > red + 20) green++;
                     if (x > image.getWidth() / 2 && red > g + 22 && blue > g + 16 && red >= blue) lilac++;
                 }
             }

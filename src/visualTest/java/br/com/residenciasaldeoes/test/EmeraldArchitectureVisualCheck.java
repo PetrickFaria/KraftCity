@@ -27,7 +27,7 @@ final class EmeraldArchitectureVisualCheck {
         new View("direita", 2.45, .02, 0), new View("esquerda", -2.45, .02, 0),
         new View("topo", 0, 3.3, -.10), new View("isometrica", 2.12, 1.88, -2.32),
     };
-    private static final BlockPos[] POSITIONS = {new BlockPos(8, -56, 8), new BlockPos(8, -56, 24)};
+    private static final BlockPos[] POSITIONS = {new BlockPos(8, -56, 4), new BlockPos(8, -56, 12)};
     private static final String[] LABELS = {"residencial", "conversor"};
     private static final VisualFrameProbe FRAMES = new VisualFrameProbe();
     private static boolean ready;
@@ -67,6 +67,7 @@ final class EmeraldArchitectureVisualCheck {
                         .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
                 player.getInventory().setItem(9, new ItemStack(ResidenciasDosAldeoes.ANCHOR.get()));
                 player.getInventory().setItem(10, new ItemStack(ResidenciasDosAldeoes.EMERALD_CHEST.get()));
+                player.getInventory().setItem(11, new ItemStack(ResidenciasDosAldeoes.REINFORCED_DOOR.get()));
             });
             return;
         }

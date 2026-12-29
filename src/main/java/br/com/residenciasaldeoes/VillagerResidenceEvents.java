@@ -1,10 +1,7 @@
 package br.com.residenciasaldeoes;
 
 import net.neoforged.neoforge.event.entity.living.EffectParticleModificationEvent;
-import net.minecraft.util.ARGB;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.particles.ColorParticleOption;
 import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -158,8 +155,7 @@ public class VillagerResidenceEvents {
     public void colorFullnessRegeneration(EffectParticleModificationEvent event) {
         if (event.getEntity() instanceof Villager && event.getEffect().getEffect().is(MobEffects.REGENERATION)
                 && ((FullnessRegeneration) event.getEffect()).kraftcity$isFullnessRegeneration()) {
-            event.setParticleOptions(ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT,
-                    ARGB.opaque(FullnessRegeneration.PARTICLE_COLOR)));
+            event.setParticleOptions(ResidenciasDosAldeoes.FULLNESS_HEART.get());
         }
     }
 
@@ -1288,31 +1284,87 @@ public class VillagerResidenceEvents {
         br.com.residenciasaldeoes.network.ModNetwork.sendPreviews(player,entries);
         br.com.kraftcity.logistics.LimitViews.sync(player);
     }
-    /** Prefer an actual home route whose remaining nodes keep clear of the pursuer. */
-    public static boolean seekResidentialSafety(ServerLevel level,Villager worker,LivingEntity threat){
-        var home=ResidenceData.get(level).owner(worker.getUUID());
-        if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
-                ||!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity))return false;
-        var navigation=worker.getNavigation();
-        if(insideResidence(worker.blockPosition(),home)&&!insideResidence(threat.blockPosition(),home)
-                &&!worker.hasLineOfSight(threat)){
-            navigation.stop();
-            return true;
+    public record Refuge(BlockPos home, BlockPos destination, Path path, boolean ladder, double distance) {}
+
+    /** Routes are temporary and use the existing residential registration only as a map. */
+    public static Refuge findRefuge(ServerLevel level, Villager resident, List<? extends LivingEntity> threats,
+                                    boolean ownHomeOnly) {
+        var data=ResidenceData.get(level);
+        var own=data.owner(resident.getUUID());
+        var candidates=ownHomeOnly?own==null?List.<ResidenceData.Home>of():List.of(own)
+                :data.near(level.dimension(),resident.blockPosition(),64);
+        var homes=candidates.stream().filter(home -> home.pos.distToCenterSqr(resident.position())<=64*64
+                && home.dimension.equals(level.dimension()) && level.hasChunkAt(home.pos)
+                && level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity)
+                .sorted(Comparator.comparingDouble(home -> home.pos.distToCenterSqr(resident.position()))).limit(6).toList();
+        Refuge best=null;
+        for (var home:homes) {
+            if (threats.stream().anyMatch(threat->home.contains(threat.blockPosition()))) continue;
+            var positions=new ArrayList<BlockPos>();
+            for (var cell:home.cells()) {
+                if (level.hasChunkAt(cell) && isSafeDestination(level,resident,cell,home)) positions.add(cell.immutable());
+            }
+            positions.sort(Comparator.<BlockPos>comparingInt(pos -> level.canSeeSky(pos.above()) ? 1 : 0)
+                    .thenComparingDouble(pos -> pos.distToCenterSqr(resident.position())));
+            for (var target:positions.stream().limit(6).toList()) {
+                var path=residentialPath(resident,target,home.pos,true);
+                if (resident.blockPosition().equals(target) && sheltered(level,resident,home,threats))
+                    return new Refuge(home.pos,target,null,false,0);
+                boolean ladder=false;
+                if (!br.com.kraftcity.employment.ResidentThreats.safePath(resident,threats,path)
+                        || !safeShelterPath(level,resident,path)) {
+                    if (Math.abs(target.getY()-resident.getBlockY())<3
+                            || !br.com.kraftcity.employment.ResidentialLadderRoute.canDeliver(level,resident,target,
+                                step->threats.stream().allMatch(threat->br.com.kraftcity.employment.ResidentThreats.safeStep(resident,threat,step))))
+                        continue;
+                    path=null;
+                    ladder=true;
+                }
+                if (path!=null && !br.com.kraftcity.employment.ResidentThreats.safePath(resident,
+                        br.com.kraftcity.employment.ResidentThreats.along(level,resident,path),path)) continue;
+                var feet=Vec3.atBottomCenterOf(target);
+                double score=(ladder?resident.distanceToSqr(feet)*.20+8:path.getNodeCount()) + (level.canSeeSky(target.above()) ? 12 : 0);
+                for (var threat:threats) {
+                    if (visibleAt(level,resident,feet,threat)) score+=24 / Math.max(1,feet.distanceTo(threat.position()));
+                }
+                if (best==null || score<best.distance()) best=new Refuge(home.pos,target,path,ladder,score);
+            }
         }
-        var current=navigation.getPath();
-        if(current!=null&&insideResidence(current.getTarget(),home)
-                &&br.com.kraftcity.employment.ResidentThreats.safePath(worker,threat,current))return true;
-        var target=findSafeSpot(level,worker,home,false,true,threat);
-        if(target==null){
-            if(worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(home.pos))<144)return false;
-            var toward=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosTowards(worker,12,4,
-                net.minecraft.world.phys.Vec3.atCenterOf(home.pos),Math.PI/4);
-            if(toward==null)return false;
-            target=BlockPos.containing(toward);
-        }
-        var path=residentialPath(worker,target,home.pos,true);
-        return br.com.kraftcity.employment.ResidentThreats.safePath(worker,threat,path)
-            &&navigation.moveTo(path,br.com.kraftcity.employment.Employment.PANIC_SPEED);
+        return best;
+    }
+
+    public static boolean sheltered(ServerLevel level,Villager resident,ResidenceData.Home home,
+                                     List<? extends LivingEntity> threats) {
+        return home!=null&&home.contains(resident.blockPosition())
+                && threats.stream().noneMatch(threat->home.contains(threat.blockPosition())
+                    || visibleAt(level,resident,resident.position(),threat));
+    }
+
+    private static boolean visibleAt(ServerLevel level,Villager resident,Vec3 feet,LivingEntity threat) {
+        return level.clip(new net.minecraft.world.level.ClipContext(feet.add(0,resident.getEyeHeight(),0),
+                threat.getEyePosition(),net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,resident)).getType()==net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+
+    public static void seekUnarmedShelter(ServerLevel level, Villager resident) {
+        var own=ResidenceData.get(level).owner(resident.getUUID());
+        if (own==null || own.contains(resident.blockPosition()) && resident.getNavigation().isDone()) return;
+        if (br.com.kraftcity.employment.ResidentialLadderRoute.tick(level,resident,br.com.kraftcity.employment.Employment.WALK_SPEED)) return;
+        if (!resident.getNavigation().isDone() || resident.tickCount%20!=0) return;
+        var refuge=findRefuge(level,resident,List.of(),true);
+        if (refuge!=null && refuge.path()!=null)
+            resident.getNavigation().moveTo(refuge.path(),br.com.kraftcity.employment.Employment.WALK_SPEED);
+        else if (own.dimension.equals(level.dimension()) && level.hasChunkAt(own.pos))
+            br.com.kraftcity.employment.ResidentialLadderRoute.start(level,resident,own.pos.above(),br.com.kraftcity.employment.Employment.WALK_SPEED);
+    }
+
+    public static boolean seekResidentialSafety(ServerLevel level,Villager resident,LivingEntity threat) {
+        var refuge=findRefuge(level,resident,List.of(threat),false);
+        if(refuge==null)return false;
+        double speed=br.com.kraftcity.employment.Employment.PANIC_SPEED;
+        if(refuge.ladder())return br.com.kraftcity.employment.ResidentialLadderRoute.startDelivery(level,resident,
+                refuge.destination(),speed,step->br.com.kraftcity.employment.ResidentThreats.safeStep(resident,threat,step));
+        return refuge.path()==null||resident.getNavigation().moveTo(refuge.path(),speed);
     }
 
     public static boolean routeToSoldierShelter(ServerLevel level,Villager soldier,LivingEntity threat,
@@ -1477,6 +1529,7 @@ public class VillagerResidenceEvents {
         if (br.com.kraftcity.military.Military.interruptsResidentialRoutine(level, station, villager)
                 || br.com.kraftcity.military.MilitaryMount.controlsResident(villager)) return;
         boolean storm=level.isThundering()&&!br.com.kraftcity.military.Military.military(station);
+        if (ResidentialMeals.leavingPlate(villager)) return;
         if(ResidentialMeals.prioritizeHunger(level,villager,station!=null)){
             if(villager.getPersistentData().contains(NIGHT_DOOR_TASK))finishNightDoorClosure(villager);
             interruptFragmentDelivery(level,villager);
@@ -1508,6 +1561,7 @@ public class VillagerResidenceEvents {
                 &&ResidentialMeals.tick(level,villager))return;
         if(br.com.kraftcity.industry.ProfessionalReturn.tickResidentialLadder(level,villager))return;
         if(br.com.kraftcity.employment.Employment.fleeing(villager)
+            ||br.com.kraftcity.military.Military.seekingArcherShelter(villager)
             ||br.com.kraftcity.military.Military.isSoldier(villager)&&!workerRest)return;
         if(villager.tickCount%20==0&&villager.getPersistentData().read("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC).isPresent())
             ResidenceData.get(level).updateResidentAge(villager);
@@ -2200,7 +2254,7 @@ public class VillagerResidenceEvents {
         return x>=home.pos.getX()-r&&x<home.pos.getX()+r+1&&z>=home.pos.getZ()-r&&z<home.pos.getZ()+r+1
                 &&y>=home.pos.getY()+1-0.05&&y<home.pos.getY()+home.height()+1;
     }
-    private boolean isSafeDestination(ServerLevel level,Villager villager,BlockPos feet,ResidenceData.Home home){
+    private static boolean isSafeDestination(ServerLevel level,Villager villager,BlockPos feet,ResidenceData.Home home){
         return safeFooting(level,feet,home)&&level.noCollision(villager,new AABB(feet.getX()+.15,feet.getY(),feet.getZ()+.15,feet.getX()+.85,feet.getY()+1.95,feet.getZ()+.85));
     }
 
