@@ -370,6 +370,17 @@ public final class MilitaryGameTests {
                         "The chest must obstruct a horse at the center of that cell");
                 horse.setPos(origin);
                 horse.setOnGround(true);
+                var safeExit = post.offset(12,1,21);
+                try {
+                    var approach = br.com.kraftcity.military.MilitaryMount.class.getDeclaredMethod(
+                            "clearShortApproach", net.minecraft.server.level.ServerLevel.class,
+                            net.minecraft.world.entity.animal.equine.Horse.class, BlockPos.class);
+                    approach.setAccessible(true);
+                    check((Boolean) approach.invoke(null, f.l, horse, safeExit),
+                            "A collision-free exit was rejected because the starting cell's center is obstructed");
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("Unable to exercise the mounted recovery step", e);
+                }
             }).thenWaitUntil(() -> check(mount[0].distanceToSqr(center)<.0056 && f.v.getVehicle()==mount[0],
                     "Mounted guard failed to recover from the chest edge: " + mount[0].position()))
               .thenIdle(12).thenExecute(() -> {
