@@ -66,6 +66,8 @@ public final class ProfessionalSkinsVisualCheck {
     private static boolean finished;
     private static String requestedFrame;
     private static boolean frameCaptured;
+    private static int poseFrames;
+    private static volatile int sceneReady = -1;
 
     private ProfessionalSkinsVisualCheck() {}
 
@@ -103,9 +105,14 @@ public final class ProfessionalSkinsVisualCheck {
         };
         if (settle == 0) {
             settle = 8;
-            server(client, player -> camera(player, first, yaw, view));
+            int scene = frame;
+            server(client, player -> {
+                camera(player, first, yaw, view);
+                sceneReady = scene;
+            });
             return;
         }
+        if (sceneReady != frame) return;
         if (settle > 1) {
             settle--;
             return;
@@ -212,12 +219,13 @@ public final class ProfessionalSkinsVisualCheck {
     @SubscribeEvent
     public static void rendered(RenderFrameEvent.Post event) {
         String filename = requestedFrame;
-        if (filename != null && FRAME.check(Minecraft.getInstance(), image -> {
+        if (filename != null && ++poseFrames >= 3 && FRAME.check(Minecraft.getInstance(), image -> {
             VisualFrameProbe.save(image, filename);
             return true;
         })) {
             requestedFrame = null;
             frameCaptured = true;
+            poseFrames = 0;
         }
     }
 

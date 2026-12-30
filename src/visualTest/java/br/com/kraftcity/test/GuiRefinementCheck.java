@@ -32,9 +32,12 @@ public final class GuiRefinementCheck {
     }
 
     private static Button button(Screen screen, String text) {
+        return visibleButton(screen,text).orElseThrow(() -> new IllegalStateException("GUI refinement: missing "+text));
+    }
+
+    private static java.util.Optional<Button> visibleButton(Screen screen, String text) {
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-            .filter(widget -> widget.getMessage().getString().strip().replaceFirst("^› ", "").equals(text)).findFirst().orElseThrow(
-                () -> new IllegalStateException("GUI refinement: missing "+text));
+            .filter(widget -> widget.getMessage().getString().strip().replaceFirst("^› ", "").equals(text)).findFirst();
     }
 
     private static void click(Screen screen, Button button) {
@@ -349,6 +352,11 @@ public final class GuiRefinementCheck {
         }
         if(tick==512)click(screen,button(screen,"Alterar Skin"));
         if(tick==514){
+            double listX = screen.screenX(dialogX + 20);
+            double listY = screen.screenY(dialogY + 30);
+            int attempts = SkinFiles.list().size();
+            while (visibleButton(screen,"Refinamento").isEmpty() && attempts-- > 0)
+                check(screen.mouseScrolled(listX, listY, 0, -1), "Gallery did not scroll to the local skin");
             click(screen,button(screen,"Refinamento"));
             check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0), false),"opacity slider");
             screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0));
