@@ -8,6 +8,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.equipment.EquipmentAssets;
 
 /** Suppresses cloth beneath armor during the resident model pass. */
 public final class SoldierArmorCoverage implements AutoCloseable {
@@ -16,7 +17,9 @@ public final class SoldierArmorCoverage implements AutoCloseable {
     public SoldierArmorCoverage(Villager villager, ModelPart root) {
         if (standardArmor(villager, EquipmentSlot.LEGS)) {
             hide(FreshVillagerParts.coat(root));
-            if (standardArmor(villager, EquipmentSlot.FEET)) {
+            // Chainmail is perforated and needs the resident's legs behind it.
+            if (standardArmor(villager, EquipmentSlot.FEET)
+                    && !chainmail(villager, EquipmentSlot.LEGS) && !chainmail(villager, EquipmentSlot.FEET)) {
                 hide(FreshVillagerParts.leg(root, "left_leg"));
                 hide(FreshVillagerParts.leg(root, "right_leg"));
             }
@@ -31,6 +34,11 @@ public final class SoldierArmorCoverage implements AutoCloseable {
         if (((SoldierModelPartAccessor) (Object) part).kraftcity$cubes().size() != 1) return;
         part.skipDraw = true;
         hidden.add(part);
+    }
+
+    private static boolean chainmail(Villager villager, EquipmentSlot slot) {
+        var equipment = villager.getItemBySlot(slot).get(DataComponents.EQUIPPABLE);
+        return equipment != null && equipment.assetId().filter(EquipmentAssets.CHAINMAIL::equals).isPresent();
     }
 
     private static boolean standardArmor(Villager villager, EquipmentSlot slot) {
