@@ -324,7 +324,6 @@ public final class GuiRefinementCheck {
     public static void appearance(Minecraft mc,int tick) {
         check(mc.screen instanceof AnchorScreen,"resident appearance screen did not open");
         var screen=(AnchorScreen)mc.screen;
-        int dialogX=screen.getGuiLeft()+26, dialogY=screen.getGuiTop()+21;
         if(tick==500){
             var custom=SkinFiles.directory().resolve("Refinamento.png");
             try(var input=mc.getVanillaPackResources().getResource(net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
@@ -352,17 +351,24 @@ public final class GuiRefinementCheck {
         }
         if(tick==512)click(screen,button(screen,"Alterar Skin"));
         if(tick==514){
-            double listX = screen.screenX(dialogX + 20);
-            double listY = screen.screenY(dialogY + 30);
+            var original = button(screen, net.minecraft.network.chat.Component
+                    .translatable("gui.residenciasaldeoes.original_skin").getString());
+            int skinLeft = original.getX() - 10;
+            int skinTop = original.getY() - 25;
+            double listX = screen.screenX(original.getX() + original.getWidth() / 2.0);
+            double listY = screen.screenY(original.getY() + original.getHeight() / 2.0);
             int attempts = SkinFiles.list().size();
             while (visibleButton(screen,"Refinamento").isEmpty() && attempts-- > 0)
                 check(screen.mouseScrolled(listX, listY, 0, -1), "Gallery did not scroll to the local skin");
             click(screen,button(screen,"Refinamento"));
-            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0), false),"opacity slider");
-            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+108, dialogY+143, 0));
-            check(screen.mouseClicked(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+178, dialogY+64, 0), false),"preview drag");
-            check(screen.mouseDragged(VisualTestInput.mouse(dialogX+185, dialogY+68, 0), 7, 4),"preview drag was not consumed");
-            screen.mouseReleased(br.com.kraftcity.test.VisualTestInput.mouse(dialogX+185, dialogY+68, 0));
+            var slider = VisualTestInput.mouse(screen.screenX(skinLeft+108), screen.screenY(skinTop+143), 0);
+            check(screen.mouseClicked(slider, false),"opacity slider");
+            screen.mouseReleased(slider);
+            var dragStart = VisualTestInput.mouse(screen.screenX(skinLeft+178), screen.screenY(skinTop+64), 0);
+            var dragEnd = VisualTestInput.mouse(screen.screenX(skinLeft+185), screen.screenY(skinTop+68), 0);
+            check(screen.mouseClicked(dragStart, false),"preview drag");
+            check(screen.mouseDragged(dragEnd, dragEnd.x()-dragStart.x(), dragEnd.y()-dragStart.y()),"preview drag was not consumed");
+            screen.mouseReleased(dragEnd);
         }
         if(tick==518){verifySkinPreview(mc, screen);capture("skin");}
         if(tick==520)click(screen,button(screen,"Confirmar"));

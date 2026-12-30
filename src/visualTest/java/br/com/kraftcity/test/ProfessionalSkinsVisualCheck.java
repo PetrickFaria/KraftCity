@@ -57,11 +57,12 @@ public final class ProfessionalSkinsVisualCheck {
     private static volatile List<Worker> workers;
     private static java.util.Map<String, byte[]> gallery;
     private static final Vec3 CENTER = Vec3.atBottomCenterOf(STAGE.above());
+    private static final int START_PREVIEW = Integer.getInteger("kraftcity.professionalPreviewStart", -1);
     private static int frame;
     private static int ticks;
     private static boolean requested;
     private static int settle;
-    private static int preview;
+    private static int preview = Math.max(0, START_PREVIEW);
     private static int previewStep;
     private static boolean finished;
     private static String requestedFrame;
@@ -73,7 +74,7 @@ public final class ProfessionalSkinsVisualCheck {
 
     public static void tick(Minecraft client) {
         if (client.getOverlay() != null || finished) return;
-        if (++ticks > 2000) throw new IllegalStateException("Professional skins gallery timed out at frame " + frame);
+        if (++ticks > 2000) throw new IllegalStateException("Professional skins gallery timed out at frame " + frame + ", preview " + preview + ", preview step " + previewStep);
         if (!requested) {
             requested = true;
             MilitaryCombatVisualCheck.verifyGraphicsStack(client);
@@ -82,6 +83,10 @@ public final class ProfessionalSkinsVisualCheck {
             server(client, ProfessionalSkinsVisualCheck::setup);
         }
         if (workers == null) return;
+        if (START_PREVIEW >= 0 && frame == 0) {
+            check(START_PREVIEW < workers.size(), "Unknown preview index " + START_PREVIEW);
+            frame = workers.size() / 3 * VIEWS.length;
+        }
         if (gallery == null) {
             gallery = new java.util.HashMap<>();
             for (var entry : SkinFiles.list()) {
@@ -158,7 +163,9 @@ public final class ProfessionalSkinsVisualCheck {
     private static void preview(Minecraft client) {
         if (preview == workers.size()) {
             finished = true;
-            System.out.println("Professional skins gallery verified 18 outfits, four angles, four poses and previews on " + profile());
+            System.out.println(START_PREVIEW < 0
+                    ? "Professional skins gallery verified 18 outfits, four angles, four poses and previews on " + profile()
+                    : "Professional skins gallery verified previews " + (START_PREVIEW+1) + " through " + workers.size() + " on " + profile());
             client.stop();
             return;
         }
@@ -175,17 +182,26 @@ public final class ProfessionalSkinsVisualCheck {
             previewStep++;
             return;
         }
-        if (!(client.screen instanceof AnchorScreen screen)) return;
+        if (!(client.screen instanceof AnchorScreen screen) || !home(preview).equals(screen.getMenu().getPos())) return;
         if (previewStep == 1) {
             if (++settle < 12) return;
-            int row = preview % 6;
-            double x = screen.screenX(screen.getGuiLeft() + 15);
-            double y = screen.screenY(screen.getGuiTop() + 79);
+            var entries = previewEntries(screen);
+            int row = -1;
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i).id().equals(workers.get(preview).id())) {
+                    row = i;
+                    break;
+                }
+            }
+            if (row < 0) return;
+            double scale = screen.getYSize() / 232.0;
+            double x = screen.getGuiLeft() + 15 * scale;
+            double y = screen.getGuiTop() + 80 * scale;
             if (row == 5) {
-                screen.mouseScrolled(x, y, 0, -1);
+                check(screen.mouseScrolled(x, y, 0, -1), "Could not scroll to sixth resident");
                 row--;
             }
-            var event = VisualTestInput.mouse(x, y + row * (screen.screenY(12) - screen.screenY(0)), 0);
+            var event = VisualTestInput.mouse(x, y + row * 12 * scale, 0);
             check(screen.mouseClicked(event, false), "Could not select preview row " + preview);
             screen.mouseReleased(event);
             GuiRefinementCheck.click(screen, "Personalização");
@@ -229,11 +245,21 @@ public final class ProfessionalSkinsVisualCheck {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<ModNetwork.ResidentEntry> previewEntries(AnchorScreen screen) {
+        return (List<ModNetwork.ResidentEntry>) screenField(screen, "residents");
+    }
+
     private static byte[] previewPng(AnchorScreen screen) {
+        return screenField(screen, "skinPreviewVillager") instanceof Villager entity
+                ? VillagerSkinTextures.getPng(entity.getUUID()) : null;
+    }
+
+    private static Object screenField(AnchorScreen screen, String name) {
         try {
-            var field = AnchorScreen.class.getDeclaredField("skinPreviewVillager");
+            var field = AnchorScreen.class.getDeclaredField(name);
             field.setAccessible(true);
-            return field.get(screen) instanceof Villager entity ? VillagerSkinTextures.getPng(entity.getUUID()) : null;
+            return field.get(screen);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
