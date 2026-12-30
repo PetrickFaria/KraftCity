@@ -90,6 +90,8 @@ public final class ToolVisualCheck extends Screen {
         }
         for(String tool:new String[]{"sword","axe","hoe"})compare(mc,"iron_"+tool,"emerald_"+tool,true);
         compare(mc,"iron_pickaxe","emerald_pickaxe",true);
+        compare(mc,"iron_spear","emerald_spear",true);
+        compare(mc,"iron_spear_in_hand","emerald_spear_in_hand",true);
         for(var entry:IndustrialTools.RODS.entrySet()){
             String material=IndustrialTools.NAMES[entry.getKey()];
             var rod=entry.getValue().get();

@@ -38,6 +38,14 @@
     },
     {
       "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_spear"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_spear_in_hand"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
       "resource": "residenciasaldeoes:item/emerald_sword"
     },
     {
