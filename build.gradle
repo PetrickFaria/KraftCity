@@ -163,8 +163,10 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
                         max_ticks: maximum.find() ? maximum.group(1).toInteger() : 100, sky_access: true]
             }
         }
+        // The outputs batch works on its own inventory. A world reset can unlink
+        // residents that are still working in concurrent GameTests.
         def residenceResets = ['physical', 'full', 'dawn', 'floor', 'missing', 'available', 'index', 'lid', 'doors',
-                               'doors-bedless', 'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'outputs', 'sleep'] as Set
+                               'doors-bedless', 'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'sleep'] as Set
         def sourceOutput = generatedTestSources.get().asFile
         def dataOutput = generatedTestData.get().asFile
         project.delete(sourceOutput, dataOutput)
