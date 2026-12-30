@@ -1,0 +1,361 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.employment.client.WorkerPose;
+import br.com.kraftcity.military.Military;
+import br.com.kraftcity.military.MilitaryRole;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.client.AnchorScreen;
+import br.com.residenciasaldeoes.client.SkinFiles;
+import br.com.residenciasaldeoes.client.VillagerSkinTextures;
+import br.com.residenciasaldeoes.data.ProfessionalSkins;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+public final class ProfessionalSkinsVisualCheck {
+    private record Worker(UUID id, String key, Profession profession, MilitaryRole role) {}
+    private static final BlockPos STAGE = new BlockPos(8, -59, 8);
+    private static final String[] VIEWS = {"frente", "costas", "esquerda", "direita", "andando", "trabalho", "refeicao", "sono"};
+    private static final VisualFrameProbe FRAME = new VisualFrameProbe();
+    private static volatile List<Worker> workers;
+    private static java.util.Map<String, byte[]> gallery;
+    private static final Vec3 CENTER = Vec3.atBottomCenterOf(STAGE.above());
+    private static int frame;
+    private static int ticks;
+    private static boolean requested;
+    private static int settle;
+    private static int preview;
+    private static int previewStep;
+    private static boolean finished;
+
+    private ProfessionalSkinsVisualCheck() {}
+
+    public static void tick(Minecraft client) {
+        if (client.getOverlay() != null || finished) return;
+        if (++ticks > 2000) throw new IllegalStateException("Professional skins gallery timed out at frame " + frame);
+        if (!requested) {
+            requested = true;
+            MilitaryCombatVisualCheck.verifyGraphicsStack(client);
+            client.options.hideGui = true;
+            server(client, ProfessionalSkinsVisualCheck::setup);
+        }
+        if (workers == null) return;
+        if (gallery == null) {
+            gallery = new java.util.HashMap<>();
+            for (var entry : SkinFiles.list()) {
+                if (!entry.id().startsWith("professional_")) continue;
+                try { gallery.put(entry.id(), SkinFiles.read(entry)); }
+                catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+            }
+        }
+        int first = (frame / VIEWS.length) * 3;
+        if (first == workers.size()) {
+            preview(client);
+            return;
+        }
+        if (client.screen != null) return;
+        int view = frame % VIEWS.length;
+        int yaw = switch (view) {
+            case 0, 4, 5, 6, 7 -> 180;
+            case 1 -> 0;
+            case 2 -> -90;
+            default -> 90;
+        };
+        if (settle == 0) {
+            settle = 8;
+            server(client, player -> camera(player, first, yaw, view));
+            return;
+        }
+        if (settle > 1) {
+            settle--;
+            return;
+        }
+        if (client.player.distanceToSqr(cameraPosition(yaw)) > .6
+                || Math.abs(net.minecraft.util.Mth.wrapDegrees(client.player.getYRot() - yaw)) > 2
+                || client.player.isUnderWater()) return;
+        var group = workers.subList(first, first + 3);
+        for (var worker : group) {
+            var actors = client.level.getEntitiesOfClass(Villager.class, client.player.getBoundingBox().inflate(25),
+                    entity -> entity.getUUID().equals(worker.id()));
+            byte[] png = VillagerSkinTextures.getPng(worker.id());
+            if (actors.isEmpty() || png == null) return;
+            var actor = actors.getFirst();
+            if (view == 4) actor.walkAnimation.update(.65F, 1F, 1F);
+            if (view == 5) {
+                if (worker.role() == MilitaryRole.KNIGHT && !actor.isPassenger()) return;
+                WorkerPose.receive(actor.getId(), worker.id(), worker.profession(), true, true, false,
+                        ItemStack.EMPTY, worker.role() == null ? "" : worker.role().label);
+            }
+            if (view == 6) {
+                if (!actor.isUsingItem()) {
+                    actor.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BREAD));
+                    actor.startUsingItem(InteractionHand.MAIN_HAND);
+                }
+                WorkerPose.receive(actor.getId(), worker.id(), worker.profession(), true, false, false,
+                        ItemStack.EMPTY, worker.role() == null ? "" : worker.role().label);
+            }
+            if (view == 7 && !actor.isSleeping()) return;
+            if (actor.distanceToSqr(CENTER) > 16) return;
+            check(Arrays.equals(png, gallery.get(worker.key())), "Server and gallery outfits differ: " + worker.key());
+        }
+        var filename = "profissoes-" + profile() + "-" + (1 + first / 3) + "-" + VIEWS[frame % VIEWS.length] + ".png";
+        if (FRAME.check(client, image -> {
+            VisualFrameProbe.save(image, filename);
+            return true;
+        })) {
+            frame++;
+            settle = 0;
+        }
+    }
+
+    private static void preview(Minecraft client) {
+        if (preview == workers.size()) {
+            finished = true;
+            System.out.println("Professional skins gallery verified 18 outfits, four angles, four poses and previews on " + profile());
+            client.stop();
+            return;
+        }
+        if (previewStep == 0 && client.screen == null) {
+            client.options.hideGui = false;
+            var home = home(preview);
+            server(client, player -> {
+                var level = player.level();
+                var position = Vec3.atBottomCenterOf(home.south(3).above());
+                player.teleportTo(level, position.x, position.y, position.z, Set.of(), 180, 15, true);
+                ForgeFixtures.useBlock(level.getBlockState(home), level, home, player, InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(home), Direction.UP, home, false));
+            });
+            previewStep++;
+            return;
+        }
+        if (!(client.screen instanceof AnchorScreen screen)) return;
+        if (previewStep == 1) {
+            if (++settle < 12) return;
+            int row = preview % 6;
+            double x = screen.screenX(screen.getGuiLeft() + 15);
+            double y = screen.screenY(screen.getGuiTop() + 79);
+            if (row == 5) {
+                screen.mouseScrolled(x, y, 0, -1);
+                row--;
+            }
+            var event = VisualTestInput.mouse(x, y + row * (screen.screenY(12) - screen.screenY(0)), 0);
+            check(screen.mouseClicked(event, false), "Could not select preview row " + preview);
+            screen.mouseReleased(event);
+            GuiRefinementCheck.click(screen, "Personalização");
+            GuiRefinementCheck.click(screen, "Alterar Skin");
+            previewStep++;
+            settle = 0;
+        } else {
+            var worker = workers.get(preview);
+            byte[] expected = VillagerSkinTextures.getPng(worker.id());
+            if (expected == null || !Arrays.equals(expected, previewPng(screen))) return;
+            if (++settle < 6) return;
+            var filename = "profissoes-" + profile() + "-previa-" + worker.key() + ".png";
+            if (FRAME.check(client, image -> {
+                VisualFrameProbe.save(image, filename);
+                return true;
+            })) {
+                preview++;
+                previewStep = 0;
+                settle = 0;
+                client.player.closeContainer();
+            }
+        }
+    }
+
+    private static byte[] previewPng(AnchorScreen screen) {
+        try {
+            var field = AnchorScreen.class.getDeclaredField("skinPreviewVillager");
+            field.setAccessible(true);
+            return field.get(screen) instanceof Villager entity ? VillagerSkinTextures.getPng(entity.getUUID()) : null;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static BlockPos home(int index) {
+        return STAGE.offset(index / 6 - 1, -1, -2);
+    }
+
+    private static String profile() {
+        return Boolean.getBoolean("kraftcity.militaryWithGraphics") ? "graficos" : "base";
+    }
+
+    private static void server(Minecraft client, java.util.function.Consumer<ServerPlayer> action) {
+        var server = client.getSingleplayerServer();
+        var id = client.player.getUUID();
+        server.execute(() -> action.accept(server.getPlayerList().getPlayer(id)));
+    }
+
+    private static void setup(ServerPlayer player) {
+        var level = player.level();
+        level.getGameRules().set(GameRules.SPAWN_MOBS, false, level.getServer());
+        ForgeFixtures.setDayTime(level, 2000);
+        player.setGameMode(GameType.CREATIVE);
+        player.getAbilities().flying = true;
+        player.onUpdateAbilities();
+        for (var position : BlockPos.betweenClosed(STAGE.offset(-8, 0, -5), STAGE.offset(29, 0, 22)))
+            level.setBlockAndUpdate(position, Blocks.SMOOTH_STONE.defaultBlockState());
+        var hired = new ArrayList<Worker>();
+        for (var profession : Profession.values()) {
+            if (profession == Profession.SOLDIER) continue;
+            hired.add(hire(player, profession, null, hired.size()));
+        }
+        for (var role : MilitaryRole.values()) hired.add(hire(player, Profession.SOLDIER, role, hired.size()));
+        workers = List.copyOf(hired);
+    }
+
+    private static Worker hire(ServerPlayer player, Profession profession, MilitaryRole role, int index) {
+        var level = player.level();
+        var display = STAGE.offset(15 + (index % 3) * 5, 1, index / 3 * 3);
+        var post = STAGE.offset(12 + index % 3 * 5, 0, index / 3 * 3);
+        var home = home(index);
+        if (index % 6 == 0) {
+            level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(15, 11);
+        }
+        level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
+        var resident = EntityType.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        resident.setAge(0);
+        resident.setNoAi(true);
+        resident.setPos(Vec3.atBottomCenterOf(post.above()));
+        level.addFreshEntity(resident);
+        var data = ResidenceData.get(level);
+        check("ok".equals(data.link(level, home, resident)), "Residence: " + profession);
+        var station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
+        station.setItem(31, new ItemStack(Items.EMERALD, 40));
+        player.setPos(resident.position());
+        var result = role == null ? Employment.hire(player, station, resident.getUUID(), profession)
+                : Employment.hireMilitary(player, station, resident.getUUID(), role);
+        check("ok".equals(result), "Contract: " + profession + " " + role + " " + result);
+        String key = ProfessionalSkins.key(profession, role);
+        var outfit = data.residentSkin(resident.getUUID());
+        check(outfit != null && outfit.key().equals(key), "Wrong default for " + profession + " " + role);
+        var center = Vec3.atBottomCenterOf(display);
+        if (role == MilitaryRole.WARRIOR) station.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
+        if (role == MilitaryRole.ARCHER) station.equipment.setItem(0, new ItemStack(Items.BOW));
+        if (role == MilitaryRole.KNIGHT) station.equipment.setItem(0,
+                new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get()));
+        if (role != null) Military.bind(station, resident);
+        resident.snapTo(center, 0, 0);
+        return new Worker(resident.getUUID(), key, profession, role);
+    }
+
+    private static Item tool(Worker worker) {
+        return switch (worker.profession()) {
+            case FARMER -> Items.IRON_HOE;
+            case BUTCHER, LUMBERJACK -> Items.IRON_AXE;
+            case SHEPHERD, BEEKEEPER -> Items.SHEARS;
+            case FISHERMAN -> Items.FISHING_ROD;
+            case BREEDER, BAKER -> Items.WHEAT;
+            case CONFECTIONER -> Items.SUGAR;
+            case GRILL_COOK -> Items.BEEF;
+            case BUILDER -> Items.OAK_PLANKS;
+            case COLLECTOR -> Items.OAK_LOG;
+            case WOLF_TRAINER -> Items.BONE;
+            case MINER -> Items.IRON_PICKAXE;
+            case AQUARIST -> Items.WATER_BUCKET;
+            case SOLDIER -> switch (worker.role()) {
+                case WARRIOR -> Items.IRON_SWORD;
+                case ARCHER -> Items.BOW;
+                case KNIGHT -> br.com.kraftcity.industry.IndustrialTools.SPEAR.get();
+            };
+        };
+    }
+
+    private static void camera(ServerPlayer player, int index, int yaw, int view) {
+        var level = player.level();
+        ForgeFixtures.setDayTime(level, view == 7 ? 16000 : 2000);
+        var center = CENTER;
+        if (view == 0) {
+            for (int x = -2; x <= 2; x += 2) {
+                for (int z = 0; z <= 1; z++)
+                    level.setBlockAndUpdate(STAGE.above().offset(x, 0, z), Blocks.AIR.defaultBlockState());
+            }
+        }
+        for (int i = 0; i < workers.size(); i++) {
+            var worker = (Villager) level.getEntity(workers.get(i).id());
+            if (worker == null) continue;
+            int offset = (i % 3 - 1) * 2;
+            boolean visible = i >= index && i < index + 3;
+            var position = visible ? center.add(yaw % 180 == 0 ? offset : 0, 0, yaw % 180 == 0 ? 0 : offset)
+                    : Vec3.atBottomCenterOf(STAGE.offset(15 + (i % 3) * 5, 1, i / 3 * 3));
+            if (worker.isSleeping()) worker.stopSleeping();
+            worker.stopUsingItem();
+            if (worker.isPassenger()) {
+                var horse = worker.getVehicle();
+                worker.stopRiding();
+                if (horse != null) horse.discard();
+            }
+            worker.setDeltaMovement(Vec3.ZERO);
+            worker.snapTo(position, 0, 0);
+            if (visible && view == 5) {
+                var detail = workers.get(i);
+                if (detail.role() == null) worker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(tool(detail)));
+                if (detail.role() == MilitaryRole.KNIGHT) {
+                    var horse = EntityType.HORSE.create(level, EntitySpawnReason.COMMAND);
+                    horse.setNoAi(true);
+                    horse.setTamed(true);
+                    horse.snapTo(position, 0, 0);
+                    level.addFreshEntity(horse);
+                    check(worker.startRiding(horse, true, false), "Knight could not mount in gallery");
+                    worker.swing(InteractionHand.MAIN_HAND, true);
+                } else if (detail.role() == MilitaryRole.ARCHER) worker.startUsingItem(InteractionHand.MAIN_HAND);
+                else worker.swing(InteractionHand.MAIN_HAND, true);
+            }
+            if (visible && view == 6) {
+                worker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BREAD));
+                worker.startUsingItem(InteractionHand.MAIN_HAND);
+            }
+            if (visible && view == 7) {
+                var bed = BlockPos.containing(position);
+                var state = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+                level.setBlockAndUpdate(bed, state.setValue(BedBlock.PART, BedPart.HEAD));
+                level.setBlockAndUpdate(bed.south(), state.setValue(BedBlock.PART, BedPart.FOOT));
+                worker.startSleeping(bed);
+            }
+            worker.setYHeadRot(0);
+            worker.setYBodyRot(0);
+        }
+        var camera = cameraPosition(yaw);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.teleportTo(level, camera.x, camera.y, camera.z, Set.of(), yaw, 0, true);
+    }
+
+    private static Vec3 cameraPosition(int yaw) {
+        var angle = Math.toRadians(yaw);
+        return CENTER.add(Math.sin(angle) * 6.3, .35, -Math.cos(angle) * 6.3);
+    }
+
+    private static void check(boolean value, String failure) {
+        if (!value) throw new IllegalStateException(failure);
+    }
+}

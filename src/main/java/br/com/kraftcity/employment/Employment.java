@@ -605,8 +605,8 @@ public final class Employment {
         villager.releasePoi(MemoryModuleType.JOB_SITE);villager.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
         villager.getBrain().eraseMemory(MemoryModuleType.JOB_SITE);villager.getBrain().eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
         payment.shrink(price);s.setChanged();
-        br.com.kraftcity.industry.ProfessionAppearance.update(level,s,villager);
         if (militaryRole != null) br.com.kraftcity.military.MilitaryRole.assign(s,militaryRole);
+        br.com.kraftcity.industry.ProfessionAppearance.update(level,s,villager);
         if(profession==Profession.SOLDIER)br.com.kraftcity.military.Military.trained(level,s,villager,player);else br.com.kraftcity.military.Military.residentHealth(level,villager);return "ok";
     }
 }

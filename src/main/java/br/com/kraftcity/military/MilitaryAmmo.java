@@ -24,7 +24,6 @@ import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -35,6 +34,7 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 final class MilitaryAmmo {
     static final int LIMIT = 50;
+    private static final int RESTOCK_AT = 15;
     private static final int LAST_SLOT = EmploymentData.PAYMENT;
     private enum Purpose { ARROWS, EXCESS, WEAPON, GEAR }
     private static final String WEAPON_NOTIFIED = "bow_shortage_reported";
@@ -43,6 +43,7 @@ final class MilitaryAmmo {
     private static final Map<Villager, Long> RETRY = new WeakHashMap<>();
     private static final Map<Villager, Map<BlockPos, Long>> UNREACHABLE = new WeakHashMap<>();
     private static final Map<Villager, Trip> TRIPS = new WeakHashMap<>();
+    private static final java.util.Set<Villager> REFILLING = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 
     private static final class Trip {
         final ProfessionalSupply.Source source;
@@ -76,22 +77,21 @@ final class MilitaryAmmo {
         return weapon.getItem() instanceof BowItem && Military.enchantment(level, Enchantments.INFINITY, weapon) > 0;
     }
 
-    static int slot(ServerLevel level, EmploymentData.Station post) {
-        boolean plainFirst = infinity(level, Military.weapon(post));
-        int first = -1;
+    static boolean usesInfinity(ServerLevel level, EmploymentData.Station post) {
+        return MilitaryRole.of(post) == MilitaryRole.ARCHER && infinity(level, Military.weapon(post));
+    }
+
+    static int slot(EmploymentData.Station post) {
         for (int slot = 0; slot < LAST_SLOT; slot++) {
-            var stack = post.getItem(slot);
-            if (!arrow(stack)) continue;
-            if (!plainFirst || stack.is(Items.ARROW)) return slot;
-            if (first < 0) first = slot;
+            if (arrow(post.getItem(slot))) return slot;
         }
-        return first;
+        return -1;
     }
 
     static void notice(ServerLevel level, EmploymentData.Station post, Villager worker) {
         var weapon = Military.weapon(post);
         if (MilitaryRole.of(post) != MilitaryRole.ARCHER || !Military.rangedWeapon(weapon)) return;
-        boolean ready = CrossbowItem.isCharged(weapon) || slot(level, post) >= 0;
+        boolean ready = CrossbowItem.isCharged(weapon) || usesInfinity(level, post) || slot(post) >= 0;
         if (ready != post.military.getBooleanOr(NOTIFIED, false)) return;
         if (ready) post.military.remove(NOTIFIED);
         else {
@@ -132,24 +132,35 @@ final class MilitaryAmmo {
         if (trip == null && now < RETRY.getOrDefault(worker, Long.MIN_VALUE)) return false;
         var weapon = Military.weapon(post);
         int stock = archer ? count(post) : LIMIT;
-        boolean plainOnly = archer && infinity(level, weapon);
-        int needed = LIMIT - stock;
-        if (needed > 0 && !Military.rangedWeapon(weapon)) needed = 0;
-        if (needed > 0 && plainOnly) {
-            int preferred = slot(level, post);
-            needed = preferred >= 0 && post.getItem(preferred).is(Items.ARROW) ? 0 : 1;
+        int needed = 0;
+        boolean infinite = archer && infinity(level, weapon);
+        if (!archer || infinite || stock >= LIMIT || !usableWeapon(weapon)) {
+            REFILLING.remove(worker);
+            if (infinite) needed = -stock;
+            else if (stock > LIMIT) needed = LIMIT - stock;
+        } else if (stock <= RESTOCK_AT || REFILLING.contains(worker)) {
+            needed = LIMIT - stock;
+        }
+        boolean needsGear = trip == null && wantsGear(post);
+        if ((trip != null || needed != 0 || needsGear) && archer && hasShot(level, post)
+                && (trip == null || worker.tickCount % 10 == 0) && !Military.mealIsSafe(level, post, worker)) {
+            if (trip != null) {
+                cancel(worker);
+                Military.resumeAfterAmmo(post, worker);
+            }
+            return false;
         }
         if (trip != null) {
             boolean valid = ProfessionalSupply.valid(level, trip.source) && switch (trip.purpose) {
                 case EXCESS -> needed < 0;
-                case ARROWS -> needed > 0 && stocked(level, worker, trip.source, post, plainOnly);
+                case ARROWS -> needed > 0 && stocked(level, worker, trip.source, post);
                 case GEAR -> gearIn(level, worker, trip.source, post, false)
-                        || needed > 0 && stocked(level, worker, trip.source, post, plainOnly);
+                        || needed > 0 && stocked(level, worker, trip.source, post);
                 case WEAPON -> false;
             };
             if (valid) {
                 if (DiscardLids.accessible(level, worker, trip.source.pos())) {
-                    if (!transfer(level, post, worker, trip, plainOnly, needed))
+                    if (!transfer(level, post, worker, trip, needed))
                         avoid(worker, trip.source.pos(), now);
                 } else if (move(level, post, worker, trip)) return true;
                 else avoid(worker, trip.source.pos(), now);
@@ -165,23 +176,26 @@ final class MilitaryAmmo {
             var pos = DiscardBinding.boundPosition(level, post);
             if (pos == null || avoiding(worker, pos, now) || claimed(worker,pos)
                     || !DiscardChests.accepts(level, post, worker, pos, excess(post, -needed))) return false;
-            return start(level, post, worker, new Trip(post, new ProfessionalSupply.Source(post, pos), Purpose.EXCESS, now), plainOnly, needed);
+            return start(level, post, worker, new Trip(post, new ProfessionalSupply.Source(post, pos), Purpose.EXCESS, now), needed);
         }
-        boolean needsGear = wantsGear(post);
         if (needed == 0 && !needsGear) return false;
         for (var source : sources(level,post)) {
             if (avoiding(worker,source.pos(),now) || claimed(worker,source.pos())) continue;
             boolean gear = needsGear && gearIn(level,worker,source,post,false);
-            if (!gear && (needed == 0 || !stocked(level,worker,source,post,plainOnly))) continue;
+            if (!gear && (needed == 0 || !stocked(level,worker,source,post))) continue;
             var purpose = gear ? Purpose.GEAR : Purpose.ARROWS;
-            if (start(level,post,worker,new Trip(post,source,purpose,now),plainOnly,needed)) return true;
+            if (start(level,post,worker,new Trip(post,source,purpose,now),needed)) {
+                if (needed > 0) REFILLING.add(worker);
+                return true;
+            }
         }
+        REFILLING.remove(worker);
         return false;
     }
 
     static boolean hasShot(ServerLevel level, EmploymentData.Station post) {
         var weapon = Military.weapon(post);
-        return usableWeapon(weapon) && (CrossbowItem.isCharged(weapon) || slot(level, post) >= 0);
+        return usableWeapon(weapon) && (CrossbowItem.isCharged(weapon) || usesInfinity(level, post) || slot(post) >= 0);
     }
 
     private static boolean usableWeapon(ItemStack weapon) {
@@ -246,7 +260,7 @@ final class MilitaryAmmo {
         if (trip != null) {
             if (ProfessionalSupply.valid(level, trip.source) && gearIn(level, worker, trip.source, post, true)) {
                 if (DiscardLids.accessible(level, worker, trip.source.pos())) {
-                    if (transfer(level, post, worker, trip, false, 0)) {
+                    if (transfer(level, post, worker, trip, 0)) {
                         cancel(worker);
                         RETRY.remove(worker);
                         Military.resumeAfterAmmo(post, worker);
@@ -261,7 +275,7 @@ final class MilitaryAmmo {
         RETRY.put(worker, now + 80 + Math.floorMod(worker.getId(), 21));
         for (var source : sources(level,post)) {
             if (!avoiding(worker, source.pos(), now) && !claimed(worker,source.pos()) && gearIn(level, worker, source, post, true)
-                    && start(level, post, worker, new Trip(post, source, Purpose.WEAPON, now), false, 0)) {
+                    && start(level, post, worker, new Trip(post, source, Purpose.WEAPON, now), 0)) {
                 if (Military.rangedWeapon(Military.weapon(post))) {
                     RETRY.remove(worker);
                     Military.resumeAfterAmmo(post, worker);
@@ -333,10 +347,10 @@ final class MilitaryAmmo {
     }
 
     private static boolean start(ServerLevel level, EmploymentData.Station post, Villager worker,
-                                 Trip trip, boolean plainOnly, int needed) {
+                                 Trip trip, int needed) {
         long now = level.getGameTime();
         if (DiscardLids.accessible(level, worker, trip.source.pos())) {
-            if (transfer(level, post, worker, trip, plainOnly, needed)) return true;
+            if (transfer(level, post, worker, trip, needed)) return true;
             avoid(worker, trip.source.pos(), now);
             return false;
         }
@@ -406,23 +420,23 @@ final class MilitaryAmmo {
     }
 
     private static boolean stocked(ServerLevel level, Villager worker, ProfessionalSupply.Source source,
-                                   EmploymentData.Station post, boolean plainOnly) {
+                                   EmploymentData.Station post) {
         var handler = inventory(level, worker, source);
         if (handler == null) return false;
         for (int slot = 0; slot < handler.getSlots(); slot++) {
             var stack = handler.getStackInSlot(slot);
-            if (arrow(stack) && (!plainOnly || stack.is(Items.ARROW)) && MilitaryLoot.capacity(post, stack) > 0
+            if (arrow(stack) && MilitaryLoot.capacity(post, stack) > 0
                     && !handler.extractItem(slot, 1, true).isEmpty()) return true;
         }
         return false;
     }
 
     private static boolean transfer(ServerLevel level, EmploymentData.Station post, Villager worker, Trip trip,
-                                    boolean plainOnly, int needed) {
+                                    int needed) {
         BlockPos pos = trip.source.pos();
         if (trip.purpose == Purpose.EXCESS) {
             int before = count(post);
-            DiscardChests.deposit(level, post, worker, pos, excess(post, before - LIMIT), "archer_ammo");
+            DiscardChests.deposit(level, post, worker, pos, excess(post, -needed), "archer_ammo");
             return count(post) < before;
         }
         var actor = IndustrialWork.actor(level, post, worker);
@@ -434,10 +448,11 @@ final class MilitaryAmmo {
         var handler = inventory(level, worker, trip.source);
         if (handler == null) return false;
         boolean equipped = trip.purpose != Purpose.ARROWS && takeGear(level,post,handler,pos,trip.purpose);
+        if (equipped && usesInfinity(level, post)) needed = 0;
         int taken = 0;
         for (int slot = 0; slot < handler.getSlots() && taken < needed; slot++) {
             var sample = handler.getStackInSlot(slot);
-            if (!arrow(sample) || plainOnly && !sample.is(Items.ARROW)) continue;
+            if (!arrow(sample)) continue;
             int amount = Math.min(needed - taken, MilitaryLoot.capacity(post, sample));
             if (amount <= 0) continue;
             var extracted = handler.extractItem(slot, amount, false);

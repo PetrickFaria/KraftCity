@@ -458,7 +458,7 @@ public final class Military {
         var weapon=weapon(station);
         boolean ranged=weapon.getItem() instanceof BowItem||weapon.getItem() instanceof CrossbowItem;
         double reach=weapon.getItem() instanceof BowItem?BOW_RANGE*BOW_RANGE:36;
-        if(visible&&ranged&&distance<=reach&&(MilitaryAmmo.slot((ServerLevel) soldier.level(),station)>=0||CrossbowItem.isCharged(weapon)))return true;
+        if(visible&&ranged&&distance<=reach&&MilitaryAmmo.hasShot((ServerLevel) soldier.level(),station))return true;
         var mount = MilitaryMount.ridden(soldier);
         if (mount == null) return area.canReach(soldier,target.position());
         return visible || MilitaryMount.canApproach(mount, area, target);
@@ -772,7 +772,9 @@ public final class Military {
         heal(l,v);
         var navigation=v.getNavigation();
         if (MilitaryAmmo.travelling(v)) {
-            if (target(l,s,v) == null && MilitaryAmmo.tick(l,s,v)) return;
+            var threat = MilitaryRole.of(s) == MilitaryRole.ARCHER
+                    ? dutyThreat(l,s,v,area,false) : target(l,s,v);
+            if (threat == null && MilitaryAmmo.tick(l,s,v)) return;
             MilitaryAmmo.cancel(v);
             resumeAfterAmmo(s,v);
         }
@@ -1066,7 +1068,7 @@ public final class Military {
         boolean ranged=rangedWeapon(weapon);
         faceThreat(v,t,ranged||distance<=4);
         boolean stationary=!travelling&&rangedGuard(s,weapon)&&(onDuty(l,s)||stationaryArcher(s))&&!Employment.fleeing(v);
-        boolean loaded=ranged&&(MilitaryAmmo.slot(l,s)>=0||weapon.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(weapon));
+        boolean loaded=ranged&&MilitaryAmmo.hasShot(l,s);
         if(stationary){
             MilitaryLoot.finish(v);
             var post=guardPost(s);
@@ -1202,7 +1204,10 @@ public final class Military {
         if(l.getGameTime()-s.military.getLongOr("drawAt", 0L)<load
             ||weapon.getItem() instanceof BowItem&&l.getGameTime()<MilitaryBow.readyAt(s,v)
             ||crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L))return;
-        int slot=MilitaryAmmo.slot(l,s);if(slot<0)return;var ammunition=s.getItem(slot);boolean infinity=MilitaryAmmo.infinity(l,weapon)&&ammunition.is(Items.ARROW);
+        boolean infinity=MilitaryAmmo.usesInfinity(l,s);
+        int slot=infinity?-1:MilitaryAmmo.slot(s);
+        if(!infinity&&slot<0)return;
+        var ammunition=infinity?new ItemStack(Items.ARROW):s.getItem(slot);
         int shots=weapon.getItem() instanceof CrossbowItem&&enchantment(l,Enchantments.MULTISHOT,weapon)>0?3:1;
         int fired=0;
         for(int i=0;i<shots;i++){

@@ -134,6 +134,7 @@ public final class MilitaryEvents {
 
     @SubscribeEvent
     public void riderDamageApplied(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event) {
+        CreeperRetaliation.damaged(event);
         if (!(event.getEntity() instanceof Villager rider) || !(rider.level() instanceof ServerLevel)
                 || !rider.isAlive()) return;
         var horse = MilitaryMount.ridden(rider);

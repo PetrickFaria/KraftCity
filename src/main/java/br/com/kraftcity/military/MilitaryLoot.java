@@ -125,7 +125,8 @@ final class MilitaryLoot {
             var stack = item.getItem();
             int room = capacity(station, stack);
             if (MilitaryRole.of(station) == MilitaryRole.ARCHER && MilitaryAmmo.arrow(stack))
-                room = Math.min(room, MilitaryAmmo.LIMIT - MilitaryAmmo.count(station));
+                room = MilitaryAmmo.usesInfinity(level, station) ? 0
+                        : Math.min(room, MilitaryAmmo.LIMIT - MilitaryAmmo.count(station));
             boolean combatLoot = MilitaryDropOrigin.combatLoot(item);
             if(!item.isAlive()||!MilitaryDropOrigin.belongsTo(item,soldier)||item.hasPickUpDelay()
                 ||!MilitaryDropOrigin.within(station,item)||room<=0||specialized.test(item)||!combatLoot&&blocked(homes,point))continue;

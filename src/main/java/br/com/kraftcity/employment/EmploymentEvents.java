@@ -72,8 +72,11 @@ public final class EmploymentEvents {
     }
 
     public boolean protectResidentsFromCreepers(LivingChangeTargetEvent event) {
-        return event.getEntity() instanceof Creeper creeper && creeper.level() instanceof ServerLevel level
-                && ResidentThreats.protectedFromCreeper(level, event.getNewAboutToBeSetTarget());
+        return event.getEntity() instanceof net.minecraft.world.entity.Mob creeper
+                && br.com.kraftcity.military.MilitaryHostility.creeper(creeper)
+                && creeper.level() instanceof ServerLevel level
+                && ResidentThreats.protectedFromCreeper(level, event.getNewAboutToBeSetTarget())
+                && !br.com.kraftcity.military.CreeperRetaliation.permits(creeper, event.getNewAboutToBeSetTarget());
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void survival(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event){

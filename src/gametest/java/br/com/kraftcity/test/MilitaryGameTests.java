@@ -443,15 +443,43 @@ public final class MilitaryGameTests {
                 .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
                     "Archer did not return from the deposit"))
                 .thenExecute(() -> {
-                    f.s.setItem(0, ItemStack.EMPTY);
+                    f.s.setItem(0, new ItemStack(Items.ARROW,16));
                     f.s.setItem(1, ItemStack.EMPTY);
-                    privateStock.setItem(0,new ItemStack(Items.ARROW,15));
-                    for (int slot = 1; slot < privateStock.getContainerSize(); slot++) privateStock.setItem(slot,ItemStack.EMPTY);
+                    privateStock.clearContent();
+                    privateStock.setItem(0,new ItemStack(Items.ARROW,12));
+                })
+                .thenIdle(115)
+                .thenExecute(() -> {
+                    check(f.s.countItem(Items.ARROW)==16 && privateStock.countItem(Items.ARROW)==12,
+                            "Archer restocked above the threshold");
+                    f.s.getItem(0).shrink(1);
                 })
                 .thenWaitUntil(() -> check(f.s.countItem(Items.ARROW) == 50 && privateStock.isEmpty()
-                        && sharedStock.countItem(Items.ARROW) == 29, "Archer did not top up from the private and shared barrels"))
+                        && sharedStock.countItem(Items.ARROW) == 41, "A partial withdrawal ended the refill too early"))
                 .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
                     "Archer did not return after restocking"))
+                .thenExecute(() -> {
+                    f.s.setItem(0, new ItemStack(Items.ARROW,27));
+                    f.s.setItem(1, ItemStack.EMPTY);
+                    sharedStock.clearContent();
+                })
+                .thenExecute(() -> {
+                    var infinite = new ItemStack(Items.BOW);
+                    infinite.enchant(ForgeFixtures.enchantment(f.l, Enchantments.INFINITY), 1);
+                    f.s.equipment.setItem(0, infinite);
+                })
+                .thenWaitUntil(() -> check(f.s.countItem(Items.ARROW)==0 && privateStock.countItem(Items.ARROW)==27
+                        && sharedStock.isEmpty(), "Infinity did not deposit all physical arrows"))
+                .thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < .005,
+                        "Infinity archer did not return from deposit"))
+                .thenIdle(80)
+                .thenExecute(() -> {
+                    check(f.s.countItem(Items.ARROW)==0 && privateStock.countItem(Items.ARROW)==27,
+                            "Infinity archer collected ammunition again");
+                    f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+                })
+                .thenWaitUntil(() -> check(f.s.countItem(Items.ARROW)==27 && privateStock.isEmpty(),
+                        "Ordinary bow did not restore normal restocking"))
                 .thenExecute(() -> { f.v.discard(); area.release(); }).thenSucceed();
         });
     }
@@ -522,7 +550,14 @@ public final class MilitaryGameTests {
         Military.combat(f.l,f.s,f.v,enemy);
         check(f.s.countItem(Items.SPECTRAL_ARROW)==8 && f.s.countItem(Items.ARROW)==1 && bow.getDamageValue()==1,
             "Infinity selected the spectral stack or consumed the ordinary arrow");
+        f.s.setItem(0, ItemStack.EMPTY);
         f.s.setItem(1, ItemStack.EMPTY);
+        f.s.military.remove("bowReadyAt");
+        f.v.getPersistentData().remove("KraftCityBowReadyAt");
+        f.s.military.putLong("drawAt", f.l.getGameTime()-30);
+        Military.combat(f.l,f.s,f.v,enemy);
+        check(bow.getDamageValue()==2 && f.s.countItem(Items.ARROW)==0, "Infinity could not shoot from zero arrows");
+        f.s.setItem(0, new ItemStack(Items.SPECTRAL_ARROW,8));
         f.s.military.remove("bowReadyAt");
         f.v.getPersistentData().remove("KraftCityBowReadyAt");
         var crossbow = new ItemStack(Items.CROSSBOW);
@@ -535,6 +570,40 @@ public final class MilitaryGameTests {
         enemy.discard();
         f.v.discard();
         h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=200, environment="residenciasaldeoes:batch/creeper_archer")
+    public static void charged_creeper_retaliates_against_its_actual_archer(GameTestHelper h) {
+        var f = fixture(h, 33, BlockPos.ZERO, MilitaryRole.ARCHER);
+        clearTestHostiles(f);
+        protectionFloor(f,-10,10);
+        mode(f, Military.Mode.GUARD);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(ForgeFixtures.enchantment(f.l, Enchantments.INFINITY), 1);
+        f.s.equipment.setItem(0,bow);
+        Military.bind(f.s,f.v);
+        var creeper = mob(f,EntityType.CREEPER,5);
+        creeper.thunderHit(f.l, EntityType.LIGHTNING_BOLT.create(f.l,net.minecraft.world.entity.EntitySpawnReason.COMMAND));
+        check(creeper.isPowered(), "The test Creeper was not charged");
+        creeper.clearFire();
+        creeper.invulnerableTime = 0;
+        creeper.setHealth(creeper.getMaxHealth());
+        float health = creeper.getHealth();
+        double distance = creeper.distanceToSqr(f.v);
+        f.s.military.putLong("drawAt", f.l.getGameTime()-30);
+        Military.combat(f.l,f.s,f.v,creeper);
+        check(bow.getDamageValue()==1 && Military.authorized(f.l,f.s,f.v,creeper),
+                "The test archer did not fire an authorized arrow");
+        h.startSequence().thenWaitUntil(() ->
+            check(creeper.getHealth()<health, "The arrow missed the charged Creeper"))
+          .thenExecute(() -> creeper.setNoAi(false))
+          .thenWaitUntil(() -> {
+            check(creeper.getTarget()==f.v, "The Creeper did not retaliate against the arrow owner");
+            check(creeper.distanceToSqr(f.v)<distance-5, "The Creeper did not use its navigation to approach");
+        }).thenExecute(() -> {
+            MilitaryRole.assign(f.s, MilitaryRole.WARRIOR);
+        }).thenWaitUntil(() -> check(creeper.getTarget()!=f.v, "The Creeper retained an invalid retaliation target"))
+          .thenExecute(() -> { creeper.discard(); f.v.discard(); }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/military_logistics_mending")

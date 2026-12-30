@@ -125,6 +125,10 @@ public final class VisualClientCheck {
             else br.com.kraftcity.test.MilitaryCombatVisualCheck.tick(mc);
             return;
         }
+        if (Boolean.getBoolean("kraftcity.professionalSkinsVisual")) {
+            br.com.kraftcity.test.ProfessionalSkinsVisualCheck.tick(mc);
+            return;
+        }
         if (Boolean.getBoolean("kraftcity.herdPagesOnly")) {
             br.com.kraftcity.test.IndustryVisualCheck.herdPagesOnly(mc, Boolean.getBoolean("residencias.visualRestore"));
             return;
@@ -508,6 +512,7 @@ public final class VisualClientCheck {
         var worlds = mc.createWorldOpenFlows();
         String fixture = Boolean.getBoolean("kraftcity.militaryCombatPoses") ? "military-combat-visual"
                 : Boolean.getBoolean("kraftcity.workerLocatorVisual") ? "worker-locator-visual" : "visual-check";
+        if (Boolean.getBoolean("kraftcity.professionalSkinsVisual")) fixture = "professional-outfits-visual";
         if (Boolean.getBoolean("kraftcity.jadeFullness")) fixture = "jade-fullness-visual";
         if (!System.getProperty("kraftcity.emeraldArchitecture", "").isEmpty()) fixture = "emerald-architecture-visual";
         if (Boolean.getBoolean("residencias.visualRestore")) {

@@ -332,7 +332,7 @@ public final class MilitaryCombatVisualCheck {
         }
     }
 
-    private static void verifyGraphicsStack(Minecraft client) {
+    public static void verifyGraphicsStack(Minecraft client) {
         if (!Boolean.getBoolean("kraftcity.militaryWithGraphics")) return;
         for (var mod : List.of("sodium", "iris", "entity_model_features", "entity_texture_features"))
             check(ModList.get().isLoaded(mod), "Missing graphics mod " + mod);
