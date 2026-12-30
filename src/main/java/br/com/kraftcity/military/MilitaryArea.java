@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 
 final class MilitaryArea {
     private static final java.util.function.Predicate<Vec3> UNRESTRICTED=point->true;
+    private static final java.util.function.Predicate<Path> ANY_WALKING_PATH=path->true;
     private static final Map<Villager,Map<BlockPos,Long>> FAILED_ROUTES=new WeakHashMap<>();
     private static final Map<Villager,Long> RESIDENCE_RETRY=new WeakHashMap<>();
     private static final Map<Villager,Long> GUARD_RETRY=new WeakHashMap<>();
@@ -322,20 +323,40 @@ final class MilitaryArea {
         return move(soldier,destination,speed,UNRESTRICTED);
     }
 
+    boolean walkToGuardDiscard(Villager guard,Vec3 destination){
+        return move(guard,destination,WALK,UNRESTRICTED,path->{
+            if(!path.canReach())return false;
+            int previousY=guard.getBlockY();
+            // An abrupt drop can be accepted by the ground navigator even though a guard
+            // standing on the top of a narrow post cannot take its first step onto that route.
+            for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
+                int y=path.getNode(i).y;
+                if(previousY-y>1)return false;
+                previousY=y;
+            }
+            return true;
+        });
+    }
+
     boolean move(Villager soldier,Vec3 destination,double speed,java.util.function.Predicate<Vec3> allowed){
+        return move(soldier,destination,speed,allowed,ANY_WALKING_PATH);
+    }
+
+    private boolean move(Villager soldier,Vec3 destination,double speed,java.util.function.Predicate<Vec3> allowed,
+                         java.util.function.Predicate<Path> permittedPath){
         if(!contains(destination)||!allowed.test(destination))return false;
         var pos=BlockPos.containing(destination);
         if(!soldier.level().hasChunkAt(pos))return false;
         var navigation=soldier.getNavigation();
         var current=navigation.getPath();
-        if(!navigation.isDone()&&current!=null&&pos.equals(current.getTarget())&&loaded(soldier,current)
+        if(!navigation.isDone()&&current!=null&&pos.equals(current.getTarget())&&permittedPath.test(current)&&loaded(soldier,current)
             &&safeNodes(current,soldier.position(),allowed)&&(permits(current)||!contains(soldier.position())&&enters(current))){
             navigation.setSpeedModifier(speed);
             return true;
         }
         ensureGroundContact(soldier);
         Path path=route(soldier,pos);
-        return path!=null&&path.canReach()&&loaded(soldier,path)&&safeNodes(path,soldier.position(),allowed)&&(permits(path)||!contains(soldier.position())&&enters(path))
+        return path!=null&&path.canReach()&&permittedPath.test(path)&&loaded(soldier,path)&&safeNodes(path,soldier.position(),allowed)&&(permits(path)||!contains(soldier.position())&&enters(path))
             &&navigation.moveTo(path,speed);
     }
     private static Path route(Villager soldier,BlockPos destination){

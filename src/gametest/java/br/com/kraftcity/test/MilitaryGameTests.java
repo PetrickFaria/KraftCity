@@ -768,6 +768,65 @@ public final class MilitaryGameTests {
                 .thenExecute(f.v::discard).thenSucceed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1800, environment="residenciasaldeoes:batch/archer_raised_guard_discard")
+    public static void raised_guard_uses_the_ladder_to_discard_and_waits_if_it_is_blocked(GameTestHelper h) {
+        var island = new IsolatedGameTestArea(h, new BlockPos(563200, 0, 163840));
+        var origin = h.absolutePos(new BlockPos(8, 34, 8)).offset(island.offset);
+        island.include(origin.offset(-9, -3, -9), origin.offset(9, 3, 9));
+        island.whenReady(h, () -> {
+            var f = fixture(h, 34, island.offset, MilitaryRole.ARCHER);
+            for (var pos : BlockPos.betweenClosed(f.p.offset(-5,-3,-5), f.p.offset(5,-3,5))) {
+                f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(pos.above(2), Blocks.AIR.defaultBlockState());
+            }
+            for (int down = 1; down <= 2; down++) f.l.setBlockAndUpdate(f.p.below(down), Blocks.STONE.defaultBlockState());
+            var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH);
+            for (int down = 0; down <= 2; down++) f.l.setBlockAndUpdate(f.p.north().below(down), ladder);
+            var chest = f.p.south().below(2);
+            f.l.setBlockAndUpdate(chest, Blocks.BARREL.defaultBlockState());
+            linkMilitaryBarrel(f, f.s, chest);
+            var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) f.l.getBlockEntity(chest);
+            var facing = Direction.SOUTH;
+            f.l.setBlockAndUpdate(f.p, f.l.getBlockState(f.p).setValue(WorkBlock.FACING, facing));
+            mode(f, Military.Mode.GUARD);
+            f.s.military.putString("shift", "INTEGRAL");
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 48));
+            f.s.setItem(1, new ItemStack(Items.SLIME_BALL, 5));
+            f.v.setNoAi(false);
+            var center = Vec3.atBottomCenterOf(f.p.above());
+            java.util.function.Consumer<String> steady = phase -> {
+                check(f.v.distanceToSqr(center) < 1e-8, phase + ": guard left the post: " + f.v.position());
+                check(f.v.getNavigation().isDone(), phase + ": guard accepted a walking path while idle");
+                float yaw = facing.toYRot();
+                check(Math.abs(net.minecraft.util.Mth.wrapDegrees(f.v.yBodyRot - yaw)) < .1F
+                        && Math.abs(net.minecraft.util.Mth.wrapDegrees(f.v.getYHeadRot() - yaw)) < .1F,
+                        phase + ": guard turned while idle: body=" + f.v.yBodyRot + " head=" + f.v.getYHeadRot());
+            };
+            h.startSequence().thenWaitUntil(() -> check(f.s.getItem(1).isEmpty()
+                    && barrel.getItem(0).is(Items.SLIME_BALL) && barrel.getItem(0).getCount() == 5,
+                    "Guard did not carry the five slimeballs down the ladder: " + f.v.position()))
+                    .thenWaitUntil(() -> check(f.v.distanceToSqr(center) < 1e-8, "Guard did not return from the barrel"))
+                    .thenIdle(3).thenExecuteFor(220, () -> steady.accept("after deposit"))
+                    .thenExecute(() -> {
+                        for (int down = 0; down <= 2; down++) f.l.removeBlock(f.p.north().below(down), false);
+                        f.s.setItem(1, new ItemStack(Items.SLIME_BALL, 2));
+                    }).thenExecuteFor(440, () -> steady.accept("with the ladder removed"))
+                    .thenExecute(() -> {
+                        check(f.s.getItem(1).getCount() == 2 && barrel.getItem(0).getCount() == 5,
+                                "An unreachable barrel changed inventories");
+                        for (int down = 0; down <= 2; down++) f.l.setBlockAndUpdate(f.p.north().below(down), ladder);
+                    }).thenWaitUntil(() -> check(f.s.getItem(1).isEmpty() && barrel.getItem(0).getCount() == 7,
+                            "Restoring the ladder did not resume the deposit"))
+                    .thenWaitUntil(() -> check(f.v.distanceToSqr(center) < 1e-8, "Guard did not return after the restored route"))
+                    .thenIdle(3).thenExecuteFor(220, () -> steady.accept("after deposit"))
+                    .thenExecute(() -> {
+                        f.v.discard();
+                        island.release();
+                    }).thenSucceed();
+        });
+    }
+
     private static void linkMilitaryBarrel(F f, EmploymentData.Station post, BlockPos pos) {
         var id = UUID.randomUUID();
         br.com.kraftcity.persistence.KraftBlockMetadata.get(f.l.getBlockEntity(pos))
