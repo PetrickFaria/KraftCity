@@ -7,6 +7,7 @@ import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.kraftcity.military.Military;
 import br.com.kraftcity.military.MilitaryRole;
+import br.com.kraftcity.logistics.LimitViews;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.client.AnchorScreen;
@@ -14,6 +15,8 @@ import br.com.residenciasaldeoes.client.SkinFiles;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
 import br.com.residenciasaldeoes.data.ProfessionalSkins;
 import br.com.residenciasaldeoes.data.ResidenceData;
+import br.com.residenciasaldeoes.network.ModNetwork;
+import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +30,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
@@ -39,7 +43,12 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
+@EventBusSubscriber(modid="residenciasaldeoes", value=Dist.CLIENT)
 public final class ProfessionalSkinsVisualCheck {
     private record Worker(UUID id, String key, Profession profession, MilitaryRole role) {}
     private static final BlockPos STAGE = new BlockPos(8, -59, 8);
@@ -55,6 +64,8 @@ public final class ProfessionalSkinsVisualCheck {
     private static int preview;
     private static int previewStep;
     private static boolean finished;
+    private static String requestedFrame;
+    private static boolean frameCaptured;
 
     private ProfessionalSkinsVisualCheck() {}
 
@@ -65,6 +76,7 @@ public final class ProfessionalSkinsVisualCheck {
             requested = true;
             MilitaryCombatVisualCheck.verifyGraphicsStack(client);
             client.options.hideGui = true;
+            client.options.fov().set(53);
             server(client, ProfessionalSkinsVisualCheck::setup);
         }
         if (workers == null) return;
@@ -122,15 +134,15 @@ public final class ProfessionalSkinsVisualCheck {
                 WorkerPose.receive(actor.getId(), worker.id(), worker.profession(), true, false, false,
                         ItemStack.EMPTY, worker.role() == null ? "" : worker.role().label);
             }
-            if (view == 7 && !actor.isSleeping()) return;
+            if (view == 7 && !actor.isSleeping()) {
+                actor.setSleepingPos(actor.blockPosition());
+                actor.setPose(Pose.SLEEPING);
+            }
             if (actor.distanceToSqr(CENTER) > 16) return;
             check(Arrays.equals(png, gallery.get(worker.key())), "Server and gallery outfits differ: " + worker.key());
         }
         var filename = "profissoes-" + profile() + "-" + (1 + first / 3) + "-" + VIEWS[frame % VIEWS.length] + ".png";
-        if (FRAME.check(client, image -> {
-            VisualFrameProbe.save(image, filename);
-            return true;
-        })) {
+        if (capture(filename)) {
             frame++;
             settle = 0;
         }
@@ -179,15 +191,33 @@ public final class ProfessionalSkinsVisualCheck {
             if (expected == null || !Arrays.equals(expected, previewPng(screen))) return;
             if (++settle < 6) return;
             var filename = "profissoes-" + profile() + "-previa-" + worker.key() + ".png";
-            if (FRAME.check(client, image -> {
-                VisualFrameProbe.save(image, filename);
-                return true;
-            })) {
+            if (capture(filename)) {
                 preview++;
                 previewStep = 0;
                 settle = 0;
                 client.player.closeContainer();
             }
+        }
+    }
+
+    private static boolean capture(String name) {
+        if (frameCaptured) {
+            frameCaptured = false;
+            return true;
+        }
+        requestedFrame = name;
+        return false;
+    }
+
+    @SubscribeEvent
+    public static void rendered(RenderFrameEvent.Post event) {
+        String filename = requestedFrame;
+        if (filename != null && FRAME.check(Minecraft.getInstance(), image -> {
+            VisualFrameProbe.save(image, filename);
+            return true;
+        })) {
+            requestedFrame = null;
+            frameCaptured = true;
         }
     }
 
@@ -230,6 +260,8 @@ public final class ProfessionalSkinsVisualCheck {
             hired.add(hire(player, profession, null, hired.size()));
         }
         for (var role : MilitaryRole.values()) hired.add(hire(player, Profession.SOLDIER, role, hired.size()));
+        VillagerResidenceEvents.syncPreviews(player);
+        br.com.kraftcity.industry.IndustryNetwork.sendBounds(player);
         workers = List.copyOf(hired);
     }
 
@@ -241,6 +273,7 @@ public final class ProfessionalSkinsVisualCheck {
         if (index % 6 == 0) {
             level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
             ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(15, 11);
+            ModNetwork.setPreviewMode(player, level.dimension().identifier(), home, LimitViews.Mode.OFF);
         }
         level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
         var resident = EntityType.VILLAGER.create(level, EntitySpawnReason.COMMAND);
@@ -256,6 +289,7 @@ public final class ProfessionalSkinsVisualCheck {
         var result = role == null ? Employment.hire(player, station, resident.getUUID(), profession)
                 : Employment.hireMilitary(player, station, resident.getUUID(), role);
         check("ok".equals(result), "Contract: " + profession + " " + role + " " + result);
+        LimitViews.set(station, LimitViews.Mode.OFF);
         String key = ProfessionalSkins.key(profession, role);
         var outfit = data.residentSkin(resident.getUUID());
         check(outfit != null && outfit.key().equals(key), "Wrong default for " + profession + " " + role);
