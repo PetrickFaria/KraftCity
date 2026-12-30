@@ -25,6 +25,13 @@ public abstract class MilitaryEquipmentMixin {
         var v=(LivingEntity)(Object)this;if(v.level().isClientSide()||!Military.isSoldier(v))return;var stack=v.getItemBySlot(EquipmentSlot.HEAD);
         if(wears(stack,EquipmentSlot.HEAD,source))stack.hurtAndBreak(Math.max(1,(int)(damage/4)),v, EquipmentSlot.HEAD);var s=Military.station(v);if(s!=null)s.setChanged();
     }
+    @ModifyArg(method="applyItemBlocking", at=@At(value="INVOKE", target="Ljava/lang/Math;acos(D)D"))
+    private double kraftcity$shieldAngle(double cosine) {
+        // The vanilla float look vector can put a directly rearward attack just below -1.
+        // Keep acos finite so the shield's damage reduction can enforce its blocking angle.
+        return Military.isSoldier((LivingEntity) (Object) this) ? Math.clamp(cosine, -1.0, 1.0) : cosine;
+    }
+
     @Redirect(method="applyItemBlocking",at=@At(value="INVOKE",target=
             "Lnet/minecraft/world/item/component/BlocksAttacks;hurtBlockingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/InteractionHand;FI)V"))
     private void kraftcity$shieldWear(BlocksAttacks shield,Level level,ItemStack stack,LivingEntity user,

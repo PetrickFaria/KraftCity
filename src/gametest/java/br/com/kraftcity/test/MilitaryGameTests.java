@@ -1087,12 +1087,23 @@ public final class MilitaryGameTests {
             mount[0].hurtServer(f.l, f.l.damageSources().mobAttack(opponent), 4);
             check(f.v.getHealth() == health && mount[0].getHealth() == health && shield.getDamageValue() == wear + 5,
                     "Mounted shield did not block frontal melee damage");
+        }).thenIdle(12)
+          .thenWaitUntil(() -> check(f.v.isBlocking(), "Knight did not resume guarding after the melee test"))
+          .thenExecute(() -> {
             var rear = mob(f, EntityType.ZOMBIE, 0);
-            rear.setPos(f.v.position().subtract(opponent.position().subtract(f.v.position()).normalize().scale(2)));
+            f.v.setYHeadRot(-100);
+            var front = f.v.calculateViewVector(0, f.v.getYHeadRot());
+            rear.setPos(f.v.position().subtract(front.scale(2)));
+            var offset = rear.position().subtract(f.v.position()).multiply(1, 0, 1).normalize();
+            check(front.dot(offset) < -1, "Rear angle fixture missed the floating-point boundary");
+            float health = f.v.getHealth();
+            int wear = shield.getDamageValue();
             f.v.invulnerableTime = 0;
+            mount[0].invulnerableTime = 0;
             mount[0].hurtServer(f.l, f.l.damageSources().mobAttack(rear), 4);
             check(f.v.getHealth() < health && mount[0].getHealth() == f.v.getHealth()
-                    && shield.getDamageValue() == wear + 5, "Rear hit bypass/shared health incorrect");
+                    && shield.getDamageValue() == wear, "Rear hit: rider " + health + " -> " + f.v.getHealth()
+                    + ", mount " + mount[0].getHealth() + ", wear " + wear + " -> " + shield.getDamageValue());
             rear.discard();
             opponent.discard();
             f.v.discard();

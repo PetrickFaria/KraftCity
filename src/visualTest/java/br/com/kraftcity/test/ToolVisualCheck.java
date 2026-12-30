@@ -102,11 +102,21 @@ public final class ToolVisualCheck extends Screen {
         var creative=IndustrialTools.TAB.get().getDisplayItems();
         var expected=new ArrayList<>(IndustrialTools.matrix().stream().flatMap(List::stream).toList());
         expected.add(IndustrialTools.PICKAXE.get());
+        expected.add(IndustrialTools.SPEAR.get());
         expected.addAll(MaterialEquipment.bows());
         MaterialEquipment.WOOD_ARMOR.forEach(item -> expected.add(item.get()));
         MaterialEquipment.STONE_ARMOR.forEach(item -> expected.add(item.get()));
         MaterialEquipment.EMERALD_ARMOR.forEach(item -> expected.add(item.get()));
         check(creative.stream().map(ItemStack::getItem).toList().equals(expected),"Professional creative tab matrix order");
+        var spear = new ItemStack(IndustrialTools.SPEAR.get());
+        var spearIcon = Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, "item/emerald_spear");
+        check(particle(mc, mc.player, spear).contents().name().equals(spearIcon), "Emerald spear inventory model");
+        for (var context : List.of(ItemDisplayContext.FIRST_PERSON_LEFT_HAND, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
+                ItemDisplayContext.THIRD_PERSON_LEFT_HAND, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {
+            var standard = transform(resolve(mc, mc.player, new ItemStack(Items.IRON_SPEAR), context));
+            var emeraldSpear = transform(resolve(mc, mc.player, spear, context));
+            check(standard.equals(emeraldSpear), "Emerald spear hand transform: " + context);
+        }
         verifyMaterialBowModels(mc);
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
         var screen=new ToolVisualCheck();
