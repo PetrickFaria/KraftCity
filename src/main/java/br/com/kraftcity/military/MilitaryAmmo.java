@@ -9,6 +9,7 @@ import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
+import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -95,7 +96,7 @@ final class MilitaryAmmo {
         if (ready != post.military.getBooleanOr(NOTIFIED, false)) return;
         if (ready) post.military.remove(NOTIFIED);
         else {
-            var name = br.com.residenciasaldeoes.data.ResidenceData.get(level).residentName(worker.getUUID());
+            var name = ResidenceData.get(level).residentName(worker.getUUID());
             if (!Military.sendNotice(level, post, worker, Component.translatable("message.kraftcity.archer.no_arrows", name))) return;
             post.military.putBoolean(NOTIFIED, true);
         }
@@ -232,7 +233,7 @@ final class MilitaryAmmo {
         boolean wasSheltering = SHELTERING.remove(worker);
         if ((noWeapon ? obtainWeapon(level, post, worker) : tick(level, post, worker))) return true;
         if (noWeapon && !post.military.getBooleanOr(WEAPON_NOTIFIED, false)) {
-            var name = br.com.residenciasaldeoes.data.ResidenceData.get(level).residentName(worker.getUUID());
+            var name = ResidenceData.get(level).residentName(worker.getUUID());
             if (Military.sendNotice(level, post, worker, Component.translatable("message.kraftcity.archer.no_weapon", name))) {
                 post.military.putBoolean(WEAPON_NOTIFIED, true);
                 post.setChanged();
@@ -372,8 +373,11 @@ final class MilitaryAmmo {
             trip.closest = distance;
             trip.lastProgress = now;
         }
-        if (now - trip.lastProgress > 125) return false;
         var horse = MilitaryMount.ridden(worker);
+        // Ladder travel has its own progress timeout. A route from an apartment
+        // may first lead away from a supplier before reaching the lower landing.
+        if (horse == null && ResidentialLadderRoute.tick(level, worker, MilitaryArea.WALK)) return true;
+        if (now - trip.lastProgress > 125) return false;
         if (horse != null) {
             for (var side : Direction.Plane.HORIZONTAL) {
                 var beside = pos.relative(side,2);
@@ -383,7 +387,10 @@ final class MilitaryAmmo {
             MilitaryMount.parkForSupply(level,post,worker);
             return true;
         }
-        if (ResidentialLadderRoute.tick(level, worker, MilitaryArea.WALK)) return true;
+        var home = ResidenceData.get(level).owner(worker.getUUID());
+        if (worker.getBlockY() - pos.getY() >= 3 && home != null && home.dimension.equals(level.dimension())
+                && home.contains(worker.blockPosition())
+                && ResidentialLadderRoute.descendForMilitaryTravel(level, worker, pos, MilitaryArea.WALK)) return true;
         if (worker.getY() - center.y >= 2 && Military.mode(post) == Military.Mode.GUARD
                 && worker.distanceToSqr(Vec3.atBottomCenterOf(post.pos.above())) <= 16
                 && ResidentialLadderRoute.startWorkplace(level, worker, post.pos.above(), false, MilitaryArea.WALK)) return true;

@@ -207,6 +207,9 @@ void encode(FriendlyByteBuf b){b.writeIdentifier(dimension);b.writeBlockPos(pos)
  }
  public static boolean validSkinPayload(byte[] png){
   if(png!=null&&png.length>3&&png[0]=='P'&&png[1]=='K'){try{WardrobePackage.parse(png);return true;}catch(Exception invalid){return false;}}
+  return validSkinPng(png);
+ }
+ public static boolean validSkinPng(byte[] png){
   if(png==null||png.length<24||png.length>MAX_SKIN_BYTES)return false;
   byte[] signature={(byte)137,80,78,71,13,10,26,10};for(int i=0;i<8;i++)if(png[i]!=signature[i])return false;
   int w=readInt(png,16),h=readInt(png,20);if(!(png[12]=='I'&&png[13]=='H'&&png[14]=='D'&&png[15]=='R'&&w==h&&Set.of(64,128,256,512,1024).contains(w)))return false;

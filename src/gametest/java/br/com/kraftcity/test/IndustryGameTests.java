@@ -9160,16 +9160,26 @@ public final class IndustryGameTests {
         var image=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         try {
             for(var profession:Profession.values()){
-                var name="A-"+profession.label;
-                image.setRGB(3,4,0xff303030|profession.ordinal());
-                var sink=new java.io.ByteArrayOutputStream();
-                javax.imageio.ImageIO.write(image,"png",sink);
-                java.nio.file.Files.write(gallery.resolve(name+".png"),sink.toByteArray());
                 f.s.profession=profession;
-                method.invoke(null,f.l,f.s,f.v,gallery);
-                check(data.skinOrigin(id)==ResidenceData.SkinOrigin.AUTOMATIC&&data.residentSkin(id).key().equals(name),
-                    "Professional outfit was unavailable for "+profession);
-                check(Arrays.equals(data.residentSkin(id).png(),sink.toByteArray()),"Wrong PNG for "+profession);
+                var names=profession==Profession.SOLDIER
+                    ? Arrays.stream(br.com.kraftcity.military.MilitaryRole.values()).map(role->"A-"+role.label).toList()
+                    : java.util.List.of("A-"+profession.label);
+                for(var name:names){
+                    if(profession==Profession.SOLDIER){
+                        var role=Arrays.stream(br.com.kraftcity.military.MilitaryRole.values())
+                            .filter(candidate->name.equals("A-"+candidate.label)).findFirst().orElseThrow();
+                        br.com.kraftcity.military.MilitaryRole.assign(f.s,role);
+                    }
+                    image.setRGB(3,4,0xff303030|profession.ordinal());
+                    var sink=new java.io.ByteArrayOutputStream();
+                    javax.imageio.ImageIO.write(image,"png",sink);
+                    var filename=java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFD)+".png";
+                    java.nio.file.Files.write(gallery.resolve(filename),sink.toByteArray());
+                    method.invoke(null,f.l,f.s,f.v,gallery);
+                    check(data.skinOrigin(id)==ResidenceData.SkinOrigin.AUTOMATIC&&data.residentSkin(id).key().equals(name),
+                        "Professional outfit was unavailable for "+name);
+                    check(Arrays.equals(data.residentSkin(id).png(),sink.toByteArray()),"Wrong PNG for "+name);
+                }
             }
             var automatic=ResidenceData.load(data.save(new CompoundTag())).residentSkin(id);
             check(automatic!=null&&automatic.key().equals("A-Aquarista"),"Save lost the automatic outfit");
@@ -9190,8 +9200,8 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/lumberjack_level_appearance",maxTicks=80)
-    public static void lumberjack_appearance_has_five_levels_and_preserves_manual_original(GameTestHelper h) throws Exception {
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/professional_skin_refresh",maxTicks=80)
+    public static void gallery_refresh_replaces_and_removes_only_automatic_outfits(GameTestHelper h) throws Exception {
         var f=fixture(h,Profession.LUMBERJACK);
         var data=ResidenceData.get(f.l);
         var id=f.v.getUUID();
@@ -9199,37 +9209,50 @@ public final class IndustryGameTests {
         data.setResidentOpacity(id,37);
         var gallery=java.nio.file.Files.createTempDirectory("kraftcity-auto-skins-");
         var update=br.com.kraftcity.industry.ProfessionAppearance.class.getDeclaredMethod("update",
-            ServerLevel.class,EmploymentData.Station.class,Villager.class,java.nio.file.Path.class);
+            ServerLevel.class,EmploymentData.Station.class,Villager.class,java.nio.file.Path.class,long.class);
         update.setAccessible(true);
         var image=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
         var bytes=new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(image,"png",bytes);
+        byte[] original=bytes.toByteArray();
+        image.setRGB(2,4,0xff086522);
+        bytes.reset();
+        javax.imageio.ImageIO.write(image,"png",bytes);
+        byte[] replacement=bytes.toByteArray();
+        var file=gallery.resolve("A-Lenhador.png");
+        long refresh=java.util.concurrent.TimeUnit.SECONDS.toNanos(16);
         try{
-            for(int professionLevel=1;professionLevel<=5;professionLevel++){
-                var key="A-Lenhador-"+professionLevel;
-                java.nio.file.Files.write(gallery.resolve(key+".png"),bytes.toByteArray());
-                level(f,professionLevel,0);
-                update.invoke(null,f.l,f.s,f.v,gallery);
-                check(data.residentSkin(id)!=null&&data.residentSkin(id).key().equals(key)
-                    &&data.skinOrigin(id)==ResidenceData.SkinOrigin.AUTOMATIC,"Automatic skin was missing for level "+professionLevel);
-            }
-            update.invoke(null,f.l,null,f.v,gallery);
-            check(data.residentSkin(id)==null&&data.skinOrigin(id)==ResidenceData.SkinOrigin.ORIGINAL,"Dismissal left the automatic outfit active");
-            data.setResidentSkin(id,"personal",bytes.toByteArray(),br.com.residenciasaldeoes.data.SkinApplicationMode.PARTIAL);
-            update.invoke(null,f.l,f.s,f.v,gallery);
-            check(data.residentSkin(id).key().equals("personal"),"Automatic update replaced a manual skin");
-            data.setResidentSkin(id,"",new byte[0],br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE);
-            update.invoke(null,f.l,f.s,f.v,gallery);
+            data.setAutomaticSkin(id,"professional_lumberjack",original);
+            update.invoke(null,f.l,f.s,f.v,gallery,0L);
+            check(data.residentSkin(id)==null,"An old bundled automatic outfit survived without a file");
+            java.nio.file.Files.write(file,original);
+            update.invoke(null,f.l,f.s,f.v,gallery,refresh);
+            check(Arrays.equals(data.residentSkin(id).png(),original),"A newly added profession PNG did not load");
+            java.nio.file.Files.write(file,replacement);
+            update.invoke(null,f.l,f.s,f.v,gallery,refresh+1L);
+            check(Arrays.equals(data.residentSkin(id).png(),original),"Gallery reread the PNG before its scheduled refresh");
+            update.invoke(null,f.l,f.s,f.v,gallery,2*refresh);
+            check(Arrays.equals(data.residentSkin(id).png(),replacement),"A replacement PNG was not picked up");
+            java.nio.file.Files.write(file,new byte[]{1,2,3,4});
+            update.invoke(null,f.l,f.s,f.v,gallery,3*refresh);
+            check(data.residentSkin(id)==null,"An invalid PNG kept the old automatic outfit");
+            java.nio.file.Files.write(file,original);
+            update.invoke(null,f.l,f.s,f.v,gallery,4*refresh);
+            java.nio.file.Files.delete(file);
+            update.invoke(null,f.l,f.s,f.v,gallery,5*refresh);
+            check(data.residentSkin(id)==null,"A removed PNG left an automatic outfit active");
+            java.nio.file.Files.write(file,original);
+            data.setResidentSkin(id,"A-Lenhador",replacement,br.com.residenciasaldeoes.data.SkinApplicationMode.PARTIAL);
+            update.invoke(null,f.l,f.s,f.v,gallery,6*refresh);
             var restored=ResidenceData.load(data.save(new CompoundTag()));
-            check(restored.residentSkin(id)==null&&restored.skinOrigin(id)==ResidenceData.SkinOrigin.MANUAL,
-                "Explicit original skin did not survive serialization");
+            check(Arrays.equals(restored.residentSkin(id).png(),replacement)
+                &&restored.skinOrigin(id)==ResidenceData.SkinOrigin.MANUAL,
+                "The automatic refresh replaced a manual skin with the same name");
             check(restored.residentOpacity(id)==37&&restored.residentModel(id)==br.com.residenciasaldeoes.data.ResidentModelType.STEVE,
-                "Automatic skin changed model or opacity");
+                "The refresh changed the resident's model or opacity");
         }finally{
-            try(var files=java.nio.file.Files.list(gallery)){
-                for(var file:files.toList())java.nio.file.Files.delete(file);
-            }
-            java.nio.file.Files.delete(gallery);
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.deleteIfExists(gallery);
         }
         h.succeed();
     }

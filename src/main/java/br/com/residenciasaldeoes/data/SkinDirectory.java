@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 import net.neoforged.fml.loading.FMLPaths;
 
 public final class SkinDirectory {
-    private static final Pattern KEY = Pattern.compile("[\\p{L}\\p{N}._-]{1,64}");
+    private static final Pattern KEY = Pattern.compile("[\\p{L}\\p{N}\\p{M}._-]{1,64}");
     private static final Set<Path> MIGRATED = new HashSet<>();
 
     private SkinDirectory() {}
@@ -43,7 +43,8 @@ public final class SkinDirectory {
         Path previous = config.resolve("residenciasaldeoes").resolve("skins");
         Path current = config.resolve("kraftcity").resolve("skins");
         Files.createDirectories(current);
-        if (!Files.isDirectory(previous)) return;
+        Path completed = current.resolve(".legacy-gallery-migrated");
+        if (!Files.isDirectory(previous) || Files.exists(completed, LinkOption.NOFOLLOW_LINKS)) return;
         try (var files = Files.newDirectoryStream(previous)) {
             for (Path source : files) {
                 String name = source.getFileName().toString();
@@ -63,6 +64,11 @@ public final class SkinDirectory {
                     Files.deleteIfExists(temporary);
                 }
             }
+        }
+        try {
+            Files.createFile(completed);
+        } catch (FileAlreadyExistsException alreadyMigrated) {
+            // An integrated client or a previous session already completed the migration.
         }
     }
 }

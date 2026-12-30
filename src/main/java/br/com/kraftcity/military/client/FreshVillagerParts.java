@@ -21,17 +21,28 @@ public final class FreshVillagerParts {
     }
 
     static Anchor head(ModelPart root){
-        return find("root",root,"nose",8,10,8,false,new ArrayList<>());
+        var nose = find("root",root,"nose",8,10,8,false,new ArrayList<>());
+        return nose != null ? nose : find("root",root,"head",8,10,8,false,new ArrayList<>());
+    }
+
+    static Anchor torso(ModelPart root) {
+        return find("root", root, "body", 8, 12, 6, false, new ArrayList<>());
     }
 
     /** Aligns shoulders to the top of the actual torso, including nested CEM transforms. */
     public static void upperBody(ModelPart root, PoseStack poses) {
-        var torso = find("root", root, "body", 8, 12, 6, false, new ArrayList<>());
+        var torso = torso(root);
         if (torso != null) torso.transform(poses, false);
         else {
             root.translateAndRotate(poses);
             root.getChild("body").translateAndRotate(poses);
         }
+    }
+
+    static Anchor foldedArm(ModelPart root, boolean left) {
+        // Fresh Animations puts each upper arm in the folded arm transform,
+        // with the mirrored arm one model part deeper than the other.
+        return find("root",root,left ? "arms_flipped" : "arms_rotation",4,8,4,false,new ArrayList<>());
     }
 
     static Anchor coat(ModelPart root){
@@ -48,7 +59,8 @@ public final class FreshVillagerParts {
                                boolean named,List<ModelPart> chain){
         if(!part.visible)return null;
         chain.add(part);
-        named|=key.equals(id)||key.endsWith(":"+id);
+        String name = key.substring(key.lastIndexOf(':') + 1);
+        named |= name.equals(id) || name.equals("EMF_" + id);
         var properties=(SoldierModelPartAccessor)(Object)part;
         if(named&&!part.skipDraw){
             for(var cube:properties.kraftcity$cubes())

@@ -27,6 +27,10 @@ public final class SkinDirectoryGameTests {
                     || !Files.readString(newFolder.resolve("A-Lenhador.png")).equals("new image bytes")
                     || !Files.readString(oldFolder.resolve("A-Lenhador.png")).equals("older image bytes"))
                 test.fail("Migration changed a filename or discarded a conflicting file");
+            Files.delete(newFolder.resolve("A-Açougueiro.png"));
+            SkinDirectory.migrate(directory);
+            if (Files.exists(newFolder.resolve("A-Açougueiro.png")))
+                test.fail("Opening the gallery again restored a deleted automatic outfit");
             test.succeed();
         } finally {
             try (var files = Files.walk(directory)) {

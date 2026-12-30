@@ -2,6 +2,7 @@ package br.com.kraftcity.builder.client;
 
 import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.kraftcity.employment.client.WorkerTextures;
+import br.com.kraftcity.military.client.FreshVillagerParts;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -48,18 +49,17 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         var worker = resident.villager;
         var model = getParentModel();
         pose.pushPose();
-        // The villager mesh bakes its scale and vertical offset into the root.
-        // The sleeves and their held items use that same model space.
-        model.root().translateAndRotate(pose);
-        renderBack(pose, collector, light, resident, model.root().getChild("body"), 3.5F);
+        if (resident.soldier) {
+            // Armor, held items and stowed gear share the animated torso frame.
+            FreshVillagerParts.upperBody(model.root(), pose);
+            renderBack(pose, collector, light, resident, null, 3.5F);
+        } else {
+            model.root().translateAndRotate(pose);
+            renderBack(pose, collector, light, resident, model.root().getChild("body"), 3.5F);
+        }
         if (!resident.building && !resident.workArms) {
             pose.popPose();
             return;
-        }
-        if (resident.soldier) {
-            pose.popPose();
-            pose.pushPose();
-            br.com.kraftcity.military.client.FreshVillagerParts.upperBody(model.root(), pose);
         }
         var right = root.getChild("right");
         var left = root.getChild("left");
@@ -113,7 +113,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         var scale = firstLayer(handModel).kraftcity$itemTransform().scale();
         var model = resolve(item, state, ItemDisplayContext.NONE);
         pose.pushPose();
-        body.translateAndRotate(pose);
+        if (body != null) body.translateAndRotate(pose);
         pose.translate(0, .43, (rearPixels + .25 + .5 * Math.abs(scale.z())) / 16);
         pose.mulPose(Axis.ZP.rotationDegrees(32));
         pose.scale(scale.x(), scale.y(), scale.z());

@@ -14,6 +14,10 @@ public final class ProfessionalSkins {
                 ? role.name().toLowerCase(Locale.ROOT) : profession.path);
     }
 
+    public static String automaticKey(Profession profession, MilitaryRole role) {
+        return "A-" + (role == null ? profession.label : role.label);
+    }
+
     public static String label(String key) {
         if (key.startsWith(PREFIX)) {
             for (var profession : Profession.values()) {

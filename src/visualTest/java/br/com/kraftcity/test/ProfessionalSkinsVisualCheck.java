@@ -53,6 +53,10 @@ public final class ProfessionalSkinsVisualCheck {
     private record Worker(UUID id, String key, Profession profession, MilitaryRole role) {}
     private static final BlockPos STAGE = new BlockPos(8, -59, 8);
     private static final String[] VIEWS = {"frente", "costas", "esquerda", "direita", "andando", "trabalho", "refeicao", "sono"};
+    private static final String[] MILITARY_VIEWS = {"correndo", "guarnicao", "patrulha", "espada", "arco", "besta", "lanca", "escudo", "montaria", "cavalo"};
+    private static final String[] ARMOR_MATERIALS = {"leather", "chainmail", "copper", "iron", "golden", "diamond",
+            "netherite", "wood", "stone", "emerald", "turtle"};
+    private static final boolean ARMOR_ONLY = Boolean.getBoolean("kraftcity.armorGalleryOnly");
     private static final VisualFrameProbe FRAME = new VisualFrameProbe();
     private static volatile List<Worker> workers;
     private static java.util.Map<String, byte[]> gallery;
@@ -83,30 +87,37 @@ public final class ProfessionalSkinsVisualCheck {
             server(client, ProfessionalSkinsVisualCheck::setup);
         }
         if (workers == null) return;
+        int regularFrames = workers.size() / 3 * VIEWS.length;
+        if (frame == 0 && ARMOR_ONLY) frame = regularFrames - VIEWS.length;
         if (START_PREVIEW >= 0 && frame == 0) {
             check(START_PREVIEW < workers.size(), "Unknown preview index " + START_PREVIEW);
-            frame = workers.size() / 3 * VIEWS.length;
+            frame = regularFrames + MILITARY_VIEWS.length;
         }
         if (gallery == null) {
             gallery = new java.util.HashMap<>();
             for (var entry : SkinFiles.list()) {
-                if (!entry.id().startsWith("professional_")) continue;
+                if (!entry.id().startsWith("A-")) continue;
                 try { gallery.put(entry.id(), SkinFiles.read(entry)); }
                 catch (IOException e) { throw new java.io.UncheckedIOException(e); }
             }
         }
-        int first = (frame / VIEWS.length) * 3;
-        if (first == workers.size()) {
-            preview(client);
+        if (frame >= regularFrames + MILITARY_VIEWS.length) {
+            if (ARMOR_ONLY) {
+                finished = true;
+                System.out.println("MILITARY_ARMOR_GALLERY_CAPTURED " + profile());
+                client.stop();
+            } else preview(client);
             return;
         }
         if (client.screen != null) return;
-        int view = frame % VIEWS.length;
+        boolean militaryScene = frame >= regularFrames;
+        int first = militaryScene ? workers.size() - 3 : frame / VIEWS.length * 3;
+        int view = militaryScene ? VIEWS.length + frame - regularFrames : frame % VIEWS.length;
         int yaw = switch (view) {
-            case 0, 4, 5, 6, 7 -> 180;
             case 1 -> 0;
             case 2 -> -90;
-            default -> 90;
+            case 3 -> 90;
+            default -> 180;
         };
         if (settle == 0) {
             settle = 8;
@@ -132,9 +143,9 @@ public final class ProfessionalSkinsVisualCheck {
             byte[] png = VillagerSkinTextures.getPng(worker.id());
             if (actors.isEmpty() || png == null) return;
             var actor = actors.getFirst();
-            if (view == 4) actor.walkAnimation.update(.65F, 1F, 1F);
-            if (view == 5) {
-                if (worker.role() == MilitaryRole.KNIGHT && !actor.isPassenger()) return;
+            if (view == 4 || view == 8 || view == 10) actor.walkAnimation.update(view == 8 ? .95F : .65F, 1F, 1F);
+            if (view == 5 || view >= 11) {
+                if (worker.role() == MilitaryRole.KNIGHT && (view == 5 || view >= 16) && !actor.isPassenger()) return;
                 WorkerPose.receive(actor.getId(), worker.id(), worker.profession(), true, true, false,
                         ItemStack.EMPTY, worker.role() == null ? "" : worker.role().label);
             }
@@ -153,7 +164,8 @@ public final class ProfessionalSkinsVisualCheck {
             if (actor.distanceToSqr(CENTER) > 16) return;
             check(Arrays.equals(png, gallery.get(worker.key())), "Server and gallery outfits differ: " + worker.key());
         }
-        var filename = "profissoes-" + profile() + "-" + (1 + first / 3) + "-" + VIEWS[frame % VIEWS.length] + ".png";
+        String scene = militaryScene ? MILITARY_VIEWS[view - VIEWS.length] : VIEWS[view];
+        var filename = "profissoes-" + profile() + "-" + (1 + first / 3) + "-" + scene + ".png";
         if (capture(filename)) {
             frame++;
             settle = 0;
@@ -320,13 +332,23 @@ public final class ProfessionalSkinsVisualCheck {
         var station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
         station.setItem(31, new ItemStack(Items.EMERALD, 40));
         player.setPos(resident.position());
+        String key = ProfessionalSkins.automaticKey(profession, role);
+        var file = SkinFiles.directory().resolve(key + ".png");
+        if (!java.nio.file.Files.exists(file)) {
+            String bundled = ProfessionalSkins.key(profession, role);
+            try (var source = ProfessionalSkinsVisualCheck.class.getResourceAsStream("/assets/residenciasaldeoes/skins/" + bundled + ".png")) {
+                if (source == null) throw new IOException("No gallery sample for " + bundled);
+                java.nio.file.Files.copy(source, file);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
         var result = role == null ? Employment.hire(player, station, resident.getUUID(), profession)
                 : Employment.hireMilitary(player, station, resident.getUUID(), role);
         check("ok".equals(result), "Contract: " + profession + " " + role + " " + result);
         LimitViews.set(station, LimitViews.Mode.OFF);
-        String key = ProfessionalSkins.key(profession, role);
         var outfit = data.residentSkin(resident.getUUID());
-        check(outfit != null && outfit.key().equals(key), "Wrong default for " + profession + " " + role);
+        check(outfit != null && outfit.key().equals(key), "Wrong file-based outfit for " + profession + " " + role);
         var center = Vec3.atBottomCenterOf(display);
         if (role == MilitaryRole.WARRIOR) station.equipment.setItem(0, new ItemStack(Items.IRON_SWORD));
         if (role == MilitaryRole.ARCHER) station.equipment.setItem(0, new ItemStack(Items.BOW));
@@ -385,16 +407,31 @@ public final class ProfessionalSkinsVisualCheck {
             }
             worker.setDeltaMovement(Vec3.ZERO);
             worker.snapTo(position, 0, 0);
-            if (visible && view == 5) {
-                var detail = workers.get(i);
+            var detail = workers.get(i);
+            if (visible && detail.role() != null) {
+                var station = br.com.kraftcity.employment.EmploymentData.get(level).assigned(worker.getUUID());
+                var key = ARMOR_MATERIALS[(view * 3 + i % 3) % ARMOR_MATERIALS.length];
+                equipArmor(station, key);
+                station.military.putString("mode", view == 10 ? "FREE" : "GUARD");
+                worker.setSprinting(view == 8);
+                if (detail.role() == MilitaryRole.ARCHER) {
+                    station.equipment.setItem(0, new ItemStack(view == 13 ? Items.CROSSBOW : Items.BOW));
+                }
+                if (view == 15) station.equipment.setItem(1, new ItemStack(Items.SHIELD));
+                else station.equipment.setItem(1, ItemStack.EMPTY);
+                Military.bind(station, worker);
+                if (view == 15) worker.startUsingItem(InteractionHand.OFF_HAND);
+            }
+            if (visible && (view == 5 || view >= 11 && view <= 14 || view >= 16)) {
                 if (detail.role() == null) worker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(tool(detail)));
-                if (detail.role() == MilitaryRole.KNIGHT) {
+                if (detail.role() == MilitaryRole.KNIGHT && (view == 5 || view >= 16)) {
                     var horse = EntityType.HORSE.create(level, EntitySpawnReason.COMMAND);
                     horse.setNoAi(true);
                     horse.setTamed(true);
                     horse.snapTo(position, 0, 0);
                     level.addFreshEntity(horse);
                     check(worker.startRiding(horse, true, false), "Knight could not mount in gallery");
+                    if (view == 17) horse.makeMad();
                     worker.swing(InteractionHand.MAIN_HAND, true);
                 } else if (detail.role() == MilitaryRole.ARCHER) worker.startUsingItem(InteractionHand.MAIN_HAND);
                 else worker.swing(InteractionHand.MAIN_HAND, true);
@@ -416,6 +453,20 @@ public final class ProfessionalSkinsVisualCheck {
         var camera = cameraPosition(yaw);
         player.setDeltaMovement(Vec3.ZERO);
         player.teleportTo(level, camera.x, camera.y, camera.z, Set.of(), yaw, 0, true);
+    }
+
+    private static void equipArmor(br.com.kraftcity.employment.EmploymentData.Station station, String material) {
+        var names = new String[]{"helmet", "chestplate", "leggings", "boots"};
+        String namespace = switch (material) {
+            case "wood", "stone", "emerald" -> "residenciasaldeoes";
+            default -> "minecraft";
+        };
+        for (int index = 0; index < names.length; index++) {
+            var id = net.minecraft.resources.Identifier.fromNamespaceAndPath(namespace, material + "_" + names[index]);
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(id);
+            if (!material.equals("turtle") || index == 0) check(item != Items.AIR, "Missing armor " + id);
+            station.equipment.setItem(2 + index, item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item));
+        }
     }
 
     private static Vec3 cameraPosition(int yaw) {

@@ -20,7 +20,6 @@ import net.minecraft.client.renderer.entity.state.VillagerRenderState;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -28,7 +27,7 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
     private final HumanoidModel<HumanoidRenderState> sourcePose;
     private final ArmorModelSet<SoldierArmorModel> armorModels;
     private final EquipmentLayerRenderer equipmentRenderer;
-    private enum Piece { STANDARD, WAIST, LEFT, RIGHT }
+    private enum Piece { STANDARD, TORSO, WAIST, LEFT, RIGHT }
 
     public SoldierArmorLayer(RenderLayerParent<VillagerRenderState, VillagerModel> parent,
                              EntityRendererProvider.Context context) {
@@ -58,8 +57,6 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
 
         var root = getParentModel().root();
         copy(sourcePose.head, root.getChild("head"));
-        copy(sourcePose.body, root.getChild("body"));
-        sourcePose.body.zScale = 1.3F;
         copy(sourcePose.leftLeg, root.getChild("left_leg"));
         copy(sourcePose.rightLeg, root.getChild("right_leg"));
         sourcePose.rightArm.loadPose(sourcePose.rightArm.getInitialPose());
@@ -67,15 +64,21 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
         BuilderArmsLayer.poseArms(soldier.villager, sourcePose.rightArm, sourcePose.leftArm,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, false);
 
+        var leftFolded = soldier.workArms || soldier.building ? null : FreshVillagerParts.foldedArm(root, true);
+        var rightFolded = leftFolded == null ? null : FreshVillagerParts.foldedArm(root, false);
+        boolean folded = rightFolded != null;
         poses.pushPose();
         FreshVillagerParts.upperBody(root, poses);
-        var torsoPose = sourcePose.body.storePose();
         sourcePose.body.loadPose(PartPose.ZERO);
+        // The villager's robe is deeper than the player torso the armor was baked for.
         sourcePose.body.zScale = 1.3F;
-        renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, Piece.STANDARD, false);
-        sourcePose.body.loadPose(torsoPose);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, folded ? Piece.TORSO : Piece.STANDARD, false);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, Piece.WAIST, true);
         poses.popPose();
-        renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, Piece.WAIST, false);
+        if (folded) {
+            renderFoldedShoulder(poses, collector, light, soldier, leftFolded, Piece.LEFT);
+            renderFoldedShoulder(poses, collector, light, soldier, rightFolded, Piece.RIGHT);
+        }
         renderLeg(poses, collector, light, soldier, root, Piece.LEFT);
         renderLeg(poses, collector, light, soldier, root, Piece.RIGHT);
 
@@ -83,6 +86,14 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
         poses.pushPose();
         if (head != null) head.transform(poses, true);
         renderPiece(poses, collector, light, soldier, EquipmentSlot.HEAD, Piece.STANDARD, head != null);
+        poses.popPose();
+    }
+
+    private void renderFoldedShoulder(PoseStack poses, SubmitNodeCollector collector, int light,
+                                      ResidentVillagerRenderState soldier, FreshVillagerParts.Anchor arm, Piece side) {
+        poses.pushPose();
+        arm.transform(poses, false);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, side, true);
         poses.popPose();
     }
 
@@ -114,7 +125,13 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
     }
 
     private static void copy(ModelPart target, ModelPart source) {
-        target.loadPose(source.storePose());
+        target.loadPose(fullPose(source));
+    }
+
+    private static PartPose fullPose(ModelPart part) {
+        // storePose() omits the live scale; the collector draws these pieces later.
+        return new PartPose(part.x, part.y, part.z, part.xRot, part.yRot, part.zRot,
+                part.xScale, part.yScale, part.zScale);
     }
 
     private static final class ArmorPose extends HumanoidRenderState {
@@ -136,12 +153,12 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
             yRot = soldier.yRot;
             ageScale = soldier.ageScale;
             entityType = soldier.entityType;
-            headPose = source.head.storePose();
-            bodyPose = source.body.storePose();
-            leftArmPose = source.leftArm.storePose();
-            rightArmPose = source.rightArm.storePose();
-            leftLegPose = source.leftLeg.storePose();
-            rightLegPose = source.rightLeg.storePose();
+            headPose = fullPose(source.head);
+            bodyPose = fullPose(source.body);
+            leftArmPose = fullPose(source.leftArm);
+            rightArmPose = fullPose(source.rightArm);
+            leftLegPose = fullPose(source.leftLeg);
+            rightLegPose = fullPose(source.rightLeg);
         }
     }
 
@@ -161,6 +178,18 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
             leftLeg.loadPose(pose.piece == Piece.LEFT && pose.aligned ? PartPose.ZERO : pose.leftLegPose);
             rightLeg.loadPose(pose.piece == Piece.RIGHT && pose.aligned ? PartPose.ZERO : pose.rightLegPose);
             if (!pose.soldier.steve) {
+                if (pose.slot == EquipmentSlot.CHEST && pose.aligned) {
+                    var arm = pose.piece == Piece.LEFT ? leftArm : rightArm;
+                    arm.loadPose(PartPose.offset(0, 4F / 3F, 0));
+                    arm.yScale = 2F / 3F;
+                }
+                if (pose.slot == EquipmentSlot.LEGS && pose.piece == Piece.WAIST) {
+                    // The humanoid leggings torso spans twelve pixels from the shoulders.
+                    // Fit that shell around the hips in the animated torso's coordinates.
+                    body.y = 12;
+                    body.yScale = 1F / 3F;
+                    body.zScale = 1.55F;
+                }
                 if (pose.slot == EquipmentSlot.HEAD) {
                     offsetAlongPartY(head, -2.8F);
                     head.yScale = .86F;
@@ -171,10 +200,13 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
                     fitLegHeight(leftLeg, padding);
                     fitLegHeight(rightLeg, padding);
                 }
-                if (pose.slot == EquipmentSlot.LEGS) body.zScale = leftLeg.zScale = rightLeg.zScale = 1.55F;
             }
             copy(hat, head);
-            if (pose.slot == EquipmentSlot.LEGS || pose.slot == EquipmentSlot.FEET) {
+            if (pose.slot == EquipmentSlot.CHEST) {
+                body.visible = pose.piece == Piece.STANDARD || pose.piece == Piece.TORSO;
+                leftArm.visible = pose.piece == Piece.STANDARD || pose.piece == Piece.LEFT;
+                rightArm.visible = pose.piece == Piece.STANDARD || pose.piece == Piece.RIGHT;
+            } else if (pose.slot == EquipmentSlot.LEGS || pose.slot == EquipmentSlot.FEET) {
                 body.visible = pose.slot == EquipmentSlot.LEGS && (pose.piece == Piece.WAIST || pose.piece == Piece.STANDARD);
                 leftLeg.visible = pose.piece == Piece.LEFT || pose.piece == Piece.STANDARD;
                 rightLeg.visible = pose.piece == Piece.RIGHT || pose.piece == Piece.STANDARD;

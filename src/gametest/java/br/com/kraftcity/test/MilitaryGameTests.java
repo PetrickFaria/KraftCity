@@ -827,6 +827,48 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1050,
+        environment="residenciasaldeoes:batch/archer_supplied_below_home")
+    public static void archer_descends_from_its_apartment_after_weapons_arrive(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(694272,0,276480));
+        var origin=h.absolutePos(new BlockPos(8,36,8)).offset(area.offset);
+        area.include(origin.offset(-12,0,-12),origin.offset(12,10,10));
+        area.whenReady(h,()->{
+            var f=fixture(h,36,area.offset,MilitaryRole.ARCHER);
+            protectionFloor(f,-11,11);
+            mode(f,Military.Mode.GUARD);
+            f.s.military.putString("shift","INTEGRAL");
+            var bottom=f.home.east(2).above();
+            var ladder=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.NORTH);
+            for(int rise=0;rise<=7;rise++){
+                f.l.setBlockAndUpdate(bottom.south().above(rise),Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(bottom.above(rise),ladder);
+            }
+            var platform=bottom.north().above(6);
+            for(var block:BlockPos.betweenClosed(platform.west().north(2),platform.east()))
+                f.l.setBlockAndUpdate(block,Blocks.STONE.defaultBlockState());
+            var barrel=f.p.east(3).above();
+            f.l.setBlockAndUpdate(barrel,Blocks.BARREL.defaultBlockState());
+            linkMilitaryBarrel(f,f.s,barrel);
+            var supplies=(net.minecraft.world.level.block.entity.BarrelBlockEntity) f.l.getBlockEntity(barrel);
+            f.v.setPos(Vec3.atBottomCenterOf(platform.above()));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            h.startSequence().thenIdle(35).thenExecute(()->{
+                check(Military.seekingArcherShelter(f.v),"An archer without a bow did not stay sheltered");
+                supplies.setItem(0,new ItemStack(Items.BOW));
+                supplies.setItem(1,new ItemStack(Items.ARROW,50));
+                f.v.tickCount-=Math.floorMod(f.v.tickCount,5);
+            }).thenWaitUntil(()->check(f.s.equipment.getItem(0).is(Items.BOW)
+                    &&supplies.getItem(0).isEmpty(),
+                "Archer did not reach the stocked barrel below its apartment: "+f.v.position()))
+              .thenWaitUntil(()->check(f.s.countItem(Items.ARROW)==50 && !Military.seekingArcherShelter(f.v)
+                    &&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
+                "Supplied archer did not take up the original post: "+f.v.position()))
+              .thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
     private static void linkMilitaryBarrel(F f, EmploymentData.Station post, BlockPos pos) {
         var id = UUID.randomUUID();
         br.com.kraftcity.persistence.KraftBlockMetadata.get(f.l.getBlockEntity(pos))

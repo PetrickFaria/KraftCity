@@ -12,3 +12,9 @@ Considere a finalidade de cada solicitação e suas consequências no Minecraft.
 Identifique e corrija autonomamente as incoerências relacionadas ao trabalho em andamento, preservando as regras de funcionamento e balanceamento já aprovadas. Inclua os comportamentos complementares na implementação e cubra as interações relevantes com testes de regressão.
 
 Antes de publicar uma atualização, valide no Minecraft o comportamento completo em condições representativas. Verifique que o resultado funciona de maneira lógica e satisfatória, incluindo as interações com sistemas existentes e os estados de falha ou recuperação. Registre as evidências e as limitações da validação.
+
+## Investigação de mundos fornecidos
+
+Trabalhe em uma cópia do mundo recebido. Além dos sintomas relatados, observe residentes e postos, rotas interrompidas, alimentação, descanso, exposição a inimigos, deslocamentos repetitivos e inconsistências visuais. Use o estado persistido e a observação durante o jogo para distinguir defeitos de comportamentos legítimos, como falta de suprimentos ou descanso fora do turno.
+
+Reproduza os defeitos observados, corrija os que forem confirmados no escopo da investigação e registre o cenário, a causa e os resultados. Preserve as regras e o balanceamento aprovados. Informe quais verificações foram inconclusivas e quais condições foram efetivamente reproduzidas.
