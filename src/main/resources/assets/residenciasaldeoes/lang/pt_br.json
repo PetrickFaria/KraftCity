@@ -102,6 +102,7 @@
   "block.residenciasaldeoes.work_grill_cook": "Bloco de Churrasqueiro",
   "item.residenciasaldeoes.work_grill_cook": "Bloco de Churrasqueiro",
   "item.residenciasaldeoes.emerald_sword": "Espada de Esmeralda",
+  "item.residenciasaldeoes.emerald_spear": "Lança de Esmeralda",
   "item.residenciasaldeoes.emerald_hoe": "Enxada de Esmeralda",
   "item.residenciasaldeoes.emerald_axe": "Machado de Esmeralda",
   "item.residenciasaldeoes.emerald_pickaxe": "Picareta de Esmeralda",
@@ -154,7 +155,7 @@
   "item.residenciasaldeoes.netherite_shield": "Escudo de Netherita",
   "gui.residenciasaldeoes.converter_recover": "Recuperar itens do baú",
   "config.jade.plugin_residenciasaldeoes.resident_fullness": "Fartura dos residentes",
-  "gui.residenciasaldeoes.jade_fullness": "Fartura: %s%%",
+  "gui.residenciasaldeoes.jade_fullness": "Fartura %s/%s",
   "gui.residenciasaldeoes.converter_rate": "%s fragmentos por esmeralda",
   "message.kraftcity.archer.no_weapon": "[KraftCity] %s, o Arqueiro, está sem arco ou besta."
 }

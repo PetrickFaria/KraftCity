@@ -45,6 +45,7 @@ public final class MilitaryCombatVisualCheck {
     private static volatile int restoredMounts;
     private static int mountEntityId;
     private static volatile boolean damaged;
+    private static boolean capturedGuard;
     private static int stage, elapsed, stable, notices;
     private static String pendingCapture;
     private static Runnable afterCapture;
@@ -91,10 +92,26 @@ public final class MilitaryCombatVisualCheck {
             if (++stage <= 4) {
                 int next = stage;
                 server(client, player -> equip(player, next));
-            } else server(client, player -> opponent(player, riderId, true));
+            } else server(client, player -> {
+                military(player,riderId).military.putLong("attackAt", player.level().getGameTime() + 40);
+                opponent(player, riderId, true);
+                var focus = player.level().getEntity(riderId).getVehicle().position();
+                player.teleportTo(player.level(), focus.x + 3.7, focus.y + .55, focus.z - 4.4,
+                        java.util.Set.of(), 40, 4, true);
+            });
             return;
         }
         if (stage == 5) {
+            if (!capturedGuard) {
+                if (!actor.isUsingItem() || actor.getUsedItemHand() != net.minecraft.world.InteractionHand.OFF_HAND
+                        || actor.getTicksUsingItem() < 5) return;
+                WorkerPose.militaryArms(actor, RIGHT, LEFT, actor.tickCount + .5F);
+                check(LEFT.xRot < -1.25F, "The mounted model did not raise the active shield");
+                capture("mounted-active-shield");
+                capturedGuard = true;
+                System.out.println("MILITARY_MOUNTED_ACTIVE_SHIELD_CLIENT_PASSED");
+                return;
+            }
             float age=WorkerPose.strikeAge(actor,.5F);
             if (age<3.5F || age>5.5F || !actor.getMainHandItem().is(ItemTags.SPEARS) || !damaged) return;
             float pitch=((br.com.kraftcity.military.MilitaryStrike.Visual)actor).kraftcity$militaryStrikePitch();
@@ -165,6 +182,7 @@ public final class MilitaryCombatVisualCheck {
                         MilitaryShields.GOLD.get(), MilitaryShields.EMERALD.get(), MilitaryShields.DIAMOND.get(),
                         MilitaryShields.NETHERITE.get());
                 for (int slot=0;slot<shields.size();slot++) player.getInventory().setItem(slot,new ItemStack(shields.get(slot)));
+                player.getInventory().setItem(7,new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get()));
                 player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 var knight=(Villager)player.level().getEntity(riderId);
                 var horse=knight.getVehicle();
@@ -402,7 +420,7 @@ public final class MilitaryCombatVisualCheck {
 
     private static void equip(ServerPlayer player,int pose) {
         var post = military(player,riderId);
-        post.equipment.setItem(0, pose >= 3 ? new ItemStack(Items.IRON_SPEAR) : ItemStack.EMPTY);
+        post.equipment.setItem(0, pose >= 3 ? new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get()) : ItemStack.EMPTY);
         post.equipment.setItem(1, (pose & 1) == 0 ? new ItemStack(MilitaryShields.DIAMOND.get()) : ItemStack.EMPTY);
         post.equipment.setItem(3, pose == 1 ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND_CHESTPLATE));
         post.setChanged();

@@ -36,12 +36,16 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** A linked horse and rider share the rider's health. Ordinary horse navigation moves both. */
 public final class MilitaryMount {
+    private static final double LANCE_REACH = 5;
     private static final double KICK_REACH = 2.7;
     private static final int ATTACK_COOLDOWN = 26;
+    private static final int LANCE_RECOVERY = 4;
+    private static final Map<Villager, Long> SHIELD_READY = new WeakHashMap<>();
     private static final String STATION = "KraftCityMountStation";
     private static final String HORSE = "horse";
     private static final String PARKED = "mount_parked_for";
@@ -53,7 +57,7 @@ public final class MilitaryMount {
     private static final Map<Villager, DamageInTick> DAMAGE = new WeakHashMap<>();
     private static final Map<Villager, Boolean> REDIRECTING = new WeakHashMap<>();
 
-    private enum OnFoot { SLEEP, MEAL, DEFENSE, GUARD }
+    private enum OnFoot { SLEEP, MEAL, DEFENSE, GUARD, SUPPLY }
     private static final Map<Horse, Parking> PARK_DESTINATIONS = new WeakHashMap<>();
     private record Parking(OnFoot reason, BlockPos position, long retryAt) {}
     private static final Map<Horse, Trip> TRIPS = new WeakHashMap<>();
@@ -273,6 +277,8 @@ public final class MilitaryMount {
         boolean hungry = ResidenceData.get(level).residentHunger(rider.getUUID()) < ResidentHunger.MEAL_THRESHOLD;
         var foot = parkedFor(station);
         if (rest) {
+            lowerShield(rider);
+            MilitaryAmmo.cancel(rider);
             if (horse != null && ridden(rider) == horse) {
                 if (!park(level,station,rider,OnFoot.SLEEP) && recovering && Military.mealIsSafe(level,station,rider)) {
                     var parking = PARK_DESTINATIONS.get(horse);
@@ -299,6 +305,7 @@ public final class MilitaryMount {
             rider.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
             return false;
         }
+        if (foot == OnFoot.SUPPLY && MilitaryAmmo.travelling(rider)) return false;
         if (foot == OnFoot.MEAL && (ResidentialMeals.ownsNavigation(rider)
                 || hungry && ResidentialMeals.hasMealToApproach(level, rider))) return false;
         if (foot == OnFoot.GUARD && Military.mode(station) == Military.Mode.GUARD) {
@@ -364,6 +371,10 @@ public final class MilitaryMount {
             return true;
         }
         return !parkForDefense(level,station,rider);
+    }
+
+    static boolean parkForSupply(ServerLevel level, EmploymentData.Station station, Villager rider) {
+        return park(level, station, rider, OnFoot.SUPPLY);
     }
 
     private static boolean park(ServerLevel level, EmploymentData.Station station, Villager rider, OnFoot reason) {
@@ -720,7 +731,7 @@ public final class MilitaryMount {
         return true;
     }
 
-    static double weaponReach(boolean armed) { return armed ? 3.8 : KICK_REACH - .15; }
+    static double weaponReach(boolean armed) { return armed ? LANCE_REACH : KICK_REACH - .15; }
 
     static double runningSpeed(Horse horse) {
         double base = horse.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
@@ -746,6 +757,8 @@ public final class MilitaryMount {
     static boolean canApproach(Horse horse, MilitaryArea area, LivingEntity target) {
         var level = (ServerLevel) horse.level();
         if (!area.contains(target.position()) || !level.hasChunkAt(target.blockPosition())) return false;
+        if (horse.getFirstPassenger() instanceof Villager rider
+                && strikeFrom(level,horse,horse.position(),target,rider.getMainHandItem().is(ItemTags.SPEARS))) return true;
         var path = horse.getNavigation().createPath(target.blockPosition(),1);
         return path != null && path.canReach() && area.permits(path);
     }
@@ -840,6 +853,7 @@ public final class MilitaryMount {
         }
         brake(horse);
         aim(horse,rider,target);
+        defend(level,rider);
         if (level.getGameTime() >= kick.impactAt()) {
             KICKS.remove(horse);
             if (horse.distanceToSqr(target) <= KICK_REACH*KICK_REACH && horse.hasLineOfSight(target)
@@ -857,18 +871,20 @@ public final class MilitaryMount {
         var lance = rider.getMainHandItem();
         boolean armed = lance.is(ItemTags.SPEARS);
         long now = level.getGameTime();
+        faceShield(rider,target);
+        defend(level,rider);
         if (horse.isStanding()) return true;
-        double reach = weaponReach(armed);
-        double distance = horse.distanceToSqr(target);
         horse.getLookControl().setLookAt(target);
-        if (distance > reach * reach || !rider.hasLineOfSight(target)
+        if (!strikeFrom(level,horse,horse.position(),target,armed) || !rider.hasLineOfSight(target)
                 || !armed && !horse.hasLineOfSight(target))
-            return pursue(level,horse,area,target,reach);
+            return pursue(level,horse,area,target,armed);
         PURSUITS.remove(horse);
         brake(horse);
         aim(horse,rider,target);
         if (now < station.military.getLongOr("attackAt", 0L)) return true;
         if (armed) {
+            lowerShield(rider);
+            SHIELD_READY.put(rider,now+LANCE_RECOVERY);
             MilitaryStrike.lance(rider,target);
             MilitaryLance.hit(level,rider,target,lance);
         } else {
@@ -895,10 +911,29 @@ public final class MilitaryMount {
         horse.setYRot(facing);
         horse.setYBodyRot(facing);
         horse.setYHeadRot(facing);
-        rider.setYBodyRot(facing);
+        faceShield(rider,target);
     }
 
-    private static boolean pursue(ServerLevel level, Horse horse, MilitaryArea area, LivingEntity target,double reach) {
+    private static void faceShield(Villager rider, LivingEntity target) {
+        var offset = target.position().subtract(rider.position());
+        if (offset.horizontalDistanceSqr() < 1.0E-4) return;
+        float facing = (float)Math.toDegrees(Math.atan2(offset.z,offset.x))-90;
+        rider.setYRot(facing);
+        rider.setYHeadRot(facing);
+        rider.setYBodyRot(facing);
+        rider.getLookControl().setLookAt(target,30,25);
+    }
+
+    private static void defend(ServerLevel level, Villager knight) {
+        if (level.getGameTime() >= SHIELD_READY.getOrDefault(knight,Long.MIN_VALUE)) Military.shield(knight,true);
+    }
+
+    static void lowerShield(Villager knight) {
+        if (knight.isUsingItem() && knight.getUsedItemHand() == net.minecraft.world.InteractionHand.OFF_HAND)
+            knight.stopUsingItem();
+    }
+
+    private static boolean pursue(ServerLevel level, Horse horse, MilitaryArea area, LivingEntity target,boolean armed) {
         long now=level.getGameTime();
         var route=PURSUITS.get(horse);
         if (route==null || route.target!=target) {
@@ -919,7 +954,7 @@ public final class MilitaryMount {
             route.failures=0;
         }
         double speed = runningSpeed(horse);
-        if (route.approach!=null && strikeFrom(level,horse,Vec3.atBottomCenterOf(route.approach),target,reach)
+        if (route.approach!=null && strikeFrom(level,horse,Vec3.atBottomCenterOf(route.approach),target,armed)
                 && now-route.lastProgress<50
                 && travelTo(level,horse,area,route.approach,speed)==Arrival.MOVING) return true;
         if (now<route.nextCheck) return route.failures<4 || now-route.stableSince<60;
@@ -928,6 +963,7 @@ public final class MilitaryMount {
         route.approach=null;
         horse.getNavigation().stop();
         var approaches=new ArrayList<BlockPos>();
+        double reach = weaponReach(armed) + (armed ? (horse.getBbWidth()+target.getBbWidth())*.5 : 0);
         int radius=(int)Math.ceil(reach);
         var feet=target.blockPosition();
         for (int y=-1;y<=1;y++) {
@@ -937,15 +973,16 @@ public final class MilitaryMount {
                     var point=feet.offset(x,y,z);
                     var center=Vec3.atBottomCenterOf(point);
                     if (!point.equals(blockedApproach) && horse.distanceToSqr(center)>.09
-                            && area.contains(center) && supported(level,point)
-                            && strikeFrom(level,horse,center,target,reach)) approaches.add(point);
+                            && area.contains(center) && supported(level,point)) approaches.add(point);
                 }
             }
         }
         approaches.sort(Comparator.comparingDouble(point -> point.distToCenterSqr(horse.position())));
         int attempts=0;
         for (var cell:approaches) {
-            if (attempts++>=12) break;
+            if (attempts>=12) break;
+            if (!strikeFrom(level,horse,Vec3.atBottomCenterOf(cell),target,armed)) continue;
+            attempts++;
             if (travelTo(level,horse,area,cell,speed)!=Arrival.BLOCKED) {
                 route.approach=cell;
                 route.lastProgress=now;
@@ -954,7 +991,7 @@ public final class MilitaryMount {
             }
         }
         // An entity crossing an already accessible route may stall navigation; it does not prove a physical barrier.
-        if (blockedApproach!=null && strikeFrom(level,horse,Vec3.atBottomCenterOf(blockedApproach),target,reach)
+        if (blockedApproach!=null && strikeFrom(level,horse,Vec3.atBottomCenterOf(blockedApproach),target,armed)
                 && travelTo(level,horse,area,blockedApproach,speed)!=Arrival.BLOCKED) {
             route.approach=blockedApproach;
             route.lastProgress=now;
@@ -964,14 +1001,23 @@ public final class MilitaryMount {
         return ++route.failures<4 || now-route.stableSince<60;
     }
 
-    private static boolean strikeFrom(ServerLevel level,Horse horse,Vec3 feet,LivingEntity target,double reach) {
-        if (feet.distanceToSqr(target.position())>reach*reach) return false;
-        var rider=horse.getFirstPassenger();
-        if (!(rider instanceof Villager villager)) return false;
-        var eye=villager.getEyePosition().add(feet.subtract(horse.position()));
-        return level.clip(new net.minecraft.world.level.ClipContext(eye,target.getBoundingBox().getCenter(),
-                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,
-                villager)).getType()==net.minecraft.world.phys.HitResult.Type.MISS;
+    private static boolean strikeFrom(ServerLevel level,Horse horse,Vec3 feet,LivingEntity target,boolean armed) {
+        var offset = feet.subtract(horse.position());
+        double distance = armed ? gapSquared(horse.getBoundingBox().move(offset),target.getBoundingBox())
+                : feet.distanceToSqr(target.position());
+        double reach = weaponReach(armed);
+        if (distance > reach*reach) return false;
+        var rider = horse.getFirstPassenger();
+        return rider instanceof Villager villager
+                && seesPoint(level,villager,offset,target.getBoundingBox().getCenter())
+                && (!armed || seesPoint(level,horse,offset,target.getBoundingBox().getCenter()));
+    }
+
+    private static double gapSquared(AABB from, AABB to) {
+        double x = Math.max(0,Math.max(from.minX-to.maxX,to.minX-from.maxX));
+        double y = Math.max(0,Math.max(from.minY-to.maxY,to.minY-from.maxY));
+        double z = Math.max(0,Math.max(from.minZ-to.maxZ,to.minZ-from.maxZ));
+        return x*x+y*y+z*z;
     }
 
     static boolean reachesLoot(Horse horse,Villager rider,net.minecraft.world.entity.item.ItemEntity item) {
@@ -991,10 +1037,10 @@ public final class MilitaryMount {
         if(!horse.getBoundingBox().move(offset).inflate(.7,.75,.7).intersects(drop.getBoundingBox()))return false;
         var point=drop.getEyePosition();
         var rider=horse.getFirstPassenger();
-        return seesLoot(level,horse,offset,point)||rider!=null&&seesLoot(level,rider,offset,point);
+        return seesPoint(level,horse,offset,point)||rider!=null&&seesPoint(level,rider,offset,point);
     }
 
-    private static boolean seesLoot(ServerLevel level,Entity viewer,Vec3 offset,Vec3 point){
+    private static boolean seesPoint(ServerLevel level,Entity viewer,Vec3 offset,Vec3 point){
         return level.clip(new net.minecraft.world.level.ClipContext(viewer.getEyePosition().add(offset),point,
                 net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,viewer))
                 .getType()==net.minecraft.world.phys.HitResult.Type.MISS;

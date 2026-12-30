@@ -850,6 +850,7 @@ public final class Military {
         if(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             clearTask(v,s);
         }
+        if(MilitaryAmmo.tick(l,s,v))return;
         if(prepareWeapon(l,s,v))return;
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
         if (mode(s)==Mode.GUARD && MilitaryLoot.collecting(v) && !mealIsSafe(l,s,v)) {
@@ -858,7 +859,6 @@ public final class Military {
         }
         boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBooleanOr("guard_order", false);
         if(returningToGuard&&!s.military.getBooleanOr("guard_exit_checked", false)&&area.leaveResidence(l,s,v))return;
-        if (!returningToGuard && MilitaryAmmo.tick(l,s,v)) return;
         if (collectAndDiscard(l,s,v,area,returningToGuard)) return;
         if(returningToGuard){
             var post=guardPost(s);
@@ -981,6 +981,7 @@ public final class Military {
                                     MilitaryArea area, LivingEntity threat) {
         heal(level,rider);
         if (threat != null) {
+            MilitaryAmmo.cancel(rider);
             station.military.remove("guard_order");
             MilitaryDiscard.interrupt(rider);
             MilitaryLoot.finish(rider);
@@ -990,12 +991,17 @@ public final class Military {
             return;
         }
         station.military.remove("target");
+        MilitaryMount.lowerShield(rider);
         MilitaryMount.endPursuit(horse);
         if (MilitaryCombatContinuation.waiting(level,rider)) {
             MilitaryCombatContinuation.hold(rider);
             return;
         }
-        if (MilitaryMount.meal(level,station,rider,horse,area)) return;
+        if (MilitaryMount.meal(level,station,rider,horse,area)) {
+            MilitaryAmmo.cancel(rider);
+            return;
+        }
+        if (MilitaryAmmo.tick(level,station,rider)) return;
         var mode=mode(station);
         boolean returning=mode==Mode.GUARD&&station.military.getBooleanOr("guard_order",false)
                 ||mode==Mode.FREE&&station.military.getBooleanOr("start_patrol",false);

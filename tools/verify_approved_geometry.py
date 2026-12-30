@@ -115,7 +115,7 @@ for block in redesigned:
         up = [face for face in cut_faces if all(y > .9 for x, y, z in face)]
         front = [face for face in cut_faces if all(z < .04 for x, y, z in face)]
         assert len(up) == len(front) == 24 and len(cut_faces) == 48
-        assert len({y for face in up for x, y, z in face}) == 3
+        assert {y for face in up for x, y, z in face} == {.93625, .9596875, 1.003125}
         assert len({z for face in front for x, y, z in face}) == 3
         assert len(channels) == 4 and all(len(face) == 4 for face in channels)
         centers = set()
@@ -123,12 +123,13 @@ for block in redesigned:
         for face in channels:
             dx, dy = (sum(point[axis] for point in face) / 4 for axis in (0, 1))
             centers.add((round(dx, 4), round(dy, 4)))
-            relative_faces.add(tuple((round(x-dx, 6), round(y-dy, 6), z) for x, y, z in face))
+            relative_faces.add(tuple((round(dy-y, 4), round(x-dx, 4), z)
+                                     if abs(dx-.5) > .01 else (round(x-dx, 4), round(y-dy, 4), z)
+                                     for x, y, z in face))
         assert len(relative_faces) == 1
-        xs, ys = (sorted({center[axis] for center in centers}) for axis in (0, 1))
-        assert len(centers) == 4 and len(xs) == len(ys) == 2
-        assert abs(sum(xs) - 1.0) < .0002 and abs(sum(ys) - 1.0) < .0002
-    assert len({p[1] for p in gems if p[1]>.93})>=3 and max(p[1] for p in gems)>1.05, block
+        assert centers == {(.29, .5), (.71, .5), (.5, .29), (.5, .71)}
+    if block == 'ancora_residencial':
+        assert len({p[1] for p in gems if p[1]>.93})>=3 and max(p[1] for p in gems)>1.05, block
     assert all(any(p[axis]<.003 for p in gems) and any(p[axis]>.997 for p in gems) for axis in (0,2)), block
 
     top=[p for p in gems if p[1]>.93]

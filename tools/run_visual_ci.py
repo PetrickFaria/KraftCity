@@ -349,6 +349,11 @@ for stage, flags, marker in (
         report_client_crash(started)
     if status.returncode or marker not in military_output:
         fail(f'Military real-client {stage} scenario did not complete.')
+    if stage == 'combat':
+        shield_capture = Path('build/screenshots/military-combat-base-mounted-active-shield.png')
+        if ('MILITARY_MOUNTED_ACTIVE_SHIELD_CLIENT_PASSED' not in military_output
+                or not shield_capture.is_file() or shield_capture.stat().st_mtime < started):
+            fail('The mounted Knight did not render an actively raised shield.')
 
 locator_world = Path('run/saves/worker-locator-visual')
 if locator_world.exists():

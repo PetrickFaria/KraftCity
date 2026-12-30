@@ -38,13 +38,13 @@ final class ResidentJadeVisualCheck {
             level.addFreshEntity(resident);
             var data=ResidenceData.get(level);
             if (!"ok".equals(data.link(level,anchor,resident))) throw new IllegalStateException("Jade fixture resident could not register");
-            data.setResidentHunger(resident.getUUID(),6);
+            data.setResidentHunger(resident.getUUID(),7);
             target=resident.getId();
             server.getPlayerList().getPlayer(viewer).teleportTo(level,8.5,-56,11.1,Set.of(),180,6,true);
         });
         var data=WailaClientRegistration.instance().getServerData();
         if (!(client.hitResult instanceof EntityHitResult hit) || hit.getEntity().getId()!=target || data==null
-                || data.getIntOr("KraftCityFullness",-1)!=(phase==0?6:16) || !OverlayRenderer.shown) {
+                || data.getIntOr("KraftCityFullness",-1)!=(phase==0?7:16) || !OverlayRenderer.shown) {
             stable=0;
             return;
         }
@@ -59,7 +59,7 @@ final class ResidentJadeVisualCheck {
                 ResidenceData.get(level).setResidentHunger(level.getEntity(target).getUUID(),16);
             });
         } else {
-            System.out.println("JADE_RESIDENT_FULLNESS_SYNC_PASSED 6/16 -> 16/16");
+            System.out.println("JADE_RESIDENT_FULLNESS_SYNC_PASSED 7/16 -> 16/16");
             client.stop();
         }
     }

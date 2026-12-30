@@ -192,11 +192,12 @@ public final class WorkerPose {
             var horse = (net.minecraft.world.entity.animal.equine.Horse) worker.getVehicle();
             float rear = horse.getStandAnim(Mth.clamp(age - worker.tickCount, 0, 1));
             boolean shield = offhand.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
+            boolean guarding = shield && worker.isUsingItem() && worker.getUsedItemHand() == InteractionHand.OFF_HAND;
             right.xRot = spear ? -1.43F : -.73F - .34F * rear;
             right.yRot = spear ? -.05F : .10F;
             right.zRot = .06F;
-            left.xRot = shield ? -.98F - .12F * rear : -.73F - .34F * rear;
-            left.yRot = shield ? .25F : -.10F;
+            left.xRot = guarding ? -1.32F - .12F * rear : shield ? -.98F - .12F * rear : -.73F - .34F * rear;
+            left.yRot = guarding ? .48F : shield ? .25F : -.10F;
             left.zRot = -.06F;
         }
         float swing = strikeAge(worker, age - worker.tickCount);

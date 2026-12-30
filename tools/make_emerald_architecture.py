@@ -247,7 +247,7 @@ def emerald_cut(mesh, frame, width, height, base_depth, shoulder_depth, table_de
 def converter_top(mesh):
     # The square gold frame is the same as on the residential block.
     bezel(mesh, 'up', [square(8, 8, r) for r in (4.51, 4.30, 3.56, 3.23)], (1.47, .73, 1.04))
-    emerald_cut(mesh, 'up', 2.67, 3.03, 1.02, .27, -1.12)
+    emerald_cut(mesh, 'up', 2.67, 3.03, 1.02, .645, -.05)
 
 
 def converter_panel(mesh):
@@ -266,13 +266,15 @@ def converter_panel(mesh):
           (.49, .19, .44))
     emerald_cut(mesh, frame, 1.65, 2.04, .43, .26, .012)
 
-    # The upper and lower channels are mirrored copies of the same gold-and-green insert.
-    for u in (6.20, 9.80):
-        for v in (4.72, 11.28):
-            outline = [rectangle(u, v, w, h) for w, h in
-                       ((1.17, .39), (1.10, .32), (.98, .21), (.92, .16))]
-            bezel(mesh, frame, outline, (.49, .22, .34))
-            flat(mesh, frame, rectangle(u, v, .91, .145), .32, 'channel_green')
+    # Rotate one insert design to frame the central stone on all four sides.
+    for u, v, vertical in ((8, 4.64, False), (8, 11.36, False), (4.64, 8, True), (11.36, 8, True)):
+        def insert(w, h):
+            points = rectangle(0, 0, w, h)
+            return [(u-y, v+x) if vertical else (u+x, v+y) for x, y in points]
+
+        outline = [insert(w, h) for w, h in ((1.17, .39), (1.10, .32), (.98, .21), (.92, .16))]
+        bezel(mesh, frame, outline, (.49, .22, .34))
+        flat(mesh, frame, insert(.91, .145), .32, 'channel_green')
 
 
 def write_assets():

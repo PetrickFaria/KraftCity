@@ -1031,6 +1031,384 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/knight_live_defense")
+    public static void update1244_knight_blocks_shared_damage_and_resumes_defense(GameTestHelper h) {
+        var f = fixture(h, 29, BlockPos.ZERO, MilitaryRole.KNIGHT);
+        protectionFloor(f, -5, 12);
+        clearTestHostiles(f);
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift", "INTEGRAL");
+        var spear = new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get());
+        var shield = new ItemStack(Items.SHIELD);
+        f.s.equipment.setItem(0, spear);
+        f.s.equipment.setItem(1, shield);
+        f.v.setNoAi(false);
+        var opponent = mob(f, EntityType.SKELETON, 10);
+        opponent.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        Military.select(f.s, EntityType.SKELETON, true);
+        var mount = new net.minecraft.world.entity.animal.equine.Horse[1];
+        var start = new Vec3[1];
+        var protectedHealth = new float[1];
+        h.startSequence().thenWaitUntil(() -> check(f.v.getVehicle() != null, "Knight did not mount"))
+          .thenExecute(() -> {
+            mount[0] = (net.minecraft.world.entity.animal.equine.Horse) f.v.getVehicle();
+            start[0] = mount[0].position();
+            opponent.setPos(start[0].add(8, 0, 0));
+            f.v.setLastHurtByMob(opponent);
+            f.s.military.store("target", UUIDUtil.CODEC, opponent.getUUID());
+            f.s.military.putLong("attackAt", f.l.getGameTime() + 30);
+          }).thenWaitUntil(() -> check(f.v.isBlocking() && spear.getDamageValue() == 0
+                  && mount[0].getX() > start[0].x + .3, "Knight approached without blocking: horse="
+                  + mount[0].position() + ", shield ticks=" + f.v.getTicksUsingItem() + ", target=" + opponent.position()))
+          .thenExecute(() -> {
+            float health = f.v.getHealth();
+            var arrow = new Arrow(f.l, opponent, new ItemStack(Items.ARROW), null);
+            arrow.setPos(opponent.position().add(0, 1, 0));
+            check(arrow.getX() > f.v.getX(), "Projectile must approach from the front");
+            var source = f.l.damageSources().arrow(arrow, opponent);
+            mount[0].hurtServer(f.l, source, 4);
+            check(f.v.getHealth() == health && mount[0].getHealth() == health && shield.getDamageValue() == 5,
+                    "Mounted projectile damage/wear: hp=" + f.v.getHealth() + ", wear=" + shield.getDamageValue());
+            protectedHealth[0] = health;
+            var hitPoint = mount[0].getBoundingBox().getCenter();
+            arrow.setPos(hitPoint.add(3, 0, 0));
+            arrow.setNoGravity(true);
+            arrow.shoot(-1, 0, 0, 1.85F, 0F);
+            check(f.l.addFreshEntity(arrow), "The test could not fire the skeleton's arrow");
+        }).thenWaitUntil(() -> check(shield.getDamageValue() == 10 && f.v.getHealth() == protectedHealth[0]
+                && mount[0].getHealth() == protectedHealth[0], "Flying arrow did not block with wear: hp="
+                + f.v.getHealth() + ", shield=" + shield.getDamageValue()))
+          .thenWaitUntil(() -> check(spear.getDamageValue() > 0, "Shield prevented the mounted lance strike"))
+          .thenWaitUntil(() -> check(f.v.isBlocking(), "Knight did not raise the shield between strikes"))
+          .thenExecute(() -> {
+            float health = f.v.getHealth();
+            int wear = shield.getDamageValue();
+            f.v.invulnerableTime = 0;
+            mount[0].hurtServer(f.l, f.l.damageSources().mobAttack(opponent), 4);
+            check(f.v.getHealth() == health && mount[0].getHealth() == health && shield.getDamageValue() == wear + 5,
+                    "Mounted shield did not block frontal melee damage");
+            var rear = mob(f, EntityType.ZOMBIE, 0);
+            rear.setPos(f.v.position().subtract(opponent.position().subtract(f.v.position()).normalize().scale(2)));
+            f.v.invulnerableTime = 0;
+            mount[0].hurtServer(f.l, f.l.damageSources().mobAttack(rear), 4);
+            check(f.v.getHealth() < health && mount[0].getHealth() == f.v.getHealth()
+                    && shield.getDamageValue() == wear + 5, "Rear hit bypass/shared health incorrect");
+            rear.discard();
+            opponent.discard();
+            f.v.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40,
+            environment="residenciasaldeoes:batch/native_emerald_spear")
+    public static void update1244_emerald_spear_crafts_and_accepts_native_enchantments(GameTestHelper h) {
+        var level = h.getLevel();
+        var empty = ItemStack.EMPTY;
+        var grid = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, List.of(
+                empty, empty, new ItemStack(Items.EMERALD),
+                empty, new ItemStack(Items.STICK), empty,
+                new ItemStack(Items.STICK), empty, empty));
+        var crafted = level.getServer().getRecipeManager()
+                .getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, grid, level)
+                .orElseThrow().value().assemble(grid, level.registryAccess());
+        check(crafted.is(br.com.kraftcity.industry.IndustrialTools.SPEAR.get()) && crafted.getCount() == 1
+                && crafted.getMaxDamage() == 1024
+                && crafted.has(net.minecraft.core.component.DataComponents.KINETIC_WEAPON)
+                && crafted.is(net.minecraft.tags.ItemTags.SPEARS), "The recipe did not craft a native emerald spear");
+        for (var enchantment : List.of(Enchantments.LUNGE, Enchantments.SHARPNESS, Enchantments.UNBREAKING,
+                Enchantments.MENDING))
+            check(crafted.supportsEnchantment(ForgeFixtures.enchantment(level, enchantment)),
+                    "Native spear rejected " + enchantment);
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
+            environment="residenciasaldeoes:batch/knight_mounted_reach")
+    public static void update1244_knight_lance_respects_five_block_hitbox_reach_and_walls(GameTestHelper h) {
+        var f = fixture(h, 29, BlockPos.ZERO, MilitaryRole.KNIGHT);
+        protectionFloor(f, -5, 12);
+        clearTestHostiles(f);
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift", "INTEGRAL");
+        var spear = new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get());
+        f.s.equipment.setItem(0, spear);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(() -> check(f.v.getVehicle() != null, "Knight did not mount"))
+            .thenExecute(() -> {
+                var horse = f.v.getVehicle();
+                var target = mob(f, EntityType.ZOMBIE, 6);
+                double halfWidths = (horse.getBbWidth() + target.getBbWidth()) / 2;
+                target.setPos(horse.position().add(halfWidths + 5.01, 0, 0));
+                Military.select(f.s, EntityType.ZOMBIE, true);
+                f.v.setLastHurtByMob(target);
+                check(Military.authorized(f.l, f.s, f.v, target), "Invalid reach fixture");
+                var initialHealth = target.getHealth();
+                Military.combat(f.l,f.s,f.v,target);
+                check(target.getHealth() == initialHealth && spear.getDamageValue() == 0, "Spear extended beyond five blocks");
+                target.setPos(horse.position().add(halfWidths + 4.99, 0, 0));
+                var barrier = BlockPos.betweenClosedStream(horse.blockPosition().offset(3, 0, -1),
+                        horse.blockPosition().offset(3, 4, 1)).map(BlockPos::immutable).toList();
+                barrier.forEach(pos -> f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState()));
+                Military.combat(f.l,f.s,f.v,target);
+                check(target.getHealth() == initialHealth && spear.getDamageValue() == 0, "Spear crossed a solid wall");
+                barrier.forEach(pos -> f.l.removeBlock(pos, false));
+                Military.combat(f.l,f.s,f.v,target);
+                check(target.getHealth() < initialHealth && spear.getDamageValue() == 1,
+                        "Spear could not strike at a clear 4.99-block gap between hitboxes");
+                target.discard();
+                f.v.discard();
+            }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/knight_unarmed_all_shields")
+    public static void update1244_knight_kicks_while_blocking_and_uses_all_shield_materials(GameTestHelper h) {
+        var f = fixture(h, 29, BlockPos.ZERO, MilitaryRole.KNIGHT);
+        protectionFloor(f, -5, 12);
+        clearTestHostiles(f);
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift", "INTEGRAL");
+        f.v.setNoAi(false);
+        var shield = new ItemStack(Items.SHIELD);
+        f.s.equipment.setItem(1, shield);
+        var foe = new LivingEntity[1];
+        var sequence = h.startSequence().thenWaitUntil(() -> check(f.v.getVehicle() != null, "Knight did not mount"))
+            .thenExecute(() -> {
+                var target = mob(f, EntityType.ZOMBIE, 2);
+                target.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+                target.setHealth(100);
+                target.setPos(f.v.getVehicle().position().add(2.25, 0, 0));
+                Military.select(f.s, EntityType.ZOMBIE, true);
+                f.v.setLastHurtByMob(target);
+                f.s.military.store("target", UUIDUtil.CODEC, target.getUUID());
+                foe[0] = target;
+            }).thenWaitUntil(() -> check(foe[0].getHealth() < foe[0].getMaxHealth() && f.v.isBlocking()
+                    && f.v.getMainHandItem().isEmpty(), "A shield-only Knight did not kick while blocking"));
+        for (Item material : List.of(Items.SHIELD, MilitaryShields.STONE.get(), MilitaryShields.IRON.get(),
+                MilitaryShields.GOLD.get(), MilitaryShields.EMERALD.get(), MilitaryShields.DIAMOND.get(),
+                MilitaryShields.NETHERITE.get())) {
+            var current = new ItemStack(material);
+            sequence.thenExecute(() -> {
+                f.v.stopUsingItem();
+                f.s.equipment.setItem(1, current);
+                Military.bind(f.s, f.v);
+            }).thenWaitUntil(() -> check(f.v.isBlocking(), "Knight did not use " + current))
+                .thenExecute(() -> {
+                    var mount = (LivingEntity) f.v.getVehicle();
+                    float before = f.v.getHealth();
+                    f.v.invulnerableTime = 0;
+                    mount.hurtServer(f.l, f.l.damageSources().mobAttack(foe[0]), 4);
+                    check(f.v.getHealth() == before && mount.getHealth() == before && current.getDamageValue() == 5,
+                            "Wrong defense or durability for " + current);
+                });
+        }
+        sequence.thenExecute(() -> {
+            var enchanted = new ItemStack(MilitaryShields.NETHERITE.get());
+            enchanted.enchant(ForgeFixtures.enchantment(f.l, Enchantments.UNBREAKING), 3);
+            f.v.stopUsingItem();
+            f.s.equipment.setItem(1, enchanted);
+            Military.bind(f.s, f.v);
+        }).thenWaitUntil(() -> check(f.v.isBlocking(), "Enchanted shield did not block"))
+            .thenExecute(() -> {
+                var mount = (LivingEntity) f.v.getVehicle();
+                float before = f.v.getHealth();
+                var shieldStack = f.s.equipment.getItem(1);
+                for (int hit = 0; hit < 32; hit++) {
+                    f.v.invulnerableTime = 0;
+                    mount.hurtServer(f.l, f.l.damageSources().mobAttack(foe[0]), 4);
+                }
+                check(f.v.getHealth() == before && mount.getHealth() == before && shieldStack.getDamageValue() < 160,
+                        "Unbreaking did not reduce mounted shield wear");
+                foe[0].discard();
+                f.v.discard();
+            }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/live_warrior_supply")
+    public static void update1244_warrior_equips_from_an_industrial_chest(GameTestHelper h) {
+        var sword = supplyFixtureItem("amethystequipment:amethyst_sword", Items.IRON_SWORD);
+        equipmentSupply(h, MilitaryRole.WARRIOR, sword);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/live_archer_supply")
+    public static void update1244_archer_equips_from_an_industrial_chest(GameTestHelper h) {
+        equipmentSupply(h, MilitaryRole.ARCHER, Items.CROSSBOW);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/live_knight_supply")
+    public static void update1244_knight_equips_from_an_industrial_chest(GameTestHelper h) {
+        equipmentSupply(h, MilitaryRole.KNIGHT, br.com.kraftcity.industry.IndustrialTools.SPEAR.get());
+    }
+
+    private static Item supplyFixtureItem(String id, Item fallback) {
+        return BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.parse(id)).orElse(fallback);
+    }
+
+    private static void equipmentSupply(GameTestHelper h, MilitaryRole role, Item weaponItem) {
+        var f = fixture(h, 29, BlockPos.ZERO, role);
+        protectionFloor(f, -6, 20);
+        clearTestHostiles(f);
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift", "INTEGRAL");
+        var provider = f.p.east(14);
+        f.l.setBlockAndUpdate(provider, WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var station = ((WorkBlockEntity) f.l.getBlockEntity(provider)).station();
+        station.profession = Profession.FARMER;
+        station.setChanged();
+        var pos = provider.west(2);
+        f.l.setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+        linkMilitaryBarrel(f, station, pos);
+        var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) f.l.getBlockEntity(pos);
+        var weapon = new ItemStack(weaponItem);
+        weapon.setDamageValue(12);
+        weapon.enchant(ForgeFixtures.enchantment(f.l, Enchantments.UNBREAKING), 2);
+        var helmet = new ItemStack(Items.GOLDEN_HELMET);
+        var expectedWeapon = weapon.copy();
+        barrel.setItem(0, weapon);
+        barrel.setItem(1, new ItemStack(Items.SHIELD));
+        barrel.setItem(2, new ItemStack(Items.DIAMOND_HELMET));
+        var chestplate = supplyFixtureItem("amethystequipment:amethyst_chestplate", Items.IRON_CHESTPLATE);
+        barrel.setItem(3, new ItemStack(chestplate));
+        barrel.setItem(4, new ItemStack(Items.ARROW, 64));
+        f.s.equipment.setItem(2, helmet);
+        if (role == MilitaryRole.KNIGHT) {
+            f.s.equipment.setItem(0, new ItemStack(Items.IRON_SPEAR));
+        }
+        f.v.setNoAi(false);
+        var sequence = h.startSequence();
+        if (role == MilitaryRole.KNIGHT) {
+            sequence.thenWaitUntil(() -> check(f.v.getVehicle() != null, "Knight did not mount before restocking"))
+                    .thenExecute(() -> f.s.equipment.setItem(0, ItemStack.EMPTY));
+        }
+        sequence.thenWaitUntil(() -> check(!f.s.equipment.getItem(3).isEmpty()
+                && f.s.equipment.getItem(0).is(weaponItem)
+                && (role != MilitaryRole.ARCHER || barrel.getItem(4).getCount() == 14),
+                "Supplies not collected: " + role + " location=" + f.v.position() + " post=" + f.p))
+            .thenExecute(() -> {
+                check(barrel.getItem(0).isEmpty() && barrel.getItem(1).isEmpty() && barrel.getItem(3).isEmpty()
+                        && f.v.getItemBySlot(EquipmentSlot.CHEST).is(chestplate),
+                        "Equipment was duplicated or not transferred");
+                System.out.println("KRAFTCITY_SUPPLY role=" + role + " weapon=" + BuiltInRegistries.ITEM.getKey(weaponItem)
+                        + " chestplate=" + BuiltInRegistries.ITEM.getKey(chestplate));
+                check(ItemStack.matches(expectedWeapon, f.v.getMainHandItem())
+                        && f.s.equipment.getItem(2) == helmet && barrel.getItem(2).is(Items.DIAMOND_HELMET),
+                        "Durability, enchantments or manually equipped helmet changed");
+                check(barrel.getItem(4).getCount() == (role == MilitaryRole.ARCHER ? 14 : 64),
+                        "Wrong projectile allocation");
+            }).thenWaitUntil(() -> check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above())) < 6
+                    && (role != MilitaryRole.KNIGHT || f.v.getVehicle() != null),
+                    "Equipped resident did not return to duty"))
+            .thenExecute(f.v::discard).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/warrior_arena_reference")
+    public static void update1244_warrior_arena_reference(GameTestHelper h) {
+        arenaReference(h, MilitaryRole.WARRIOR);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/archer_arena_reference")
+    public static void update1244_archer_arena_reference(GameTestHelper h) {
+        arenaReference(h, MilitaryRole.ARCHER);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/knight_arena_reference")
+    public static void update1244_knight_arena_reference(GameTestHelper h) {
+        arenaReference(h, MilitaryRole.KNIGHT);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/ravager_arena_reference")
+    public static void update1244_ravager_arena_reference(GameTestHelper h) {
+        arenaReference(h, null);
+    }
+
+    private static void arenaReference(GameTestHelper h, MilitaryRole role) {
+        var f = fixture(h, 29, BlockPos.ZERO, role == null ? MilitaryRole.WARRIOR : role);
+        protectionFloor(f, -5, 17);
+        clearTestHostiles(f);
+        mode(f, Military.Mode.GUARD);
+        f.s.military.putString("shift", "INTEGRAL");
+        var shield = new ItemStack(Items.SHIELD);
+        if (role == MilitaryRole.WARRIOR || role == MilitaryRole.KNIGHT)
+            f.s.equipment.setItem(1, shield);
+        if (role == MilitaryRole.ARCHER) {
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 50));
+        } else if (role == MilitaryRole.WARRIOR) {
+            f.s.equipment.setItem(0, new ItemStack(br.com.kraftcity.industry.IndustrialTools.SWORD.get()));
+        } else if (role == MilitaryRole.KNIGHT) {
+            f.s.equipment.setItem(0, new ItemStack(br.com.kraftcity.industry.IndustrialTools.SPEAR.get()));
+        }
+        var unit = role == null ? mob(f, EntityType.RAVAGER, 0) : f.v;
+        if (role == null) f.v.discard();
+        else f.v.setNoAi(false);
+        var sequence = h.startSequence();
+        if (role == MilitaryRole.KNIGHT) sequence.thenWaitUntil(() -> check(f.v.getVehicle() != null, "Knight did not mount"));
+        var target = new Mob[1];
+        var previousPosition = new Vec3[1];
+        var started = new long[1];
+        var hit = new long[]{-1};
+        var maximumMove = new double[1];
+        var distanceAtHit = new double[1];
+        sequence.thenExecute(() -> {
+            var position = role == MilitaryRole.KNIGHT ? unit.getVehicle().position() : unit.position();
+            var zombie = mob(f, EntityType.ZOMBIE, 9);
+            zombie.setPos(position.add(9, 0, 0));
+            zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
+            zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(40);
+            zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).setBaseValue(4);
+            zombie.setHealth(40);
+            zombie.setNoGravity(true);
+            zombie.setRemainingFireTicks(0);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
+            target[0] = zombie;
+            if (role == null) {
+                unit.setNoAi(false);
+                unit.setTarget(zombie);
+            } else {
+                Military.select(f.s, EntityType.ZOMBIE, true);
+                unit.setLastHurtByMob(zombie);
+                f.s.military.store("target", UUIDUtil.CODEC, zombie.getUUID());
+            }
+            previousPosition[0] = position;
+            started[0] = f.l.getGameTime();
+        }).thenWaitUntil(() -> {
+            var opponent = target[0];
+            var actor = role == MilitaryRole.KNIGHT && unit.getVehicle() instanceof LivingEntity horse ? horse : unit;
+            var pos = actor.position();
+            long ticks = f.l.getGameTime() - started[0];
+            if (hit[0] < 0) {
+                maximumMove[0] = Math.max(maximumMove[0], pos.subtract(previousPosition[0]).horizontalDistance());
+                previousPosition[0] = pos;
+                if (opponent.getHealth() < 40) {
+                    hit[0] = ticks;
+                    distanceAtHit[0] = pos.distanceTo(opponent.position());
+                }
+            }
+            // Give the same stationary opponent the same melee attack when its target comes within reach.
+            if (opponent.isAlive() && ticks > 0 && ticks % 20 == 0
+                    && actor.distanceToSqr(opponent) < 6.25 && opponent.hasLineOfSight(actor))
+                opponent.doHurtTarget(f.l, actor);
+            check(!opponent.isAlive() || !unit.isAlive() || ticks >= 280, "Running the arena");
+            check(hit[0] >= 0, "No authentic combat damage in the arena for " + role);
+            System.out.printf(Locale.ROOT,
+                    "KRAFTCITY_ARENA role=%s first_hit_ticks=%d first_hit_distance=%.3f max_travel_blocks_tick=%.3f"
+                    + " end_ticks=%d opponent_hp=%.1f unit_hp=%.1f unit_max=%.1f shield_wear=%d%n",
+                    role == null ? "RAVAGER" : role, hit[0], distanceAtHit[0], maximumMove[0], ticks,
+                    opponent.getHealth(), unit.getHealth(), unit.getMaxHealth(), shield.getDamageValue());
+            opponent.discard();
+            unit.discard();
+        }).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=500,
             environment="residenciasaldeoes:batch/knight_equivalent_lance_damage")
     public static void knight_stationary_lances_match_same_material_swords(GameTestHelper h) {
         var f=fixture(h,27,BlockPos.ZERO,MilitaryRole.KNIGHT);
@@ -1043,11 +1421,11 @@ public final class MilitaryGameTests {
         f.v.setNoAi(false);
         var sequence=h.startSequence().thenWaitUntil(()->check(f.v.getVehicle()
                 instanceof net.minecraft.world.entity.animal.equine.Horse,"Knight never mounted"));
-        for (var tier:List.of("wooden","stone","copper","iron","golden","diamond","netherite")) {
+        for (var tier:List.of("wooden","stone","copper","iron","golden","diamond","emerald","netherite")) {
             var sword=new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
-                    net.minecraft.resources.Identifier.withDefaultNamespace(tier+"_sword")));
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(tier.equals("emerald") ? "residenciasaldeoes" : "minecraft", tier+"_sword")));
             var spear=new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
-                    net.minecraft.resources.Identifier.withDefaultNamespace(tier+"_spear")));
+                    net.minecraft.resources.Identifier.fromNamespaceAndPath(tier.equals("emerald") ? "residenciasaldeoes" : "minecraft", tier+"_spear")));
             var target=new LivingEntity[1];
             sequence.thenExecute(()->{
                 check(!sword.isEmpty() && spear.is(net.minecraft.tags.ItemTags.SPEARS),"Missing native "+tier+" gear");

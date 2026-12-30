@@ -453,10 +453,6 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
 
     private int hungerLeft(){return listClipRight()-44;}
 
-    private static final Identifier FOOD_EMPTY = Identifier.withDefaultNamespace("hud/food_empty");
-    private static final Identifier FOOD_HALF = Identifier.withDefaultNamespace("hud/food_half");
-    private static final Identifier FOOD_FULL = Identifier.withDefaultNamespace("hud/food_full");
-
     private void drawHunger(GuiGraphics graphics,int x,int y,int hunger){
         var pose=graphics.pose();
         pose.pushMatrix();
@@ -465,10 +461,8 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             // The vanilla food bar fills from the right.
             int lastIcon=br.com.residenciasaldeoes.ResidentHunger.MAX/2-1;
             for(int index=lastIcon;index>=0;index--){
-                int icon=(lastIcon-index)*8;
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED,FOOD_EMPTY,icon,0,9,9);
-                int points=hunger-2*index;
-                if(points>0)graphics.blitSprite(RenderPipelines.GUI_TEXTURED,points>=2?FOOD_FULL:FOOD_HALF,icon,0,9,9);
+                int icon=(lastIcon-index)*FullnessIcons.STEP;
+                FullnessIcons.draw(graphics,icon,0,hunger-2*index);
             }
         } finally {
             pose.popMatrix();

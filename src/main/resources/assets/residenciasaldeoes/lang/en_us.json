@@ -56,6 +56,7 @@
   "block.residenciasaldeoes.work_grill_cook": "Bloco de Churrasqueiro",
   "item.residenciasaldeoes.work_grill_cook": "Bloco de Churrasqueiro",
   "item.residenciasaldeoes.emerald_sword": "Espada de Esmeralda",
+  "item.residenciasaldeoes.emerald_spear": "Emerald Spear",
   "item.residenciasaldeoes.emerald_hoe": "Enxada de Esmeralda",
   "item.residenciasaldeoes.emerald_axe": "Machado de Esmeralda",
   "item.residenciasaldeoes.emerald_pickaxe": "Emerald Pickaxe",
@@ -113,7 +114,7 @@
   "block.residenciasaldeoes.emerald_chest": "Emerald Converter",
   "gui.residenciasaldeoes.converter_recover": "Recover old chest items",
   "config.jade.plugin_residenciasaldeoes.resident_fullness": "Resident fullness",
-  "gui.residenciasaldeoes.jade_fullness": "Fullness: %s%%",
+  "gui.residenciasaldeoes.jade_fullness": "Fullness %s/%s",
   "gui.residenciasaldeoes.converter_rate": "%s fragments per emerald",
   "message.kraftcity.archer.no_weapon": "[KraftCity] %s the Archer has no bow or crossbow."
 }

@@ -34,6 +34,8 @@ public final class IndustrialTools {
         () -> new Item(properties("emerald_pickaxe").pickaxe(EMERALD, 1, -2.8F)));
     public static final DeferredHolder<Item, Item> SWORD=ITEMS.register("emerald_sword",
         () -> new Item(properties("emerald_sword").sword(EMERALD, 3, -2.4F)));
+    public static final DeferredHolder<Item, Item> SPEAR=ITEMS.register("emerald_spear",
+        () -> new Item(properties("emerald_spear").spear(EMERALD, 1F, 1F, .55F, 2.75F, 7.75F, 6.625F, 5.1F, 10.625F, 4.6F)));
 
     public static final Map<Integer,DeferredHolder<Item, Item>> RODS=new LinkedHashMap<>();
     public static final int STONE=6; // Keep the legacy numeric tiers stable.
@@ -81,6 +83,7 @@ public final class IndustrialTools {
         var items=new ArrayList<Item>();
         matrix().forEach(items::addAll);
         items.add(PICKAXE.get());
+        items.add(SPEAR.get());
         items.addAll(MaterialEquipment.bows());
         MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(item.get()));
         MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(item.get()));
