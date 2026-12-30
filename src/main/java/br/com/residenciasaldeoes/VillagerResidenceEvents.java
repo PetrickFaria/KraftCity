@@ -2,6 +2,7 @@ package br.com.residenciasaldeoes;
 
 import net.neoforged.neoforge.event.entity.living.EffectParticleModificationEvent;
 import net.minecraft.world.effect.MobEffects;
+import br.com.kraftcity.employment.ResidentRouteProgress;
 import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -77,7 +78,7 @@ public class VillagerResidenceEvents {
     private static final Map<Villager, FailedReturn> FAILED_HOME_ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Path> HOME_APPROACHES = new WeakHashMap<>();
     private record FailedReturn(BlockPos origin,BlockPos home,int attempts) {}
-    private record HomePathProgress(Path path, int next, Vec3 position, long tick) {}
+    private record HomePathProgress(BlockPos home, ResidentRouteProgress progress) {}
     private static final Map<Villager, HomePathProgress> HOME_PROGRESS = new WeakHashMap<>();
     private record BedEntry(BlockPos bed, long deadline, long reachedAt) {}
     private static final Map<Villager, BedEntry> ENTERING_BEDS = new WeakHashMap<>();
@@ -1858,7 +1859,7 @@ public class VillagerResidenceEvents {
         BlockPos navTarget=villager.getNavigation().getTargetPos();
         if (path != null && !path.isDone() && (HOME_APPROACHES.get(villager) == path
                 || navTarget != null && insideResidence(navTarget, home))
-                && stalledHomePath(villager, path, now)) {
+                && stalledHomePath(villager, home.pos, now)) {
             villager.getNavigation().stop();
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             villager.getBrain().eraseMemory(MemoryModuleType.PATH);
@@ -1932,15 +1933,13 @@ public class VillagerResidenceEvents {
         }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
     }
 
-    private static boolean stalledHomePath(Villager resident, Path path, long now) {
-        var progress = HOME_PROGRESS.get(resident);
-        int next = path.getNextNodeIndex();
-        if (progress == null || progress.path() != path || next != progress.next()
-                || resident.position().distanceToSqr(progress.position()) > .0625) {
-            HOME_PROGRESS.put(resident, new HomePathProgress(path, next, resident.position(), now));
-            return false;
+    private static boolean stalledHomePath(Villager resident, BlockPos home, long now) {
+        var route = HOME_PROGRESS.get(resident);
+        if (route == null || !route.home().equals(home)) {
+            route = new HomePathProgress(home, new ResidentRouteProgress());
+            HOME_PROGRESS.put(resident, route);
         }
-        if (now - progress.tick() < 45) return false;
+        if (!route.progress().stalled(resident.position(), now)) return false;
         HOME_PROGRESS.remove(resident);
         return true;
     }

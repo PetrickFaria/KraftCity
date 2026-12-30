@@ -3,6 +3,7 @@ package br.com.kraftcity.military;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
+import br.com.kraftcity.employment.ResidentRouteProgress;
 import br.com.kraftcity.industry.FarmerLogistics;
 import br.com.residenciasaldeoes.ResidentialMeals;
 import br.com.residenciasaldeoes.ResidentHunger;
@@ -71,16 +72,13 @@ public final class MilitaryMount {
     private static final class Trip {
         final BlockPos goal;
         long nextPlan;
-        long lastProgress;
-        Vec3 lastPosition;
+        final ResidentRouteProgress progress = new ResidentRouteProgress();
         BlockPos recoveryStep;
         boolean possible = true;
         long blockedSince = -1;
 
-        Trip(BlockPos goal, Vec3 position, long now) {
+        Trip(BlockPos goal) {
             this.goal = goal.immutable();
-            this.lastProgress = now;
-            this.lastPosition = position;
         }
     }
 
@@ -189,11 +187,16 @@ public final class MilitaryMount {
     }
 
     private static boolean supported(ServerLevel level, BlockPos feet) {
-        if (!level.hasChunkAt(feet) || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
-                || !level.getFluidState(feet).isEmpty()) return false;
+        if (!drySupport(level, feet)) return false;
         var center = Vec3.atBottomCenterOf(feet);
         var space = new net.minecraft.world.phys.AABB(center.add(-.71,0,-.71), center.add(.71,2.6,.71));
         return level.noBlockCollision(null,space);
+    }
+
+    private static boolean drySupport(ServerLevel level, BlockPos feet) {
+        var floor = feet.below();
+        return level.hasChunkAt(feet) && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                && level.getFluidState(feet).isEmpty();
     }
 
     private static Horse create(ServerLevel level, EmploymentData.Station station, Villager rider) {
@@ -472,7 +475,7 @@ public final class MilitaryMount {
                 }
             }
         }
-        PARK_DESTINATIONS.put(horse,new Parking(reason,null,level.getGameTime()+16));
+        PARK_DESTINATIONS.put(horse,new Parking(reason,null,level.getGameTime()+40));
         return false;
     }
 
@@ -488,7 +491,8 @@ public final class MilitaryMount {
                 || !allowed.test(center) || !supported(level,feet)) return false;
         for (int step=1;step<4;step++) {
             var point=from.add(offset.scale(step*.25));
-            if (!allowed.test(point) || !supported(level,BlockPos.containing(point))
+            // A position beside a corner can fit even when the center of its cell is obstructed.
+            if (!allowed.test(point) || !drySupport(level,BlockPos.containing(point))
                     || !level.noBlockCollision(horse,horse.getBoundingBox().move(point.subtract(horse.position())))) return false;
         }
         return true;
@@ -532,17 +536,14 @@ public final class MilitaryMount {
         long now=level.getGameTime();
         var trip=TRIPS.get(horse);
         if (trip==null || !feet.equals(trip.goal)) {
-            trip=new Trip(feet,horse.position(),now);
+            trip=new Trip(feet);
             TRIPS.put(horse,trip);
         }
         double remaining=horse.distanceToSqr(goal);
-        if (horse.distanceToSqr(trip.lastPosition)>.09) {
-            trip.lastPosition=horse.position();
-            trip.lastProgress=now;
-        }
+        boolean stalled=trip.progress.stalled(horse.position(),now);
         if (trip.recoveryStep!=null) {
             var step=Vec3.atBottomCenterOf(trip.recoveryStep);
-            if (horse.distanceToSqr(step)>.04 && now<trip.nextPlan
+            if (!stalled && horse.distanceToSqr(step)>.04 && now<trip.nextPlan
                     && clearShortApproach(level,horse,horse.position(),trip.recoveryStep,allowed)) {
                 horse.getMoveControl().setWantedPosition(step.x,step.y,step.z,speed);
                 return Arrival.MOVING;
@@ -553,9 +554,9 @@ public final class MilitaryMount {
         }
         // An unfinished path can keep choosing the same blocked corner. Move to a
         // reachable neighboring cell before asking the pathfinder for a new route.
-        if (trip.blockedSince<0 && now-trip.lastProgress>=40) {
+        if (trip.blockedSince<0 && stalled) {
             brake(horse);
-            trip.lastProgress=now;
+            trip.progress.reset(horse.position(),now);
             if (stepAwayFromBlockedRoute(level,horse,area,trip,speed,allowed,now,false)) return Arrival.MOVING;
             trip.nextPlan=now;
         }
@@ -563,7 +564,7 @@ public final class MilitaryMount {
         // Finish at the actual center using normal locomotion and collision.
         if (remaining<3.4 && Math.abs(horse.getY()-goal.y)<1.1
                 && level.noCollision(horse,horse.getBoundingBox().move(goal.subtract(horse.position())))
-                && now-trip.lastProgress<30 && allowed.test(horse.position().lerp(goal,.25))
+                && !stalled && allowed.test(horse.position().lerp(goal,.25))
                 && allowed.test(horse.position().lerp(goal,.5)) && allowed.test(horse.position().lerp(goal,.75))) {
             navigation.stop();
             setRunning(horse, speed);
@@ -571,7 +572,7 @@ public final class MilitaryMount {
             return Arrival.MOVING;
         }
         if (now<trip.nextPlan) return trip.possible ? Arrival.MOVING : Arrival.BLOCKED;
-        if (!navigation.isDone() && now-trip.lastProgress<40) {
+        if (!navigation.isDone() && !stalled) {
             var path=navigation.getPath();
             if (path!=null && path.getTarget().equals(feet)
                     && allowed.test(path.getEntityPosAtNode(horse,path.getNextNodeIndex()))) {

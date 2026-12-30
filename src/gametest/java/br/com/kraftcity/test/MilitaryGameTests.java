@@ -338,6 +338,49 @@ public final class MilitaryGameTests {
         });
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=650,
+            environment="residenciasaldeoes:batch/knight_leaves_chest_corner")
+    public static void existing_mounted_guard_recovers_from_the_edge_of_a_chest_cell(GameTestHelper h) {
+        var island = new IsolatedGameTestArea(h, new BlockPos(532480, 0, 155648));
+        var post = h.absolutePos(new BlockPos(8, 34, 8)).offset(island.offset);
+        island.include(post.offset(-8,0,-8), post.offset(20,4,27));
+        island.whenReady(h, () -> {
+            for (var tile : BlockPos.betweenClosed(post.offset(-7,0,-7), post.offset(19,0,26)))
+                h.getLevel().setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+            var f = fixture(h, 34, island.offset, MilitaryRole.KNIGHT);
+            clearTestHostiles(f);
+            mode(f, Military.Mode.GUARD);
+            f.s.military.putString("shift", "INTEGRAL");
+            f.l.setBlockAndUpdate(post.offset(14,1,22), Blocks.BARREL.defaultBlockState());
+            f.l.setBlockAndUpdate(post.offset(14,1,21), Blocks.OAK_PLANKS.defaultBlockState());
+            f.v.setNoAi(false);
+            var mount = new net.minecraft.world.entity.animal.equine.Horse[1];
+            var center = Vec3.atBottomCenterOf(post.above());
+            var origin = new Vec3(post.getX()+13.258, center.y, post.getZ()+22.872);
+            h.startSequence().thenWaitUntil(() -> {
+                if (f.v.getVehicle() instanceof net.minecraft.world.entity.animal.equine.Horse horse) mount[0] = horse;
+                check(mount[0] != null && mount[0].distanceToSqr(center) < .0056, "Mounted guard was not at its post");
+            }).thenExecute(() -> {
+                var horse = mount[0];
+                var feet = BlockPos.containing(origin);
+                var body = horse.getBoundingBox();
+                check(f.l.noBlockCollision(horse, body.move(origin.subtract(horse.position()))),
+                        "The saved offset must leave space for the horse");
+                check(!f.l.noBlockCollision(horse, body.move(Vec3.atBottomCenterOf(feet).subtract(horse.position()))),
+                        "The chest must obstruct a horse at the center of that cell");
+                horse.setPos(origin);
+                horse.setOnGround(true);
+            }).thenWaitUntil(() -> check(mount[0].distanceToSqr(center)<.0056 && f.v.getVehicle()==mount[0],
+                    "Mounted guard failed to recover from the chest edge: " + mount[0].position()))
+              .thenIdle(12).thenExecute(() -> {
+                  check(mount[0].distanceToSqr(center)<.0056 && f.v.getVehicle()==mount[0],
+                          "The guard failed to remain at its post with the same mount");
+                  f.v.discard();
+                  island.release();
+              }).thenSucceed();
+        });
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=600, environment="residenciasaldeoes:batch/military_revision_patrol_ladder")
     public static void military_revision_archer_leaves_a_guard_tower_to_patrol_and_returns(GameTestHelper h) {
         var f=fixture(h,35,BlockPos.ZERO,MilitaryRole.ARCHER);

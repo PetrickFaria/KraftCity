@@ -5,6 +5,7 @@ import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentRouteProgress;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -22,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 public final class ProfessionalReturn {
     private static final String TRIP = "KCProfessionalReturn";
     private static final String RESIDENTIAL_DELIVERY = "residential_delivery";
-    private record Route(BlockPos feet, long retryAt, int nextCandidate) {}
+    private record Route(BlockPos feet, long retryAt, int nextCandidate, ResidentRouteProgress progress) {}
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
 
     private ProfessionalReturn() {}
@@ -205,7 +206,12 @@ public final class ProfessionalReturn {
         return BakerWork.withLongPathSearch(worker, () -> {
             if (old != null && old.feet != null && area.contains(Vec3.atBottomCenterOf(old.feet))) {
                 int result = FarmerLogistics.approachWalkableCell(level, worker, old.feet);
-                if (result >= 0) return true;
+                if (result == 1) return true;
+                if (result == 0) {
+                    if (!old.progress().stalled(worker.position(), now)) return true;
+                    FarmerLogistics.stopRoute(worker);
+                    FarmerLogistics.defer(worker, old.feet, now);
+                }
             } else if (old != null && old.retryAt > now) return true;
             var candidates = new LinkedHashSet<BlockPos>();
             var post = station.pos.above();
@@ -220,13 +226,14 @@ public final class ProfessionalReturn {
             var position = worker.position();
             var choices = candidates.stream().filter(feet -> area.contains(Vec3.atBottomCenterOf(feet))
                     && (!nearPost || Vec3.atBottomCenterOf(feet).distanceToSqr(Vec3.atCenterOf(station.pos)) < 8)
-                    && (old == null || !feet.equals(old.feet)) && workFooting(level, worker, feet))
+                    && (old == null || !feet.equals(old.feet)) && !FarmerLogistics.deferred(worker, feet, now)
+                    && workFooting(level, worker, feet))
                     .sorted(Comparator.comparingDouble(feet -> feet.distToCenterSqr(position))).limit(24).toList();
             int first=old==null?0:Math.min(old.nextCandidate,choices.size());
             if(first==0&&choices.size()>1){
                 var detour=FarmerLogistics.approachDistantReturn(level,worker,choices);
                 if(detour!=null){
-                    ROUTES.put(worker,new Route(detour,now,0));
+                    ROUTES.put(worker,new Route(detour,now,0,new ResidentRouteProgress()));
                     return true;
                 }
             }
@@ -236,11 +243,11 @@ public final class ProfessionalReturn {
             for(int index=first;index<end;index++){
                 var feet=choices.get(index);
                 if(FarmerLogistics.approachWalkableCell(level,worker,feet)!=0)continue;
-                ROUTES.put(worker,new Route(feet,now,0));
+                ROUTES.put(worker,new Route(feet,now,0,new ResidentRouteProgress()));
                 return true;
             }
             boolean more=end<choices.size();
-            ROUTES.put(worker,new Route(null,now+(more?8:40),more?end:0));
+            ROUTES.put(worker,new Route(null,now+(more?8:40),more?end:0,null));
             if (old == null || old.feet != null)
                 com.mojang.logging.LogUtils.getLogger().debug(
                         "KraftCity return: profession={} worker={} post={} state=waiting position={} goal={} "
