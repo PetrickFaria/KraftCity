@@ -55,7 +55,7 @@ public final class FarmerLogistics {
     private static final Map<Villager,Pickup> PICKUPS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_DISCARD=new WeakHashMap<>();
     private static final Map<Villager,Long> AIRBORNE_SINCE=new WeakHashMap<>();
-    private record Route(BlockPos target,BlockPos endpoint,double remaining,long progress,int retries){}
+    private record Route(BlockPos target,BlockPos endpoint,Path path,double remaining,long progress,int retries){}
     private record LivestockRoute(UUID animal,Path path){}
     private static final Map<Villager,LivestockRoute> LIVESTOCK_ROUTES=new WeakHashMap<>();
     private record Pickup(UUID item,long nextScan){}
@@ -112,6 +112,17 @@ public final class FarmerLogistics {
 
     public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
         return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
+    }
+
+    static int approachReturningCell(ServerLevel level, Villager worker, BlockPos pos, boolean recheckRoute) {
+        return approach(level, worker, pos, .68, 0, path -> walkableRoute(level, worker, path), recheckRoute);
+    }
+
+    static boolean followingWorkRoute(Villager worker, BlockPos destination) {
+        var route = ROUTES.get(worker);
+        var navigation = worker.getNavigation();
+        return route != null && route.target.equals(destination) && route.endpoint.equals(navigation.getTargetPos())
+                && !navigation.isDone();
     }
 
     static int approachGateSide(ServerLevel level, Villager worker, BlockPos pos) {
@@ -268,6 +279,11 @@ public final class FarmerLogistics {
     }
 
     private static int approach(ServerLevel l,Villager v,BlockPos pos,double radius,int accuracy,java.util.function.Predicate<Path> permitted){
+        return approach(l,v,pos,radius,accuracy,permitted,true);
+    }
+
+    private static int approach(ServerLevel l,Villager v,BlockPos pos,double radius,int accuracy,
+                                java.util.function.Predicate<Path> permitted,boolean recheckRoute){
         if(!l.hasChunkAt(pos))return -1;
         double pace=PROFESSIONAL_PACE.get()==v?Employment.WORK_SPEED:Employment.WALK_SPEED;
         if(ResidentialLadderRoute.tick(l,v,pace))return 0;
@@ -296,11 +312,19 @@ public final class FarmerLogistics {
         if(blocked.containsKey(pos))return ResidentialLadderRoute.start(l,v,pos,pace)?0:-1;
         var route=ROUTES.get(v);
         boolean same=route!=null&&route.target.equals(pos);
-        if(same&&remaining(v)<=route.remaining-.25){
-            route=new Route(route.target,route.endpoint,remaining(v),now,route.retries);
-            ROUTES.put(v,route);
+        if (same) {
+            var navigation = v.getNavigation();
+            var activePath = navigation.getPath();
+            double remaining = remaining(v);
+            if (remaining <= route.remaining - .25) {
+                route = new Route(route.target,route.endpoint,route.path,remaining,now,route.retries);
+                ROUTES.put(v,route);
+            }
+            if (activePath != null && !activePath.isDone() && route.endpoint.equals(navigation.getTargetPos())
+                    && now - route.progress < (v.horizontalCollision ? 12 : 45)
+                    && ((!recheckRoute && !v.horizontalCollision && route.path == activePath)
+                        || permitted.test(activePath))) return 0;
         }
-        if(same&&route.endpoint.equals(v.getNavigation().getTargetPos())&&!v.getNavigation().isDone()&&now-route.progress<(v.horizontalCollision?12:45)&&permitted.test(v.getNavigation().getPath()))return 0;
         int retries=same?route.retries+1:0;
         BlockPos avoid=same&&accuracy>0?route.endpoint:null;
         v.getNavigation().stop();
@@ -328,7 +352,7 @@ public final class FarmerLogistics {
                 ?IndustrialWork.professionalSpeed(level,worker):Employment.WALK_SPEED;
         if (planningDockPath(worker) && !startOnSupportedDockPath(level,worker,path)) return false;
         if (!worker.getNavigation().moveTo(path,speed)) return false;
-        ROUTES.put(worker,new Route(target.immutable(),path.getTarget(),remaining(worker),level.getGameTime(),retries));
+        ROUTES.put(worker,new Route(target.immutable(),path.getTarget(),path,remaining(worker),level.getGameTime(),retries));
         return true;
     }
 

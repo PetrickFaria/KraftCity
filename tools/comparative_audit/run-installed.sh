@@ -44,6 +44,6 @@ case "$mode" in
     *) exit 2 ;;
 esac
 cd "$run"
-exec java -Xms768m -Xmx3g -XX:ActiveProcessorCount=3 -Dkraftcity.comparative.sprint=true \
+exec java -Xms768m -Xmx"${KRAFTCITY_AUDIT_HEAP:-3g}" -XX:ActiveProcessorCount=3 -Dkraftcity.comparative.sprint=true \
     -Dkraftcity.audit.layout="$layout" -Dkraftcity.audit.cohorts="$cohorts" -Dkraftcity.audit.ticks="$ticks" \
     "${flags[@]}" @libraries/net/neoforged/neoforge/21.11.48/unix_args.txt nogui

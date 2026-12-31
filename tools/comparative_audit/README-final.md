@@ -34,3 +34,18 @@ bash gradlew --no-daemon -Pvisual_check -Pgraphics_compatibility -Paudit_city_cl
 No perfil opcional, use `enableB3DValidationLayer = false` em `run-graphics/config/neoforge-client.toml`. Esse é o padrão de produção do NeoForge 21.11.48. O ambiente de desenvolvimento ativa a validação por padrão, e o Iris 1.10.8 espera o dispositivo OpenGL de produção.
 
 Nas duas execuções, coloque uma cópia do mesmo save na pasta `saves/audit-city` do perfil correspondente. Os logs `FINAL_AUDIT_FRAME` registram FPS e p95 por vista. Os resultados se referem à máquina, ao renderizador e aos ajustes usados no ensaio.
+
+## Comparação por população exata
+
+No servidor instalado em Linux, o modo `profile` aceita `-Dkraftcity.audit.residents=N`. Ele usa o mesmo gerador da cidade controlada e completa o último grupo até atingir exatamente `N` residentes. O seed também deve ser preparado com essa propriedade. Use uma compilação das mesmas classes de auditoria nos dois JARs de diagnóstico.
+
+```sh
+export KRAFTCITY_AUDIT_EULA=/caminho/eula.txt
+export KRAFTCITY_AUDIT_HEAP=5g
+export JAVA_TOOL_OPTIONS="-Dkraftcity.audit.residents=200 -Dkraftcity.audit.warmup=300"
+bash tools/comparative_audit/run-installed.sh /caminho/neoforge /caminho/referencia-diagnostico.jar /caminho/seed controlled 1 520 seed 25661
+```
+
+Copie `world`, `audit-initialized` e `eula.txt` desse seed para um diretório por amostra. Execute `run-installed.sh` com os mesmos argumentos, o JAR correspondente, o diretório da amostra e `profile` no lugar de `seed`. Rode uma versão por vez na mesma máquina e alterne a ordem das versões entre pares.
+
+O perfil com população explícita roda à velocidade regular do jogo e exclui o aquecimento do cálculo. A janela inclui trabalho durante o dia e a transição habitual para o retorno ao entardecer. O relógio do mundo avança para o entardecer no meio da janela. O log `RESIDENT_BENCHMARK` registra TPS de parede, MSPT, CPU do processo e pico de RSS amostrado a cada 40 ticks. A CPU em porcentagem usa um núcleo lógico como referência. O arquivo binário contém uma duração por tick da janela medida. Os logs de abertura e encerramento identificam os residentes simulados.

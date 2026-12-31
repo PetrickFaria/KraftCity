@@ -23,7 +23,8 @@ import net.minecraft.world.phys.Vec3;
 public final class ProfessionalReturn {
     private static final String TRIP = "KCProfessionalReturn";
     private static final String RESIDENTIAL_DELIVERY = "residential_delivery";
-    private record Route(BlockPos feet, long retryAt, int nextCandidate, ResidentRouteProgress progress) {}
+    private record Route(AABB area, BlockPos feet, long retryAt, int nextCandidate,
+                         int failedSearches, ResidentRouteProgress progress) {}
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
 
     private ProfessionalReturn() {}
@@ -202,17 +203,25 @@ public final class ProfessionalReturn {
         if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
                 || worker.isInWater() || worker.isInLava() || Employment.fleeing(worker)) return true;
         long now = level.getGameTime();
-        var old = ROUTES.get(worker);
+        var pending = ROUTES.get(worker);
+        var old = pending != null && pending.area.equals(area) ? pending : null;
+        if (old != null && old.feet == null && old.retryAt > now) return true;
+        boolean monitoring = ResidentRouteProgress.monitoringTick(worker.getId(), now);
         return BakerWork.withLongPathSearch(worker, () -> {
-            if (old != null && old.feet != null && area.contains(Vec3.atBottomCenterOf(old.feet))) {
-                int result = FarmerLogistics.approachWalkableCell(level, worker, old.feet);
+            if (old != null && old.feet != null) {
+                boolean recheckRoute = monitoring
+                        || IndustrialWork.eveningOnly(station.profession) && FarmerLogistics.ending(worker);
+                int result = FarmerLogistics.approachReturningCell(level, worker, old.feet, recheckRoute);
                 if (result == 1) return true;
                 if (result == 0) {
-                    if (!old.progress().stalled(worker.position(), now)) return true;
+                    if (!monitoring || !FarmerLogistics.followingWorkRoute(worker, old.feet)
+                            || !level.isPositionEntityTicking(worker.blockPosition())
+                            || !old.progress.stalled(worker.position(), now)) return true;
                     FarmerLogistics.stopRoute(worker);
                     FarmerLogistics.defer(worker, old.feet, now);
                 }
-            } else if (old != null && old.retryAt > now) return true;
+            }
+            var progress = old == null ? new ResidentRouteProgress() : old.progress;
             var candidates = new LinkedHashSet<BlockPos>();
             var post = station.pos.above();
             addCandidates(candidates, post, 2, 2);
@@ -233,7 +242,7 @@ public final class ProfessionalReturn {
             if(first==0&&choices.size()>1){
                 var detour=FarmerLogistics.approachDistantReturn(level,worker,choices);
                 if(detour!=null){
-                    ROUTES.put(worker,new Route(detour,now,0,new ResidentRouteProgress()));
+                    ROUTES.put(worker,new Route(area,detour,now,0,0,progress));
                     return true;
                 }
             }
@@ -243,11 +252,14 @@ public final class ProfessionalReturn {
             for(int index=first;index<end;index++){
                 var feet=choices.get(index);
                 if(FarmerLogistics.approachWalkableCell(level,worker,feet)!=0)continue;
-                ROUTES.put(worker,new Route(feet,now,0,new ResidentRouteProgress()));
+                ROUTES.put(worker,new Route(area,feet,now,0,0,progress));
                 return true;
             }
             boolean more=end<choices.size();
-            ROUTES.put(worker,new Route(null,now+(more?8:40),more?end:0,null));
+            int failures = old == null ? 0 : old.failedSearches;
+            int delay = more ? 8 : ResidentRouteProgress.retryDelay(failures);
+            ROUTES.put(worker,new Route(area,null,now+delay,more?end:0,
+                    more ? failures : Math.min(failures+1,2),progress));
             if (old == null || old.feet != null)
                 com.mojang.logging.LogUtils.getLogger().debug(
                         "KraftCity return: profession={} worker={} post={} state=waiting position={} goal={} "

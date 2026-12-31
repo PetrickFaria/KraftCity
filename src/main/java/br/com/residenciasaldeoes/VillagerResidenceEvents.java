@@ -1857,7 +1857,8 @@ public class VillagerResidenceEvents {
 
         long last=tag.getLongOr(RETURN_LAST_ATTEMPT, 0L);Path path=villager.getNavigation().getPath();
         BlockPos navTarget=villager.getNavigation().getTargetPos();
-        if (path != null && !path.isDone() && (HOME_APPROACHES.get(villager) == path
+        if (ResidentRouteProgress.monitoringTick(villager.getId(), now) && path != null && !path.isDone()
+                && (HOME_APPROACHES.get(villager) == path
                 || navTarget != null && insideResidence(navTarget, home))
                 && stalledHomePath(villager, home.pos, now)) {
             villager.getNavigation().stop();
@@ -1939,9 +1940,7 @@ public class VillagerResidenceEvents {
             route = new HomePathProgress(home, new ResidentRouteProgress());
             HOME_PROGRESS.put(resident, route);
         }
-        if (!route.progress().stalled(resident.position(), now)) return false;
-        HOME_PROGRESS.remove(resident);
-        return true;
+        return route.progress().stalled(resident.position(), now);
     }
 
     private static boolean startHomeStepDown(ServerLevel level, Villager worker, double speed) {

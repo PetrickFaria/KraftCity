@@ -43,11 +43,19 @@ public final class ComparativeCityAudit {
     private static final boolean URBAN = LAYOUT.equals("urban");
     private static final boolean PREPARE_ONLY = Boolean.getBoolean("kraftcity.audit.prepare");
     private static final boolean PROFILE_ONLY = Boolean.getBoolean("kraftcity.audit.profile");
-    private static final int COHORTS = positiveProperty("cohorts", 3);
+    private static final int BENCHMARK_RESIDENTS = Integer.getInteger("kraftcity.audit.residents", 0);
+    private static final boolean BENCHMARK = BENCHMARK_RESIDENTS > 0;
+    private static final int WARMUP = BENCHMARK ? positiveProperty("warmup", 300) : 0;
+    private static final int SHARED_RESIDENTS = 6;
+    private static final int RESIDENTS_PER_COHORT = Profession.values().length + 1;
+    private static final int COHORTS = BENCHMARK
+            ? Math.ceilDiv(BENCHMARK_RESIDENTS - SHARED_RESIDENTS, RESIDENTS_PER_COHORT)
+            : positiveProperty("cohorts", 3);
     private static final int TICKS = positiveProperty("ticks", 120_000);
     private static final int ROWS = (COHORTS + 2) / 3;
     private static final long[] tickTimes = new long[TICKS];
-    private static long tickStart, wallStart, cpuStart, peakUsedHeap;
+    private static long tickStart, wallStart, cpuStart, peakUsedHeap, peakRss;
+    private static final Path PROCESS_STATUS = Path.of("/proc/self/status");
     private static final int FLOOR=64;
     private static final BlockPos SHARED=new BlockPos(101,FLOOR,56);
     private static final BlockPos DOOR=SHARED.north(3).above();
@@ -72,7 +80,12 @@ public final class ComparativeCityAudit {
 
     @SubscribeEvent
     public static void beforeTick(ServerTickEvent.Pre event) {
-        if (begin != 0) tickStart = System.nanoTime();
+        if (begin == 0) return;
+        tickStart = System.nanoTime();
+        if (BENCHMARK && event.getServer().overworld().getGameTime() == begin + WARMUP) {
+            wallStart = tickStart;
+            cpuStart = processCpuTime();
+        }
     }
 
     @SubscribeEvent
@@ -81,6 +94,8 @@ public final class ComparativeCityAudit {
         var server = event.getServer();
         var level = server.overworld();
         if (begin == 0) {
+            if (BENCHMARK && (!EXTENDED || BENCHMARK_RESIDENTS <= SHARED_RESIDENTS || !PREPARE_ONLY && !PROFILE_ONLY))
+                throw new IllegalArgumentException("A population benchmark requires a city layout and seed or profile mode");
             boolean seeded = EXTENDED && Files.exists(INITIALIZED);
             int loadTick = 60;
             if (server.getTickCount() == loadTick && !Files.exists(CHECKPOINT) && !seeded) {
@@ -103,9 +118,10 @@ public final class ComparativeCityAudit {
             } else if (!EXTENDED) {
                 level.setDayTime(120_000);
             }
+            int residents = ResidenceData.get(level).homes().stream().mapToInt(home -> home.residents.size()).sum();
+            if (BENCHMARK) require(residents == BENCHMARK_RESIDENTS, "Unexpected population: " + residents);
             if (PREPARE_ONLY) {
-                LogUtils.getLogger().info("FINAL_AUDIT_SEED layout={} cohorts={} residents={}", LAYOUT, COHORTS,
-                    ResidenceData.get(level).homes().stream().mapToInt(home -> home.residents.size()).sum());
+                LogUtils.getLogger().info("FINAL_AUDIT_SEED layout={} cohorts={} residents={}", LAYOUT, COHORTS, residents);
                 server.halt(false);
                 return;
             }
@@ -114,17 +130,23 @@ public final class ComparativeCityAudit {
             report(level, true);
             wallStart = System.nanoTime();
             cpuStart = processCpuTime();
-            server.tickRateManager().requestGameToSprint(TICKS);
+            if (!BENCHMARK) server.tickRateManager().requestGameToSprint(TICKS);
             return;
         }
-        long elapsed = level.getGameTime() - begin;
+        long elapsed = level.getGameTime() - begin - WARMUP;
+        if (elapsed <= 0) return;
         if (elapsed > 0 && elapsed <= TICKS) tickTimes[(int) elapsed - 1] = System.nanoTime() - tickStart;
         if (!PROFILE_ONLY && elapsed > 0) events(level, elapsed + (phase - 1L) * TICKS);
         if (elapsed % 40 == 0 && elapsed != lastSample) {
             lastSample = elapsed;
             Runtime runtime = Runtime.getRuntime();
             peakUsedHeap = Math.max(peakUsedHeap, runtime.totalMemory() - runtime.freeMemory());
+            if (BENCHMARK) peakRss = Math.max(peakRss, residentBytes());
             if (!PROFILE_ONLY) report(level, elapsed % 24000 == 0);
+        }
+        if (BENCHMARK && elapsed == TICKS / 2) {
+            // Include both normal work and the regular evening return to residences.
+            level.setDayTime(level.getDayTime() - Math.floorMod(level.getDayTime(), 24_000) + 12_750);
         }
         if (elapsed == TICKS) {
             if (EXTENDED) writeMetrics();
@@ -140,6 +162,15 @@ public final class ComparativeCityAudit {
             ? os.getProcessCpuTime() : -1;
     }
 
+    private static long residentBytes() throws java.io.IOException {
+        try (var status = Files.newBufferedReader(PROCESS_STATUS)) {
+            for (String line; (line = status.readLine()) != null;) {
+                if (line.startsWith("VmRSS:")) return Long.parseLong(line.split("\\s+")[1]) * 1024;
+            }
+        }
+        throw new java.io.IOException("VmRSS is missing from " + PROCESS_STATUS);
+    }
+
     private static void writeMetrics() throws Exception {
         long wall = System.nanoTime() - wallStart;
         long cpu = processCpuTime() - cpuStart;
@@ -151,6 +182,12 @@ public final class ComparativeCityAudit {
         double mean = Arrays.stream(tickTimes).average().orElseThrow() / 1_000_000D;
         double p95 = ordered[(int) Math.ceil(TICKS * .95) - 1] / 1_000_000D;
         double p99 = ordered[(int) Math.ceil(TICKS * .99) - 1] / 1_000_000D;
+        if (BENCHMARK) {
+            LogUtils.getLogger().info("RESIDENT_BENCHMARK residents={} ticks={} warmup={} meanMs={} p95Ms={} p99Ms={} tps={} rssBytes={} heapBytes={} cpuPercent={} cpuMsPerTick={}",
+                BENCHMARK_RESIDENTS, TICKS, WARMUP, mean, p95, p99, TICKS * 1_000_000_000D / wall,
+                peakRss, peakUsedHeap, 100D * cpu / wall, cpu / (TICKS * 1_000_000D));
+            return;
+        }
         LogUtils.getLogger().info("FINAL_AUDIT_METRICS layout={} cohorts={} phase={} ticks={} meanMs={} p95Ms={} p99Ms={} sprintTps={} peakHeapBytes={} cpuNs={} wallNs={}",
             LAYOUT, COHORTS, phase, TICKS, mean, p95, p99, TICKS * 1_000_000_000D / wall, peakUsedHeap, cpu, wall);
     }
@@ -203,7 +240,8 @@ public final class ComparativeCityAudit {
         fill(level,new BlockPos(-5,FLOOR,-6),new BlockPos(EXTENDED ? Math.min(COHORTS, 3) * 112 - 10 : 326, FLOOR, 112 + (ROWS - 1) * 125),Blocks.STONE);
         if (EXTENDED && URBAN) FinalAuditScenarios.publicWorks(level);
         var owner=WorkerActor.get(level,new GameProfile(OWNER,"ParityCity"));
-        for(int cohort=0;cohort<COHORTS;cohort++) for(int index=0;index<=Profession.values().length;index++){
+        for(int cohort=0;cohort<COHORTS;cohort++) for(int index=0;index<RESIDENTS_PER_COHORT;index++){
+            if (BENCHMARK && cohort * RESIDENTS_PER_COHORT + index >= BENCHMARK_RESIDENTS - SHARED_RESIDENTS) break;
             boolean archer=index==Profession.values().length;
             var profession=archer?Profession.SOLDIER:Profession.values()[index];
             var post=new BlockPos(4+(cohort%3)*112+index%4*25,FLOOR+(profession==Profession.GRILL_COOK?1:0),4+index/4*21+(cohort/3)*125);
@@ -257,7 +295,7 @@ public final class ComparativeCityAudit {
             level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
             FinalAuditScenarios.plate(level, support.above(), Food.BREAD);
         }
-        for(int i=0;i<6;i++){
+        for(int i=0;i<SHARED_RESIDENTS;i++){
             placeBed(level,SHARED.offset(-3+i,1,2),Direction.SOUTH);
             var resident=spawn(level,EntityType.VILLAGER,ROAD.offset(i%3-1,0,-2-i/3));
             String role="RESIDENT-"+(i+1);

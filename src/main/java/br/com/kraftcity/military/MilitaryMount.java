@@ -60,7 +60,7 @@ public final class MilitaryMount {
 
     private enum OnFoot { SLEEP, MEAL, DEFENSE, GUARD, SUPPLY }
     private static final Map<Horse, Parking> PARK_DESTINATIONS = new WeakHashMap<>();
-    private record Parking(OnFoot reason, BlockPos position, long retryAt) {}
+    private record Parking(OnFoot reason, BlockPos position, long retryAt, int failures) {}
     private static final Map<Horse, Trip> TRIPS = new WeakHashMap<>();
     private static final Map<Horse, Pursuit> PURSUITS = new WeakHashMap<>();
     private static final Map<Horse, MealSearch> MEAL_SEARCHES = new WeakHashMap<>();
@@ -76,6 +76,7 @@ public final class MilitaryMount {
         BlockPos recoveryStep;
         boolean possible = true;
         long blockedSince = -1;
+        int failedPlans;
 
         Trip(BlockPos goal) {
             this.goal = goal.immutable();
@@ -411,7 +412,7 @@ public final class MilitaryMount {
         if (arrival==Arrival.ARRIVED) {
             PARK_DESTINATIONS.remove(horse);
             facePost(level,station,horse);
-        } else PARK_DESTINATIONS.put(horse,new Parking(OnFoot.GUARD,post,0));
+        } else PARK_DESTINATIONS.put(horse,new Parking(OnFoot.GUARD,post,0,0));
         return true;
     }
 
@@ -460,7 +461,7 @@ public final class MilitaryMount {
         }
         var center=anchor(level,horse,area,station.pos.above(),.8);
         if (center!=Arrival.BLOCKED) {
-            PARK_DESTINATIONS.put(horse,new Parking(reason,station.pos.above(),0));
+            PARK_DESTINATIONS.put(horse,new Parking(reason,station.pos.above(),0,0));
             return center==Arrival.ARRIVED;
         }
         for (int distance=1; distance<=3; distance++) {
@@ -469,13 +470,15 @@ public final class MilitaryMount {
                     var pos=station.pos.above().below(depth).relative(facing,distance);
                     var arrival=travelTo(level,horse,area,pos,.8);
                     if (arrival!=Arrival.BLOCKED) {
-                        PARK_DESTINATIONS.put(horse,new Parking(reason,pos,0));
+                        PARK_DESTINATIONS.put(horse,new Parking(reason,pos,0,0));
                         return arrival==Arrival.ARRIVED;
                     }
                 }
             }
         }
-        PARK_DESTINATIONS.put(horse,new Parking(reason,null,level.getGameTime()+40));
+        int failures = pending != null && pending.reason() == reason ? pending.failures() : 0;
+        long retryAt = level.getGameTime() + ResidentRouteProgress.retryDelay(failures);
+        PARK_DESTINATIONS.put(horse,new Parking(reason,null,retryAt,Math.min(failures+1,2)));
         return false;
     }
 
@@ -540,7 +543,9 @@ public final class MilitaryMount {
             TRIPS.put(horse,trip);
         }
         double remaining=horse.distanceToSqr(goal);
-        boolean stalled=trip.progress.stalled(horse.position(),now);
+        boolean stalled=ResidentRouteProgress.monitoringTick(horse.getId(),now)
+                && (trip.possible || trip.recoveryStep != null)
+                && level.isPositionEntityTicking(horse.blockPosition()) && trip.progress.stalled(horse.position(),now);
         if (trip.recoveryStep!=null) {
             var step=Vec3.atBottomCenterOf(trip.recoveryStep);
             if (!stalled && horse.distanceToSqr(step)>.04 && now<trip.nextPlan
@@ -556,7 +561,6 @@ public final class MilitaryMount {
         // reachable neighboring cell before asking the pathfinder for a new route.
         if (trip.blockedSince<0 && stalled) {
             brake(horse);
-            trip.progress.reset(horse.position(),now);
             if (stepAwayFromBlockedRoute(level,horse,area,trip,speed,allowed,now,false)) return Arrival.MOVING;
             trip.nextPlan=now;
         }
@@ -585,11 +589,14 @@ public final class MilitaryMount {
         trip.possible=move(level,horse,area,goal,speed,allowed);
         if (trip.possible) {
             trip.blockedSince = -1;
+            trip.failedPlans = 0;
         } else {
             brake(horse);
             if (remaining>9 && stepAwayFromBlockedRoute(level,horse,area,trip,speed,allowed,now,true))
                 return Arrival.MOVING;
             if (trip.blockedSince < 0) trip.blockedSince = now;
+            trip.nextPlan = now + (16 << Math.min(trip.failedPlans,2));
+            trip.failedPlans = Math.min(trip.failedPlans+1,2);
         }
         return trip.possible ? Arrival.MOVING : Arrival.BLOCKED;
     }
