@@ -499,6 +499,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         return label + state.xp() + "/" + goal;
     }
     private String farmerTitle(int width){
+        if (menu.profession == null) return title.getString();
         var state=menu.snapshot;
         if(state==null||!state.employed())return menu.profession.label;
         String suffix=" ("+menu.profession.label+") - Lv. "+state.level();
