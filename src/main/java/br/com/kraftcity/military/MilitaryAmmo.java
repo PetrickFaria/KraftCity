@@ -450,7 +450,7 @@ final class MilitaryAmmo {
         if (!level.mayInteract(actor, pos) || !IndustrialWork.allowed(level, post, worker, pos, null, trip.purpose == Purpose.ARROWS ? "archer_ammo" : "military_equipment")
                 || !BlockInteraction.canUseBlock(actor, InteractionHand.MAIN_HAND, pos,
                     new BlockHitResult(Vec3.atCenterOf(pos), DiscardChests.interactionSide(pos, worker), pos, false))
-                || !Employment.valid(level, worker.getUUID()) || !ProfessionalSupply.valid(level, trip.source)
+                || !Employment.valid(level, worker) || !ProfessionalSupply.valid(level, trip.source)
                 || !DiscardLids.accessible(level, worker, pos)) return false;
         var handler = inventory(level, worker, trip.source);
         if (handler == null) return false;

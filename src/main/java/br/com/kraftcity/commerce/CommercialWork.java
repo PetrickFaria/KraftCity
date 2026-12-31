@@ -71,7 +71,7 @@ public final class CommercialWork {
                 ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker)
                 ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker))return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
-        if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID()))return false;
+        if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level, worker))return false;
         if(station.profession==Profession.BAKER)BakerWork.migrate(station);
         if(station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&station.getItem(EmploymentData.BAKER_CARGO).isEmpty())return false;
         long day=Math.floorDiv(level.getDayTime(),24000);

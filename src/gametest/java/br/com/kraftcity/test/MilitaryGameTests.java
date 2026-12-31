@@ -60,6 +60,62 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=65, environment="residenciasaldeoes:batch/military_revision_specialties")
+    public static void military_role_rehire_restores_exact_independent_careers(GameTestHelper h) {
+        var f = fixture(h,25,BlockPos.ZERO,MilitaryRole.WARRIOR);
+        var id = f.v.getUUID();
+        var data = WorkforceData.get(f.l);
+        data.setProgress(id,MilitaryRole.WARRIOR.historyKey(),4,175283);
+        data.recordMilitaryWork(id,MilitaryRole.WARRIOR.historyKey(),13,true);
+        check(Employment.dismiss(f.player,f.s,Employment.epoch(f.s)),"Warrior dismissal");
+        f.s.setItem(31,ItemStack.EMPTY);
+        check(Employment.hireMilitary(f.player,f.s,id,MilitaryRole.ARCHER).equals("payment"),"First Archer contract was free");
+        f.s.setItem(31,new ItemStack(Items.EMERALD,15));
+        check(Employment.hireMilitary(f.player,f.s,id,MilitaryRole.ARCHER).equals("ok") && f.s.getItem(31).isEmpty()
+                && Military.level(f.l,id)==1,"Archer did not start at level one for normal cost");
+        data.setProgress(id,MilitaryRole.ARCHER.historyKey(),3,9317);
+        check(Employment.dismiss(f.player,f.s,Employment.epoch(f.s)),"Archer dismissal");
+        f.s.setItem(31,new ItemStack(Items.EMERALD,25));
+        check(Employment.hireMilitary(f.player,f.s,id,MilitaryRole.KNIGHT).equals("ok") && f.s.getItem(31).isEmpty()
+                && Military.level(f.l,id)==1,"Knight did not start at level one for normal cost");
+        data.setProgress(id,MilitaryRole.KNIGHT.historyKey(),2,157);
+        check(Employment.dismiss(f.player,f.s,Employment.epoch(f.s)),"Knight dismissal");
+        var other=f.p.east(3);
+        f.l.setBlock(other,WorkModule.MILITARY.get().defaultBlockState(),3);
+        var separate=((WorkBlockEntity)f.l.getBlockEntity(other)).station();
+        check(Employment.hireMilitary(f.player,separate,id,MilitaryRole.WARRIOR).equals("ok")
+                && Military.level(f.l,id)==4,"Warrior could not resume freely at a different post");
+        check(Employment.dismiss(f.player,separate,Employment.epoch(separate))
+                && Employment.hireMilitary(f.player,separate,id,MilitaryRole.ARCHER).equals("ok")
+                && Military.level(f.l,id)==3,"Archer could not resume freely at a different post");
+        var restored=WorkforceData.load(data.save(new CompoundTag()));
+        check(restored.progress(id,MilitaryRole.WARRIOR.historyKey()).equals(new WorkforceData.Progress(4,175296,0,1))
+                && restored.progress(id,MilitaryRole.ARCHER.historyKey()).equals(new WorkforceData.Progress(3,9317))
+                && restored.progress(id,MilitaryRole.KNIGHT.historyKey()).equals(new WorkforceData.Progress(2,157)),
+                "Specialty histories changed on save or rehire");
+        h.succeed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=65, environment="residenciasaldeoes:batch/military_revision_specialties")
+    public static void legacy_military_progress_adopts_only_the_active_specialty(GameTestHelper h) {
+        var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.ARCHER);
+        var id=UUID.randomUUID();
+        var data=new WorkforceData();
+        var job=Profession.SOLDIER.id();
+        var post=new br.com.kraftcity.workforce.Workstation(job,f.l.dimension(),f.p);
+        data.put(new br.com.kraftcity.workforce.WorkerRecord(id,java.util.Optional.of(job),4,
+                java.util.Optional.of(post),java.util.Optional.empty(),List.of()));
+        data.setProgress(id,job,4,156789);
+        data.recordSoldierKill(id);
+        var loaded=WorkforceData.load(data.save(new CompoundTag()));
+        loaded.migrateMilitary(id,MilitaryRole.ARCHER);
+        loaded.migrateMilitary(id,MilitaryRole.WARRIOR);
+        check(loaded.progress(id,MilitaryRole.ARCHER.historyKey()).equals(new WorkforceData.Progress(4,156789,0,1))
+                && loaded.progress(id,MilitaryRole.WARRIOR.historyKey()).level()==0
+                && loaded.progress(id,MilitaryRole.KNIGHT.historyKey()).level()==0,"Legacy experience leaked across roles");
+        h.succeed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=500, environment="residenciasaldeoes:batch/military_revision_shared_health")
     public static void military_revision_knight_and_horse_share_damage_healing_and_death(GameTestHelper h) {
         var f=fixture(h,25,BlockPos.ZERO,MilitaryRole.KNIGHT);

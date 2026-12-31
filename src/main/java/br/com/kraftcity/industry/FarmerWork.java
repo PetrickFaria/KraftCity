@@ -179,7 +179,7 @@ public final class FarmerWork {
     }
 
     private static boolean same(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,BlockState state,ItemStack tool){
-        return s.getItem(27)==tool&&v.getUUID().equals(s.worker)&&Employment.valid(l,v.getUUID())
+        return s.getItem(27)==tool&&v.getUUID().equals(s.worker)&&Employment.valid(l, v)
             &&l.hasChunkAt(pos)&&l.getBlockState(pos)==state;
     }
     private static Item mainCrop(BlockState state, Item seed, List<ItemStack> drops) {

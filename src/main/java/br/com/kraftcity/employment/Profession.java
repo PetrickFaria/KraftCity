@@ -25,8 +25,10 @@ public enum Profession {
     public enum Sector { INDUSTRIAL, COMMERCIAL, MILITARY, BUILDER }
     public final String path, label;
     public final Sector sector;
-    Profession(String path, String label, Sector sector) { this.path=path; this.label=label; this.sector=sector; }
-    public Identifier id() { return Identifier.fromNamespaceAndPath("kraftcity", path); }
+    Profession(String path, String label, Sector sector) { this.path=path;this.id=Identifier.fromNamespaceAndPath("kraftcity",path); this.label=label; this.sector=sector; }
+    private final Identifier id;
+
+    public Identifier id() { return id; }
     public static Profession byId(String id) { return Arrays.stream(values()).filter(p->p.id().toString().equals(id)).findFirst().orElse(null); }
 
     public int experienceGoal(int level) {

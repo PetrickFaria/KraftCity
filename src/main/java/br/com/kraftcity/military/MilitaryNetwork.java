@@ -91,10 +91,10 @@ public final class MilitaryNetwork {
             default->{return;}}
         s.setChanged();send(p,m,command==2||command==3);
     }
-    public static void send(ServerPlayer p,SoldierMenu m,boolean catalog){var s=m.station();if(s==null)return;var v=s.worker==null?null:p.level().getEntity(s.worker);var progress=s.worker==null?new br.com.kraftcity.workforce.WorkforceData.Progress(1,0):br.com.kraftcity.workforce.WorkforceData.get(p.level()).progress(s.worker,Profession.SOLDIER.id());var living=v instanceof LivingEntity x?x:null;
+    public static void send(ServerPlayer p,SoldierMenu m,boolean catalog){var s=m.station();if(s==null)return;var v=s.worker==null?null:p.level().getEntity(s.worker);var progress=s.worker==null?new br.com.kraftcity.workforce.WorkforceData.Progress(1,0):Military.progress(p.level(),s,s.worker);var living=v instanceof LivingEntity x?x:null;
         String workerName=s.worker==null?"":br.com.residenciasaldeoes.data.ResidenceData.get(p.level()).residentName(s.worker);
         if(workerName.length()>256)workerName=workerName.substring(0,256);
-        PacketDistributor.sendToPlayer(p, new State(m.containerId,s.id,Military.mode(s).ordinal(),Military.shift(s),living==null?0:living.getHealth(),living==null?0:living.getMaxHealth(),s.worker==null?1:Military.level(p.level(),s.worker),progress.xp(),s.worker==null?0:br.com.kraftcity.workforce.WorkforceData.get(p.level()).soldierKills(s.worker),s.worker!=null,Employment.epoch(s),s.military.getBooleanOr("zombie", false),MilitaryRole.of(s),workerName,br.com.kraftcity.logistics.DiscardBinding.boundPosition(p.level(),s),catalog?catalog(p,s):List.of()));}
+        PacketDistributor.sendToPlayer(p, new State(m.containerId,s.id,Military.mode(s).ordinal(),Military.shift(s),living==null?0:living.getHealth(),living==null?0:living.getMaxHealth(),s.worker==null?1:Military.level(p.level(),s.worker),progress.xp(),progress.kills(),s.worker!=null,Employment.epoch(s),s.military.getBooleanOr("zombie", false),MilitaryRole.of(s),workerName,br.com.kraftcity.logistics.DiscardBinding.boundPosition(p.level(),s),catalog?catalog(p,s):List.of()));}
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("8");
         registrar.playToServer(Command.TYPE, StreamCodec.ofMember(Command::encode, Command::decode), Command::handle);

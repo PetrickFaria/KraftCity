@@ -576,15 +576,17 @@ public final class FarmerLogistics {
         var area=apiary?work.expandTowards(0,-1,0):s.profession==Profession.LUMBERJACK
                 ?LumberjackWork.pickupBounds(s,work):work;
         var search=field?pickupArea(area):area;
+        ItemEntity item=state!=null&&state.item!=null&&l.getEntity(state.item) instanceof ItemEntity e?e:null;
+        if (item == null && state != null && state.nextScan > now) return closing;
         boolean checkReservations=s.profession==Profession.COLLECTOR||s.profession==Profession.LUMBERJACK;
         var reservations=checkReservations?ProfessionalLoot.reservations(l,search):List.<ProfessionalLoot.Reservation>of();
-        var farms=EmploymentData.get(l).stations().stream().filter(other->other!=s&&ProfessionalLoot.active(l,other)
-            &&fieldWorker(other)&&other.dimension.equals(l.dimension()))
+        int farmReach = (IndustrialRules.maximumSize(Profession.BEEKEEPER, 5) + 1) / 2 + 1;
+        var farms=EmploymentData.get(l).nearbyStations(l,search,farmReach).stream()
+            .filter(other->other!=s&&fieldWorker(other)&&ProfessionalLoot.active(l,other))
             .map(other->new NeighborFarm(other,IndustrialWork.area(l,other)))
             .filter(other->pickupArea(other.area).intersects(search)).toList();
         var rejected=UNREACHABLE_ITEMS.computeIfAbsent(v,k->new HashMap<>());
         rejected.values().removeIf(until->until<=now);
-        ItemEntity item=state!=null&&state.item!=null&&l.getEntity(state.item) instanceof ItemEntity e?e:null;
         if(!eligible(l,s,area,search,farms,reservations,item,false)){
             if(item!=null)stopRoute(v);
             if(state!=null&&state.nextScan>now)return closing;
@@ -647,7 +649,7 @@ public final class FarmerLogistics {
         if(IndustrialWork.allowed(l,s,v,item.blockPosition(),item,switch(s.profession){case BEEKEEPER->"apiary_collect";case FARMER->"farmer_collect";case LUMBERJACK->"lumberjack_collect";default->"worker_collect";})
             &&eligible(l,s,area,search,farms,checkReservations?ProfessionalLoot.reservations(l,search):reservations,item,false)
             &&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
-            &&Employment.valid(l,v.getUUID())&&v.getUUID().equals(s.worker)){
+            &&Employment.valid(l, v)&&v.getUUID().equals(s.worker)){
             var take=item.getItem().copy();
             while(!take.isEmpty()&&!IndustrialWork.insert(s,take,false))take.shrink(1);
             if(!take.isEmpty()&&IndustrialWork.insert(s,take,true)){
@@ -1191,7 +1193,7 @@ public final class FarmerLogistics {
     public static boolean beforeHome(ServerLevel l,Villager v){
         if(v.isNoAi())return false;
         var s=EmploymentData.get(l).assigned(v.getUUID());
-        if(s==null||!IndustrialWork.industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,v.getUUID()))return false;
+        if(s==null||!IndustrialWork.industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l, v))return false;
         if(IndustrialWork.day(l)){
             if(s.industry.contains("farmer_discard_day")){
                 if(s.industry.contains("farmer_discard_until"))finishClosing(s,v);

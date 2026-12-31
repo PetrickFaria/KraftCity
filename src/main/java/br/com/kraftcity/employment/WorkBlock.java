@@ -72,7 +72,7 @@ public class WorkBlock extends BaseEntityBlock {
         open(player,s,null);
     }
     public static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker){
-        open(player,s,viaWorker,s.profession==null&&s.sector!=Profession.Sector.BUILDER);
+        open(player,s,viaWorker,false);
     }
     public static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker,boolean hiring){
         open(player,s,viaWorker,hiring,false);

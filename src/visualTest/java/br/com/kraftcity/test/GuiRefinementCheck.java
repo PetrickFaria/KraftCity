@@ -112,6 +112,25 @@ public final class GuiRefinementCheck {
         }
     }
 
+    static void recruitment(br.com.kraftcity.client.gui.KraftContainerScreen<?> screen) {
+        int width=screen.width,height=screen.height;
+        for (int[] size : new int[][]{{800,600},{427,240},{320,240}}) {
+            screen.resize(size[0],size[1]);
+            var button=button(screen,"Contratar residente");
+            check(button instanceof br.com.kraftcity.employment.client.HireResidentButton && button.active
+                && button.getWidth()==16 && button.getHeight()==16,"The vacant post has no standard recruitment button");
+            int x=button.getX(), y=button.getY(), left=x-8, top=y-5;
+            for (var slot : screen.getMenu().slots) if (slot.isActive()) {
+                int sx=left+slot.x, sy=top+slot.y;
+                check(x>=sx+16 || x+16<=sx || y>=sy+16 || y+16<=sy,"Recruitment button overlaps a slot");
+            }
+            for (var child : screen.children()) if (child instanceof Button control && control!=button)
+                check(x>=control.getX()+control.getWidth() || x+16<=control.getX()
+                    || y>=control.getY()+control.getHeight() || y+16<=control.getY(),"Recruitment button overlaps a control");
+        }
+        screen.resize(width,height);
+    }
+
     static void discardControls(Screen screen,String chestLabel){
         var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
             .sorted(java.util.Comparator.comparingInt(widget->widget.getY())).toList();

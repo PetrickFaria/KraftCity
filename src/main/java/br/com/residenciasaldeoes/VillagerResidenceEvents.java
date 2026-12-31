@@ -901,7 +901,7 @@ public class VillagerResidenceEvents {
                 ||resident.isPassenger()||resident.getTarget()!=null||resident.getPersistentData().contains(NIGHT_DOOR_TASK))return false;
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID());
         if(station==null)return !br.com.kraftcity.military.Military.isSoldier(resident);
-        if(!br.com.kraftcity.employment.Employment.valid(level,resident.getUUID()))return false;
+        if(!br.com.kraftcity.employment.Employment.valid(level,resident))return false;
         if(br.com.kraftcity.military.Military.military(station))
             return br.com.kraftcity.military.Military.onDuty(level,station)&&!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 &&!station.military.getBooleanOr("guard_order", false)
@@ -917,7 +917,7 @@ public class VillagerResidenceEvents {
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID());
         return station==null?!br.com.kraftcity.military.Military.isSoldier(resident)
                 :!br.com.kraftcity.military.Military.military(station)
-                    &&br.com.kraftcity.employment.Employment.valid(level,resident.getUUID());
+                    &&br.com.kraftcity.employment.Employment.valid(level,resident);
     }
 
     static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager){
@@ -1908,6 +1908,23 @@ public class VillagerResidenceEvents {
             FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
             return;
         }
+        var nextHomeTarget = destinations.iterator().next();
+        boolean localVerticalTrip = workerRest && !storm && origin.distSqr(home.pos) <= 32 * 32
+                && destinations.stream().allMatch(cell -> cell.getY() >= origin.getY() + 3);
+        boolean triedLadder = false;
+        boolean triedApproach = false;
+        if (localVerticalTrip && misses == 0) {
+            triedLadder = true;
+            boolean climbing = br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed);
+            // Find a landing only from outside the footprint. Inside, keep the full search
+            // between floors so the same entrance cannot repeatedly take ownership.
+            int radius = home.size / 2;
+            triedApproach = Math.abs(origin.getX()-home.pos.getX()) > radius || Math.abs(origin.getZ()-home.pos.getZ()) > radius;
+            if (climbing || triedApproach && startHomeApproach(level,villager,home,nextHomeTarget,speed)) {
+                FAILED_HOME_ROUTES.remove(villager);
+                return;
+            }
+        }
         Path destinationPath=planHomeReturn(villager,destinations,home.pos,workerRest||storm);
         if(destinationPath==null||!destinationPath.canReach()){
             tag.remove(RETURN_TARGET);
@@ -1916,11 +1933,10 @@ public class VillagerResidenceEvents {
                     &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
                     &&br.com.kraftcity.employment.ResidentialLadderRoute.startWorkplace(level,villager,
                         station.pos.above(),false,speed);
-            var nextHomeTarget=destinations.iterator().next();
-            if(leavingGuardPost||br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)
+            if(leavingGuardPost||!triedLadder && br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)
                     ||workerRest&&br.com.kraftcity.military.MilitaryMount.knight(station)
                         &&br.com.kraftcity.employment.ResidentialLadderRoute.descendForMilitaryTravel(level,villager,nextHomeTarget,speed)
-                    ||workerRest&&startHomeApproach(level,villager,home,nextHomeTarget,speed))
+                    ||workerRest&&!triedApproach&&startHomeApproach(level,villager,home,nextHomeTarget,speed))
                 FAILED_HOME_ROUTES.remove(villager);
             else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
             if(storm)com.mojang.logging.LogUtils.getLogger().debug("No walking route to storm shelter {} from {}",home.pos,villager.blockPosition());

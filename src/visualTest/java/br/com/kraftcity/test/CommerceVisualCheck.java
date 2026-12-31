@@ -291,10 +291,20 @@ public final class CommerceVisualCheck {
             s.commerce.putBoolean("visual_chain_passed",true);s.setChanged();done=true;System.out.println("COMMERCE_"+JOBS[i].name()+"_CHAIN_AND_TIMER_PASSED");
         }
     }
+    private static int recruitmentMenu=-1;
     private static boolean sceneReady(Minecraft mc,int i){
         if(setupComplete){
-            return ticks>0||mc.screen instanceof WorkScreen screen
-                &&screen.getMenu().pos.equals(post(i))&&screen.getMenu().snapshot!=null;
+            if (ticks>0) return true;
+            if (mc.screen instanceof WorkScreen screen && screen.getMenu().pos.equals(post(i))
+                    && screen.getMenu().snapshot!=null) {
+                if (screen.getMenu().hiring) return true;
+                if (screen.getMenu().containerId!=recruitmentMenu) {
+                    recruitmentMenu=screen.getMenu().containerId;
+                    GuiRefinementCheck.recruitment(screen);
+                    click(screen,"Contratar residente");
+                }
+            }
+            return false;
         }
         if(setupInFlight)return false;
         setupInFlight=true;

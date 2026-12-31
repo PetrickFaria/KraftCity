@@ -77,7 +77,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     private int hiringCost() {
-        return militaryRole == null ? EmploymentConfig.cost(profession.sector) : militaryRole.price;
+        var level = ((ServerPlayer) viewer).level();
+        return militaryRole == null ? Employment.cost(level, profession, worker) : Employment.militaryCost(level, militaryRole, worker);
     }
 
     public int completeSlots(){
@@ -103,7 +104,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     @Override public void broadcastChanges(){
         if(current()>0&&viewer instanceof ServerPlayer player){
-            var progress=WorkforceData.get(player.level()).progress(worker,profession.id());
+            var progress = militaryRole == null ? WorkforceData.get(player.level()).progress(worker,profession.id())
+                    : WorkforceData.get(player.level()).progress(worker,militaryRole.historyKey());
             int xp=(int)Math.min(Integer.MAX_VALUE,progress.xp());
             blocks.set(0,(short)xp);
             blocks.set(1,(short)(xp>>>16));
@@ -152,8 +154,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         var entity=level.getEntity(worker);
         if(current()==0)return atPost&&post.canHire()&&profession.sector==post.sector
                 &&(post.profession==null||post.profession==profession)&&price()>0&&hiringCost()==price()
-                &&entity instanceof net.minecraft.world.entity.npc.villager.Villager villager&&Employment.eligible(level,villager)
-                &&(militaryRole!=null||profession==Profession.BUILDER||!WorkforceData.get(level).hasEmploymentHistory(worker,profession));
+                &&entity instanceof net.minecraft.world.entity.npc.villager.Villager villager&&Employment.eligible(level,villager);
         var source=viaWorker==null?null:level.getEntity(viaWorker);
         boolean access=viaWorker!=null?source!=null&&p.distanceToSqr(source)<64&&Employment.validWorkerMenu(p,post,viaWorker,epoch)
                 :(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&Employment.valid(level,worker);
@@ -208,7 +209,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             }
         }else{
             var data=WorkforceData.get(p.level());
-            data.setLevel(worker,profession.id(),previous+1);
+            data.setLevel(worker,militaryRole == null ? profession.id() : militaryRole.historyKey(),previous+1);
             if(profession==Profession.SOLDIER&&p.level().getEntity(worker) instanceof net.minecraft.world.entity.LivingEntity living)
                 br.com.kraftcity.military.Military.stats(p.level(),living);
         }

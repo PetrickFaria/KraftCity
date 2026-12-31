@@ -22,8 +22,26 @@ import net.minecraft.server.level.ServerPlayer;
 
 public final class WorkNetwork {
 
-    public record Candidate(UUID id,String name,long professionHistory){
-        public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
+    public record Candidate(UUID id, String name, long professionalLevels) {
+        public int level(Profession job) { return job == null ? 0 : levelAt(job.ordinal()); }
+        public int level(br.com.kraftcity.military.MilitaryRole role) {
+            return levelAt(Profession.values().length + role.ordinal());
+        }
+        private int levelAt(int index) { return (int) (professionalLevels >>> (index * 3) & 7); }
+    }
+
+    private static Candidate candidate(UUID worker, String name, Profession.Sector sector, WorkforceData workforce) {
+        long levels = 0;
+        var jobs = Profession.values();
+        if (sector == Profession.Sector.MILITARY) {
+            for (var role : br.com.kraftcity.military.MilitaryRole.values())
+                levels |= (long) Math.clamp(workforce.progress(worker, role.historyKey()).level(), 0, 5)
+                        << ((jobs.length + role.ordinal()) * 3);
+        } else {
+            for (var job : jobs) if (job.sector == sector)
+                levels |= (long) Math.clamp(workforce.progress(worker, job.id()).level(), 0, 5) << (job.ordinal() * 3);
+        }
+        return new Candidate(worker, name, levels);
     }
     public record Hire(int menu,UUID station,UUID worker,int profession) implements CustomPacketPayload {
         public static final Type<Hire> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/hire"));
@@ -66,7 +84,7 @@ public final class WorkNetwork {
         public static final Type<Snapshot> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/snapshot"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);b.writeBoolean(collectorSourceLinked);
+        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionalLevels);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);b.writeBoolean(collectorSourceLinked);
             b.writeVarInt(quotas.size());
             for (var quota : quotas) {
                 b.writeIdentifier(quota.item());
@@ -189,7 +207,7 @@ public final class WorkNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("41");
+        var registrar = event.registrar("42");
         WorkerLocator.register(registrar);
         registrar.playToServer(Appearance.TYPE, StreamCodec.ofMember(Appearance::encode, Appearance::decode), Appearance::handle);
         registrar.playToServer(Upgrade.TYPE, StreamCodec.ofMember(Upgrade::encode, Upgrade::decode), Upgrade::handle);
@@ -201,10 +219,9 @@ public final class WorkNetwork {
     public static void send(ServerPlayer p,WorkMenu menu,String status){
         var s=menu.station();if(s==null)return;var home=br.com.residenciasaldeoes.data.ResidenceData.get(p.level());
         var workforce=WorkforceData.get(p.level());
-        var candidates=menu.hiring?Employment.candidates(p.level()).stream().map(v->new Candidate(v.getUUID(),
-                home.residentName(v.getUUID()),java.util.Arrays.stream(Profession.values())
-                    .filter(job->job.sector==s.sector&&workforce.hasEmploymentHistory(v.getUUID(),job))
-                    .mapToLong(job->1L<<job.ordinal()).reduce(0,(a,b)->a|b))).toList():List.<Candidate>of();
+        var candidates = menu.hiring ? Employment.candidates(p.level()).stream()
+                .map(v -> candidate(v.getUUID(), home.residentName(v.getUUID()), s.sector, workforce))
+                .toList() : List.<Candidate>of();
         var progress=s.worker!=null&&s.profession!=null?br.com.kraftcity.workforce.WorkforceData.get(p.level()).progress(s.worker,s.profession.id()):new br.com.kraftcity.workforce.WorkforceData.Progress(0,0);
         String operationStatus=s.commerce.getStringOr("status", "");
         boolean bakery=s.profession==Profession.BAKER;

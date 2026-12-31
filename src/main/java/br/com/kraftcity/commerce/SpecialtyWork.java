@@ -701,7 +701,7 @@ public final class SpecialtyWork {
                 &&DiscardLids.accessible(level,worker,pos)
                 &&DiscardChests.canOpen(level,pos,actor)
                 && (station.sector==Profession.Sector.INDUSTRIAL
-                    ? worker.getUUID().equals(station.worker)&&Employment.valid(level,worker.getUUID())
+                    ? worker.getUUID().equals(station.worker)&&Employment.valid(level, worker)
                         &&IndustrialWork.day(level)&&IndustrialWork.allowed(level,station,worker,pos,null,action)
                     : station.profession==Profession.SOLDIER
                         ? soldierMaySupply(level,station,worker,pos,action)
@@ -711,7 +711,7 @@ public final class SpecialtyWork {
     private static boolean soldierMaySupply(ServerLevel level,EmploymentData.Station station,Villager worker,
             BlockPos pos,String action) {
         return action.startsWith("soldier_craft_sword_")&&worker.getUUID().equals(station.worker)
-                &&Employment.valid(level,worker.getUUID())&&!Employment.fleeing(worker)&&!level.isThundering()
+                &&Employment.valid(level, worker)&&!Employment.fleeing(worker)&&!level.isThundering()
                 &&br.com.kraftcity.military.Military.onDuty(level,station)
                 &&IndustrialWork.allowed(level,station,worker,pos,null,action);
     }

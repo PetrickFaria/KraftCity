@@ -4,9 +4,9 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.military.MilitaryDropOrigin;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
@@ -88,26 +88,40 @@ public final class ProfessionalLoot {
     }
 
     static List<Reservation> reservations(ServerLevel level, AABB search) {
-        return EmploymentData.get(level).stations().stream()
-                .filter(station -> station.profession != null && (station.sector == Profession.Sector.INDUSTRIAL || station.sector == Profession.Sector.COMMERCIAL)
-                        && station.profession != Profession.COLLECTOR && active(level, station))
-                .map(station -> {
-                    var area = collectionFootprint(level, station);
-                    if (FarmerLogistics.fieldWorker(station)) area = area.expandTowards(0, -1, 0);
-                    var range = station.profession == Profession.LUMBERJACK ? LumberjackWork.forestPickupArea(area) : area;
-                    return new Reservation(station, area, range);
-                })
-                .filter(reservation -> reservation.search.intersects(search)).toList();
+        // The forest margin is the furthest any non-collector pickup footprint can reach.
+        int reach = (IndustrialRules.lumberjackWidth(4) + 1) / 2 + 3;
+        var reservations = new ArrayList<Reservation>();
+        for (var station : nearbyPosts(level, search, reach, post -> post.profession != Profession.COLLECTOR)) {
+            var area = collectionFootprint(level, station);
+            if (FarmerLogistics.fieldWorker(station)) area = area.expandTowards(0, -1, 0);
+            var range = station.profession == Profession.LUMBERJACK ? LumberjackWork.forestPickupArea(area) : area;
+            if (range.intersects(search)) reservations.add(new Reservation(station, area, range));
+        }
+        return reservations;
     }
 
     /** Snapshot used by military pickup scans, using the same filters as industrial pickup. */
     public static Predicate<ItemEntity> professionalPriority(ServerLevel level, AABB area) {
         var protections = reservations(level, area);
-        var collectors = EmploymentData.get(level).stations().stream()
-                .filter(station -> station.profession == Profession.COLLECTOR && active(level, station))
-                .map(station -> pickupFootprint(level, station)).filter(bounds -> bounds.intersects(area)).toList();
+        var collectors = new ArrayList<AABB>();
+        int reach = (IndustrialRules.collectorWidth(4) + 1) / 2;
+        for (var station : nearbyPosts(level, area, reach, post -> post.profession == Profession.COLLECTOR)) {
+            var bounds = pickupFootprint(level, station);
+            if (bounds.intersects(area)) collectors.add(bounds);
+        }
         return item -> reservedForOther(level, null, item, protections, false)
                 || collectors.stream().anyMatch(bounds -> bounds.contains(item.position()));
+    }
+
+    private static List<EmploymentData.Station> nearbyPosts(ServerLevel level, AABB search, int reach,
+                                                            Predicate<EmploymentData.Station> select) {
+        var result = new ArrayList<EmploymentData.Station>();
+        for (var station : EmploymentData.get(level).nearbyStations(level, search, reach)) {
+            if (station.profession != null && select.test(station)
+                    && (station.sector == Profession.Sector.INDUSTRIAL || station.sector == Profession.Sector.COMMERCIAL)
+                    && active(level,station)) result.add(station);
+        }
+        return result;
     }
 
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {

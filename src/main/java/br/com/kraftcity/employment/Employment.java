@@ -2,6 +2,7 @@ package br.com.kraftcity.employment;
 
 import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.compat.BlockInteraction;
+import br.com.kraftcity.military.MilitaryRole;
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.*;
@@ -375,9 +376,10 @@ public final class Employment {
         if(!matchesBlock(level,station)||EmploymentData.get(level).assigned(worker.getUUID())!=station)return;
         var id=worker.getUUID();
         var workforce=WorkforceData.get(level);
+        var profession = career(station);
+        if (station.profession == Profession.SOLDIER) workforce.migrateMilitary(id, MilitaryRole.of(station));
         var previous=workforce.worker(id).orElse(null);
-        var profession=station.profession.id();
-        var post=new Workstation(profession,station.dimension,station.pos);
+        var post=new Workstation(station.profession.id(),station.dimension,station.pos);
         if(previous!=null&&previous.profession().filter(profession::equals).isPresent()
                 &&previous.workstation().filter(post::equals).isPresent())return;
         var history=workforce.progress(id,profession);
@@ -399,16 +401,19 @@ public final class Employment {
         var data=EmploymentData.get(level);
         var assigned=data.assigned(worker);
         if(assigned!=null)LOGGER.info("Released worker {} from {} at {} ({})",worker,assigned.profession,assigned.pos,reason);
+        if (assigned != null && assigned.profession == Profession.SOLDIER)
+            WorkforceData.get(level).migrateMilitary(worker, MilitaryRole.of(assigned));
         br.com.kraftcity.builder.BuilderWork.release(level,worker);
         br.com.kraftcity.military.Military.release(level,worker);
         var workforce=WorkforceData.get(level);
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)br.com.kraftcity.industry.IndustrialWork.restoreHand(v);
         for(var s:data.stations())if(s.hasWorker(worker)){
             if (s.active && s.profession != null && workforce.worker(worker)
-                    .flatMap(WorkerRecord::profession).filter(s.profession.id()::equals).isPresent()) {
-                var saved = workforce.progress(worker, s.profession.id());
+                    .flatMap(WorkerRecord::profession).filter(career(s)::equals).isPresent()) {
+                var career = career(s);
+                var saved = workforce.progress(worker, career);
                 // Legacy paid workers can store level zero even though their effective level is one.
-                if (saved.level() == 0) workforce.setLevel(worker, s.profession.id(), 1);
+                if (saved.level() == 0) workforce.setLevel(worker, career, 1);
             }
             if(s.profession==Profession.LUMBERJACK&&level.getEntity(worker) instanceof Villager lumberjack)br.com.kraftcity.industry.LumberjackWork.pause(lumberjack);
             if(s.profession==Profession.BEEKEEPER)br.com.kraftcity.industry.ApiaryWork.releaseColony(level,s);
@@ -428,7 +433,15 @@ public final class Employment {
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)
             br.com.kraftcity.military.Military.residentHealth(world,v);
     }
-    public static boolean valid(ServerLevel level,UUID worker){
+    public static boolean valid(ServerLevel level, UUID worker) {
+        return valid(level, worker, null);
+    }
+
+    public static boolean valid(ServerLevel level, Villager worker) {
+        return valid(level, worker.getUUID(), worker);
+    }
+
+    private static boolean valid(ServerLevel level, UUID worker, Villager knownWorker) {
         var station=EmploymentData.get(level).assigned(worker);if(station==null)return false;
         var home=ResidenceData.get(level).owner(worker);
         if(home==null||!home.dimension.equals(station.dimension)){release(level,worker,"moradia ausente ou em outra dimensão");return false;}
@@ -450,10 +463,17 @@ public final class Employment {
                 }
             }
         }
-        for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v){
-            if(!v.isAlive()||!world.dimension().equals(station.dimension)){
-                release(level,worker,v.isAlive()?"aldeão em outra dimensão":"morte do trabalhador");return false;
+        if (knownWorker == null) {
+            for (ServerLevel world : level.getServer().getAllLevels()) {
+                if (world.getEntity(worker) instanceof Villager villager) {
+                    knownWorker = villager;
+                    break;
+                }
             }
+        }
+        if (knownWorker != null && (!knownWorker.isAlive() || !knownWorker.level().dimension().equals(station.dimension))) {
+            release(level,worker,knownWorker.isAlive()?"aldeão em outra dimensão":"morte do trabalhador");
+            return false;
         }
         return true;
     }
@@ -481,9 +501,18 @@ public final class Employment {
         return station.industry.getLongOr("employment_epoch", 0L);
     }
 
-    public static int cost(ServerLevel level,Profession profession,UUID worker){
-        int first=EmploymentConfig.cost(profession.sector);
-        return profession!=Profession.BUILDER&&first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker,profession)?0:first;
+    public static net.minecraft.resources.Identifier career(EmploymentData.Station station) {
+        return station.profession == Profession.SOLDIER ? MilitaryRole.of(station).historyKey() : station.profession.id();
+    }
+
+    public static int cost(ServerLevel level, Profession profession, UUID worker) {
+        if (profession == Profession.SOLDIER) return militaryCost(level, MilitaryRole.WARRIOR, worker);
+        int first = EmploymentConfig.cost(profession.sector);
+        return first >= 0 && worker != null && WorkforceData.get(level).hasEmploymentHistory(worker, profession) ? 0 : first;
+    }
+
+    public static int militaryCost(ServerLevel level, MilitaryRole role, UUID worker) {
+        return worker != null && WorkforceData.get(level).progress(worker, role.historyKey()).level() > 0 ? 0 : role.price;
     }
 
     public static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch){
@@ -557,11 +586,11 @@ public final class Employment {
                 ||player.distanceToSqr(s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5)>64)return "invalid";
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
         if(EmploymentConfig.cost(s.sector)<0)return "pending";
-        boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker,profession);
         if (militaryRole != null && profession != Profession.SOLDIER) return "invalid";
-        if (militaryRole == br.com.kraftcity.military.MilitaryRole.KNIGHT
+        var role = profession == Profession.SOLDIER ? (militaryRole == null ? MilitaryRole.of(s) : militaryRole) : null;
+        if (role == MilitaryRole.KNIGHT
                 && !br.com.kraftcity.military.MilitaryMount.canHire(level, s.pos)) return "mount_access";
-        int price=prepaid?0:militaryRole==null?cost(level,profession,worker):militaryRole.price;
+        int price = prepaid ? 0 : role == null ? cost(level, profession, worker) : militaryCost(level, role, worker);
         var payment=s.getItem(EmploymentData.PAYMENT);
         if(price>0&&(!payment.is(Items.EMERALD)||payment.getCount()<price))return "payment";
         // Physical replacement first. A failed block operation never consumes payment.
@@ -595,17 +624,20 @@ public final class Employment {
             s.industry.store("apiary_worker", net.minecraft.core.UUIDUtil.CODEC,worker);
         }
         converted.bind(s.id);s.profession=profession;s.hireWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
-        var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
-        var previous=workforce.worker(worker).orElse(null);
-        int starting=rehire?Math.max(1,progress.level()):1;
-        workforce.setLevel(worker,profession.id(),starting);
-        workforce.put(new WorkerRecord(worker,Optional.of(profession.id()),starting,
+        if (militaryRole != null) MilitaryRole.assign(s, role);
+        var workforce = WorkforceData.get(level);
+        workforce.preserveLastCareer(worker);
+        var career = career(s);
+        var progress = workforce.progress(worker, career);
+        var previous = workforce.worker(worker).orElse(null);
+        int starting = Math.max(1, progress.level());
+        workforce.setLevel(worker, career, starting);
+        workforce.put(new WorkerRecord(worker,Optional.of(career),starting,
                 Optional.of(new Workstation(profession.id(),level.dimension(),s.pos)),previous==null?Optional.empty():previous.area(),List.of()));
         // The custom block is the workstation. Never assign a conflicting vanilla career/POI.
         villager.releasePoi(MemoryModuleType.JOB_SITE);villager.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
         villager.getBrain().eraseMemory(MemoryModuleType.JOB_SITE);villager.getBrain().eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
         payment.shrink(price);s.setChanged();
-        if (militaryRole != null) br.com.kraftcity.military.MilitaryRole.assign(s,militaryRole);
         br.com.kraftcity.industry.ProfessionAppearance.update(level,s,villager);
         if(profession==Profession.SOLDIER)br.com.kraftcity.military.Military.trained(level,s,villager,player);else br.com.kraftcity.military.Military.residentHealth(level,villager);return "ok";
     }

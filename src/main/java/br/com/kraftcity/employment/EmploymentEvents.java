@@ -21,6 +21,31 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class EmploymentEvents {
+    @SubscribeEvent
+    public void migrateFormerSoldiers(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        var level = event.getServer().overworld();
+        var jobs = EmploymentData.get(level);
+        var workforce = br.com.kraftcity.workforce.WorkforceData.get(level);
+        var known = new java.util.HashMap<java.util.UUID, br.com.kraftcity.military.MilitaryRole>();
+        var ambiguous = new java.util.HashSet<java.util.UUID>();
+        for (var post : jobs.stations()) {
+            if (post.profession != Profession.SOLDIER || post.military.getBooleanOr("specialty_history", false)) continue;
+            var worker = post.military.read("identity", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+            if (worker == null || !workforce.hasLegacyMilitaryHistory(worker)) continue;
+            var assigned = jobs.assigned(worker);
+            if (assigned != null && assigned.profession == Profession.SOLDIER) continue;
+            var role = br.com.kraftcity.military.MilitaryRole.stored(post);
+            if (role == null) ambiguous.add(worker);
+            else {
+                var previous = known.putIfAbsent(worker,role);
+                if (previous != null && previous != role) ambiguous.add(worker);
+            }
+        }
+        known.forEach((worker,role) -> {
+            if (!ambiguous.contains(worker)) workforce.recoverFormerMilitary(worker,role);
+        });
+    }
+
     @SubscribeEvent public void unlinked(ResidentUnlinkedEvent event){var server=ServerLifecycleHooks.getCurrentServer();if(server!=null)Employment.release(server.overworld(),event.resident,"vínculo residencial encerrado");}
     @SubscribeEvent public void identityChanged(ResidentIdentityChangedEvent event){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
@@ -62,7 +87,7 @@ public final class EmploymentEvents {
             var station = EmploymentData.get(level).assigned(villager.getUUID());
             if (station != null && !station.dimension.equals(level.dimension()))
                 Employment.release(level, villager.getUUID(), "aldeão entrou em outra dimensão");
-            else Employment.valid(level, villager.getUUID());
+            else Employment.valid(level, villager);
         }
     }
 

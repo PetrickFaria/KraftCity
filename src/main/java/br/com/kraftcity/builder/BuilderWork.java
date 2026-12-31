@@ -43,7 +43,7 @@ public final class BuilderWork {
             }
             return false;
         }
-        if(worker.isSleeping()||worker.isNoAi()||Employment.fleeing(worker)||!Employment.valid(level,worker.getUUID()))return false;
+        if(worker.isSleeping()||worker.isNoAi()||Employment.fleeing(worker)||!Employment.valid(level, worker))return false;
         long day=Math.floorDiv(level.getDayTime(),24000);
         long now=level.getGameTime();
         var data=BuilderData.get(level);
@@ -653,7 +653,7 @@ public final class BuilderWork {
                              EmploymentData.Station station,Villager worker,BuilderData.Task task,int ticks,
                              Map<Villager,Integer> readyCrew,java.util.Collection<Villager> contributors){
         if(!level.getServer().isSameThread()||ticks<0||ticks>20)throw new IllegalArgumentException("Invalid builder tick");
-        if(job.paused||job.cancelled||!ownsNavigation(worker)||!Employment.valid(level,worker.getUUID())
+        if(job.paused||job.cancelled||!ownsNavigation(worker)||!Employment.valid(level, worker)
                 ||!station.hasWorker(worker.getUUID())||!task.worker.equals(worker.getUUID()))return;
         int index=task.index;
         if(index<0||index>=blueprint.cells.size()||job.tasks.get(index)!=task||job.done.get(index)
@@ -750,7 +750,7 @@ public final class BuilderWork {
         if(earned>0){
             var recipients=contributors.stream().filter(member->member==worker
                 ||job.workers.containsKey(member.getUUID())&&member.isAlive()&&ownsNavigation(member)
-                    &&Employment.valid(level,member.getUUID())&&BuilderAccess.atStand(level,job,member)).toList();
+                    &&Employment.valid(level, member)&&BuilderAccess.atStand(level,job,member)).toList();
             int share=earned*(WorkforceData.XP_PARTS/recipients.size());
             var workforce=WorkforceData.get(level);
             recipients.forEach(member->workforce.addBuilderExperience(member.getUUID(),share));
@@ -1065,7 +1065,7 @@ public final class BuilderWork {
             boolean veto=snapshots.size()==1?EventHooks.onBlockPlace(actor,snapshots.get(0),Direction.UP)
                     :EventHooks.onMultiBlockPlace(actor,snapshots,Direction.UP);
             if(veto||job.paused||job.cancelled||job.tasks.get(task.index)!=task
-                    ||!Employment.valid(level,worker.getUUID())||!station.hasWorker(worker.getUUID())
+                    ||!Employment.valid(level, worker)||!station.hasWorker(worker.getUUID())
                     ||!BuilderAccess.atStand(level,job,worker)||parts.stream().anyMatch(part->!worldMatches(level,job,blueprint,part))
                     ||BuilderSafety.occupied(level,BuilderSafety.area(job,blueprint))
                     ||!safePlacement(level,job,blueprint,worker,parts))return 0;
@@ -1111,7 +1111,7 @@ public final class BuilderWork {
                                                       EmploymentData.Station station,Villager worker,BuilderData.Task task,
                                                       List<BlockPos> original){
         return !job.paused&&!job.cancelled&&job.tasks.get(task.index)==task
-                &&Employment.valid(level,worker.getUUID())&&station.hasWorker(worker.getUUID())
+                &&Employment.valid(level, worker)&&station.hasWorker(worker.getUUID())
                 &&positions(level,blueprint,job,task.index).equals(original)
                 &&canPlaceGroup(level,job,blueprint,task.index)&&ready(level,job,blueprint,task.index)
                 &&BuilderAccess.atStand(level,job,worker)

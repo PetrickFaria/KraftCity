@@ -324,32 +324,37 @@ public final class WorkMenu extends AbstractContainerMenu {
     public void openPayment(ServerPlayer player,UUID worker,int selected){
         if(!hiring||!stillValid(player))return;
         var station=station();
+        var role = station.sector == Profession.Sector.MILITARY
+                ? br.com.kraftcity.military.MilitaryRole.fromSelection(selected) : null;
+        Profession job;
         if (station.sector == Profession.Sector.MILITARY) {
-            var role = br.com.kraftcity.military.MilitaryRole.fromSelection(selected);
-            if (role != null) LevelPaymentMenu.openMilitary(player, station, worker, role);
+            if (role == null) return;
+            job = Profession.SOLDIER;
+        } else {
+            if (selected < 0 || selected >= Profession.values().length) return;
+            job = Profession.values()[selected];
+            if (job.sector != station.sector) return;
+        }
+        int price = role == null ? Employment.cost(player.level(), job, worker) : Employment.militaryCost(player.level(), role, worker);
+        if (price != 0) {
+            if (role == null) LevelPaymentMenu.open(player, station, worker, job, 0);
+            else LevelPaymentMenu.openMilitary(player, station, worker, role);
             return;
         }
-        if(selected<0||selected>=Profession.values().length)return;
-        var job=Profession.values()[selected];
-        if(job.sector!=station.sector)return;
-        if(Employment.cost(player.level(),job,worker)==0
-                &&br.com.kraftcity.workforce.WorkforceData.get(player.level()).hasEmploymentHistory(worker,job)){
-            if(!player.isAlive()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,pos))return;
-            var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
-                    net.minecraft.core.Direction.UP,pos,false);
-            boolean canInteract = BlockInteraction.canUseBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
-            if(!canInteract||!stillValid(player))return;
-            if(br.com.kraftcity.workforce.WorkforceData.get(player.level()).hasEmploymentHistory(worker,job)){
-                var result=Employment.hire(player,station,worker,Profession.values()[selected]);
-                status=result.equals("ok")?"Recontratação gratuita concluída.":"Morador ou posto indisponível.";
-                if(result.equals("ok")){
-                    player.closeContainer();
-                    WorkBlock.open(player,station);
-                }else sync(player);
-            }
-            return;
+        if (!getCarried().isEmpty() || !player.isAlive() || !player.mayBuild() || player.isSpectator()
+                || !player.level().mayInteract(player,pos)) return;
+        var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+                net.minecraft.core.Direction.UP,pos,false);
+        if (!BlockInteraction.canUseBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit)
+                || player.containerMenu != this || !stillValid(player)) return;
+        var result = role == null ? Employment.hire(player,station,worker,job) : Employment.hireMilitary(player,station,worker,role);
+        if (result.equals("ok")) {
+            player.closeContainer();
+            WorkBlock.open(player,station);
+        } else {
+            status = result.equals("mount_access") ? "Local da montaria inacessível." : "Morador ou posto indisponível.";
+            sync(player);
         }
-        LevelPaymentMenu.open(player,station,worker,Profession.values()[selected],0);
     }
 
     public void hire(ServerPlayer p,UUID worker,int selected){

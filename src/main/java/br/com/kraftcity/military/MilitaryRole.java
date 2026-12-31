@@ -10,14 +10,23 @@ import net.neoforged.neoforge.common.ItemAbilities;
 
 /** The specialty is stored alongside the military assignment and keeps the original profession history. */
 public enum MilitaryRole {
-    WARRIOR("Guerreiro", 15), ARCHER("Arqueiro", 15), KNIGHT("Cavaleiro", 25);
+    WARRIOR("warrior", "Guerreiro", 15), ARCHER("archer", "Arqueiro", 15), KNIGHT("knight", "Cavaleiro", 25);
 
     public final String label;
     public final int price;
 
-    MilitaryRole(String label, int price) {
+    private final net.minecraft.resources.Identifier historyKey;
+
+    MilitaryRole(String path, String label, int price) {
         this.label = label;
         this.price = price;
+        historyKey = net.minecraft.resources.Identifier.fromNamespaceAndPath("kraftcity", path);
+    }
+
+    public net.minecraft.resources.Identifier historyKey() { return historyKey; }
+
+    public static boolean isHistoryKey(net.minecraft.resources.Identifier key) {
+        return java.util.Arrays.stream(values()).anyMatch(role -> role.historyKey().equals(key));
     }
 
     public int selection() {
@@ -41,7 +50,7 @@ public enum MilitaryRole {
         };
     }
 
-    static MilitaryRole stored(EmploymentData.Station station) {
+    public static MilitaryRole stored(EmploymentData.Station station) {
         return switch (station.military.getStringOr("role", "")) {
             case "WARRIOR" -> WARRIOR;
             case "ARCHER" -> ARCHER;

@@ -31,7 +31,7 @@ public final class EmploymentVisualCheck {
     private static boolean commercialWasEnabled;
     private static volatile boolean hired,shared,portable,pending,rehired;
     private static volatile boolean commercialMenuClosed;
-    private static int syncDelay;
+    private static int syncDelay, recruitmentMenu=-1;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){return ((WorkBlockEntity)level.getBlockEntity(pos)).station();}
     private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.level(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5, java.util.Set.of(),180F,20F, true);WorkBlock.open(player,station(player.level(),pos));}
@@ -123,6 +123,13 @@ public final class EmploymentVisualCheck {
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
     public static void tick(Minecraft mc,int ticks){
         ticks-=syncDelay;
+        if ((ticks==800 || ticks==985) && mc.screen instanceof WorkScreen work
+                && !work.getMenu().hiring && work.getMenu().snapshot!=null && work.getMenu().containerId!=recruitmentMenu) {
+            recruitmentMenu=work.getMenu().containerId;
+            GuiRefinementCheck.recruitment(work);
+            capture(mc,ticks==800?"visual-industrial-vacancy.png":"visual-commercial-vacancy.png");
+            click(work,"Contratar residente");
+        }
         boolean ready=switch(ticks){
             case 800,985,1040->mc.screen instanceof WorkScreen
                 &&mc.player.containerMenu instanceof WorkMenu menu&&menu.snapshot!=null
@@ -348,6 +355,8 @@ public final class EmploymentVisualCheck {
         if(ticks==1020)click(screen(mc),"Contratar");
         if(ticks==1040){
             selectWorker(mc);
+            check(button(screen(mc),worker.toString().substring(0,6)).getMessage().getString().contains("Lv. 3"),
+                    "Rehire list did not expose the saved professional level");
             capture(mc,"visual-free-rehire.png");
             click(screen(mc),"Recontratar grátis");
         }

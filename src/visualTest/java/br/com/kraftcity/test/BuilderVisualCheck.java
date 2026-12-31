@@ -382,6 +382,8 @@ public final class BuilderVisualCheck {
         case 0->{if(age==20){
             if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().snapshot.isEmpty()){age=19;return;}
             check(screen.getMenu().page==BuilderMenu.PREPARATION,"A vacant post must open on preparation");
+            GuiRefinementCheck.recruitment((BuilderScreen)mc.screen);
+            capture(mc,"builder-vacancy");
             click(mc,"Contratar residente");
             server(mc,p->clearHostiles(p.level()));
         }if(age==30){check(mc.screen instanceof WorkScreen,"hiring screen");String id=resident.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Construtor");}if(age==35)capture(mc,"hiring");if(age==40){server(mc,p->p.getInventory().setItem(9,new ItemStack(Items.EMERALD,5)));click(mc,"Contratar");}if(age==48)PaymentVisualCheck.fund(mc,9);if(age==54)PaymentVisualCheck.confirm(mc,5,1);if(age==65){

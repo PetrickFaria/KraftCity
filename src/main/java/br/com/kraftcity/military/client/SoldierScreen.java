@@ -59,12 +59,15 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
                 addRenderableWidget(new KraftButton(leftPos+47,topPos+146,152,18,
                     Component.translatable("gui.kraftcity.dismiss"),b->ClientPacketDistributor.sendToServer(
                         new br.com.kraftcity.employment.WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
-            }else if(state!=null)button(47,120,152,"Treinar residente",()->send(4,""));
+            }
             button(47,172,152,"Blacklist",this::openBlacklist);
             addRenderableWidget(new LocateWorkerButton(leftPos+47,topPos+196,152,
                     menu.containerId,menu.stationId,null,employed));
             return;
         }
+        if (state != null && !state.employed())
+            addRenderableWidget(new br.com.kraftcity.employment.client.HireResidentButton(leftPos,topPos,()->send(4,"")))
+                    .active = menu.getCarried().isEmpty();
         boolean oldItems=java.util.stream.IntStream.range(9,32).anyMatch(i->!menu.inventory.getItem(i).isEmpty());
         if(oldItems||menu.legacyStorage)button(menu.legacyStorage?134:8,87,menu.legacyStorage?104:58,menu.legacyStorage?"Voltar ao estoque":"Recuperar",
             ()->{menu.legacyStorage=!menu.legacyStorage;buttons();});

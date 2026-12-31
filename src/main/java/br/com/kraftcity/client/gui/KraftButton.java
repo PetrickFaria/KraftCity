@@ -69,6 +69,10 @@ public class KraftButton extends Button {
         pose.fill(x + 1, y + 1, x + width - 1, y + height - 1, face);
         pose.fill(x + 2, y + 2, x + width - 2, y + 3, KraftGui.tint(face, down ? -18 : 16));
         pose.fill(x + 2, y + height - 3, x + width - 2, y + height - 2, KraftGui.tint(face, down ? 16 : -18));
+        renderLabel(pose, x, y, label, lit);
+    }
+
+    protected void renderLabel(GuiGraphics pose, int x, int y, String label, boolean lit) {
         var font = Minecraft.getInstance().font;
         int color = active ? textColor(lit) : 0xFFC5BEB3;
         int baseline = y + (height - 8) / 2;

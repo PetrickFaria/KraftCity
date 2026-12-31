@@ -62,6 +62,7 @@ public final class MilitaryVisualCheck {
     private static volatile String rangedState="waiting for the first shot";
     private static int rangedClock=-1;
     private static int wonAt=-1,openedAt=-1,trainedAt=-1,paymentDelay;
+    private static boolean recruitmentPressed;
     private static boolean militaryLimitsInitiallyVisible;
     private static EmploymentData.Station station(ServerLevel l){return ((WorkBlockEntity)l.getBlockEntity(POST)).station();}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException(m);}
@@ -88,8 +89,14 @@ public final class MilitaryVisualCheck {
     public static void tick(Minecraft mc,int elapsedTicks){
         if(elapsedTicks==0)mc.getSingleplayerServer().execute(()->setup(player(mc)));
         if(openedAt<0){
-            if(mc.screen instanceof WorkScreen)openedAt=elapsedTicks;
-            else{
+            if (mc.screen instanceof WorkScreen work && work.getMenu().hiring) openedAt=elapsedTicks;
+            else {
+                if (!recruitmentPressed && mc.screen instanceof WorkScreen work && work.getMenu().snapshot!=null) {
+                    GuiRefinementCheck.recruitment(work);
+                    capture(mc,"visual-military-vacancy.png");
+                    click(mc,"Contratar residente");
+                    recruitmentPressed=true;
+                }
                 check(elapsedTicks<200,"Military hiring screen did not open");
                 return;
             }
@@ -97,7 +104,7 @@ public final class MilitaryVisualCheck {
         int t=elapsedTicks-openedAt-paymentDelay;
         if(t==25){check(mc.screen instanceof WorkScreen,"Military hiring screen");String id=worker.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);button(mc,"Guerreiro — 15");button(mc,"Arqueiro — 15");button(mc,"Cavaleiro — 25");}
         if(t==30)capture(mc,"visual-military-hiring.png");
-        if(t==35)click(mc,"Guerreiro — 15");
+        if(t==35){click(mc,"Guerreiro — 15");click(mc,"Contratar");}
         if(t==41&&!PaymentVisualCheck.ready(mc,9)||t==49&&!PaymentVisualCheck.synchronizedFunds(mc,15,1)){
             check(++paymentDelay<240,"Military payment synchronization timed out at step "+t);
             return;

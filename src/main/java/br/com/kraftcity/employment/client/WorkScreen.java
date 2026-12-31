@@ -24,6 +24,7 @@ import net.minecraft.world.entity.player.Inventory;
 public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private UUID selected;
     private Profession profession;
+    private br.com.kraftcity.military.MilitaryRole militaryRole = br.com.kraftcity.military.MilitaryRole.WARRIOR;
     private int page;
     private int professionPage;
     private static final int PROFESSIONS_PER_PAGE=7;
@@ -72,7 +73,12 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         pose.drawCenteredString(font,"Pág. "+(current+1),x+width/2,156,0xFFFFFFFF);
     }
     private void buttons(){
-        clearWidgets();if(menu.aquaristLayout){aquariumButtons();return;}if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
+        clearWidgets();
+        if (!menu.hiring && !menu.settingsPage && !menu.recoveryPage && (!menu.herdLayout || menu.herdPage() == HerdPage.WORKPLACE)
+                && menu.snapshot != null && !menu.snapshot.employed()) {
+            addRenderableWidget(new HireResidentButton(leftPos, topPos, () -> hireAction(-2))).active = menu.getCarried().isEmpty();
+        }
+        if(menu.aquaristLayout){aquariumButtons();return;}if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
             if(menu.profession!=null){
                 pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
                 if(menu.settingsPage){
@@ -119,60 +125,71 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 if(manualDiscard&&current!=null&&current.employed())
                     addDiscardButton(248,butcher?116:165,94,current.discardLinked());
             }
-            if(menu.snapshot!=null&&!menu.snapshot.employed())
-                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
-        var snapshot=menu.snapshot;var candidates=snapshot==null?List.<WorkNetwork.Candidate>of():snapshot.candidates();
-        if(selected!=null&&candidates.stream().noneMatch(c->c.id().equals(selected)))selected=null;
-        page=Math.max(0,Math.min(page,Math.max(0,(candidates.size()-1)/6)));
-        for(int i=0;i<6&&page*6+i<candidates.size();i++){
-            var c=candidates.get(page*6+i);
-            addRenderableWidget(new KraftButton(leftPos+8,topPos+30+i*20,162,18,Component.literal((c.id().equals(selected)?"> ":"")+font.plainSubstrByWidth(c.name(),92)+" ["+c.id().toString().substring(0,6)+"]"),b->{
-                selected=c.id();
-                buttons();
-            }));
-        }
-        addPagination(8,162,page,Math.max(1,(candidates.size()+5)/6),value->page=value);
-        if (menu.sector == Profession.Sector.MILITARY) {
-            militaryOptions();
-            return;
-        }
-        if(menu.profession!=null)profession=menu.profession;
-        boolean industrial=menu.sector==Profession.Sector.INDUSTRIAL;
-        var professions=Arrays.stream(Profession.values())
-            .filter(value->value.sector==menu.sector&&(menu.profession==null||menu.profession==value));
-        if(industrial){
-            var portuguese=java.text.Collator.getInstance(Locale.forLanguageTag("pt-BR"));
-            professions=professions.sorted(Comparator.comparing(value->value.label,portuguese));
-        }
-        var options=professions.toList();
-        int numberOfPages=industrial?Math.max(1,(options.size()+PROFESSIONS_PER_PAGE-1)/PROFESSIONS_PER_PAGE):1;
-        professionPage=Math.min(professionPage,numberOfPages-1);
-        int start=professionPage*PROFESSIONS_PER_PAGE;
-        int end=industrial?Math.min(options.size(),start+PROFESSIONS_PER_PAGE):options.size();
-        for(int index=start;index<end;index++){
-            var option=options.get(index);
-            int row=index-start;
-            addRenderableWidget(new KraftButton(leftPos+181,topPos+30+row*(industrial?17:20),161,
-                industrial?15:18,Component.literal((profession==option?"> ":"")+option.label),b->{profession=option;buttons();}));
-        }
-        if(industrial)addPagination(181,161,professionPage,numberOfPages,value->professionPage=value);
-        boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire(profession));
-        Button hire=addRenderableWidget(new KraftButton(leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
-            if(selected!=null&&profession!=null)ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
-        }));
-        hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
+        hiringButtons();
     }
-    private void militaryOptions() {
-        int row = 0;
-        for (var role : br.com.kraftcity.military.MilitaryRole.values()) {
-            String label = role.label + " — " + role.price + " esmeraldas";
-            var button = addRenderableWidget(new KraftButton(leftPos+181, topPos+30+20*row++, 161, 18,
-                    Component.literal(label), b -> ClientPacketDistributor.sendToServer(
-                    new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,role.selection()))));
-            button.active = menu.snapshot != null && selected != null;
+
+    private int candidateLevel(WorkNetwork.Candidate candidate) {
+        return menu.sector == Profession.Sector.MILITARY ? candidate.level(militaryRole) : candidate.level(profession);
+    }
+
+    private void hiringButtons() {
+        var snapshot = menu.snapshot;
+        boolean military = menu.sector == Profession.Sector.MILITARY;
+        boolean industrial = menu.sector == Profession.Sector.INDUSTRIAL;
+        var options = Arrays.stream(Profession.values())
+                .filter(job -> job.sector == menu.sector && (menu.profession == null || menu.profession == job))
+                .sorted(industrial ? Comparator.comparing(job -> job.label,
+                        java.text.Collator.getInstance(Locale.forLanguageTag("pt-BR"))) : Comparator.naturalOrder()).toList();
+        if (profession == null && !options.isEmpty()) profession = options.getFirst();
+        var candidates = snapshot == null ? List.<WorkNetwork.Candidate>of() : snapshot.candidates().stream()
+                .sorted(Comparator.comparingInt(this::candidateLevel).reversed()).toList();
+        if (selected != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(selected))) selected = null;
+        page = Math.clamp(page, 0, Math.max(0, (candidates.size() - 1) / 6));
+        for (int row = 0; row < 6 && page * 6 + row < candidates.size(); row++) {
+            var candidate = candidates.get(page * 6 + row);
+            int level = candidateLevel(candidate);
+            String suffix = " — Lv. " + Math.max(1, level) + " [" + candidate.id().toString().substring(0, 6) + "]";
+            String prefix = candidate.id().equals(selected) ? "> " : "";
+            String label = prefix + KraftGui.fit(font, candidate.name(), 154 - font.width(prefix + suffix)) + suffix;
+            var tooltip = level > 0 ? Tooltip.create(Component.literal("Recontratação gratuita")) : null;
+            addRenderableWidget(new KraftButton(leftPos + 8, topPos + 30 + row * 20, 162, 18,
+                    Component.literal(label), button -> { selected = candidate.id(); buttons(); }, tooltip) {
+                @Override protected int faceColor(boolean selected) {
+                    return level > 0 ? 0xFF34764B : super.faceColor(selected);
+                }
+            });
         }
+        addPagination(8, 162, page, Math.max(1, (candidates.size() + 5) / 6), value -> page = value);
+        var selectedCandidate = candidates.stream().filter(candidate -> candidate.id().equals(selected)).findFirst().orElse(null);
+        if (military) {
+            for (var role : br.com.kraftcity.military.MilitaryRole.values()) {
+                boolean free = selectedCandidate != null && selectedCandidate.level(role) > 0;
+                String label = role.label + " — " + (free ? "grátis" : role.price + " esmeraldas");
+                addRenderableWidget(new KraftButton(leftPos + 181, topPos + 30 + 20 * role.ordinal(), 161, 18,
+                        Component.literal(label), button -> { militaryRole = role; page = 0; buttons(); }, null,
+                        () -> militaryRole == role));
+            }
+        } else {
+            int pages = industrial ? Math.max(1, (options.size() + PROFESSIONS_PER_PAGE - 1) / PROFESSIONS_PER_PAGE) : 1;
+            professionPage = Math.min(professionPage, pages - 1);
+            int start = professionPage * PROFESSIONS_PER_PAGE;
+            int end = industrial ? Math.min(options.size(), start + PROFESSIONS_PER_PAGE) : options.size();
+            for (int index = start; index < end; index++) {
+                var option = options.get(index);
+                addRenderableWidget(new KraftButton(leftPos + 181, topPos + 30 + (index - start) * (industrial ? 17 : 20),
+                        161, industrial ? 15 : 18, Component.literal(option.label),
+                        button -> { profession = option; page = 0; buttons(); }, null, () -> profession == option));
+            }
+            if (industrial) addPagination(181, 161, professionPage, pages, value -> professionPage = value);
+        }
+        boolean rehire = selectedCandidate != null && candidateLevel(selectedCandidate) > 0;
+        var hire = addRenderableWidget(new KraftButton(leftPos + 8, topPos + 169, 162, 18,
+                Component.literal(rehire ? "Recontratar grátis" : "Contratar"), button ->
+                ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, selected,
+                        military ? militaryRole.selection() : profession.ordinal()))));
+        hire.active = snapshot != null && selected != null && snapshot.cost() >= 0 && (military || profession != null);
     }
 
     private void aquariumButtons() {
@@ -180,12 +197,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
         if (menu.settingsPage) addLocator((imageWidth-152)/2,146,152,state);
         if (state == null) return;
-        if (!state.employed()) {
-            if (menu.settingsPage) return;
-            addRenderableWidget(new KraftButton(leftPos+201,topPos+119,96,16,Component.literal("Contratar"),
-                    button->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2))));
-            return;
-        }
+        if (!state.employed()) return;
         if (menu.settingsPage) {
             int column = (imageWidth - 152) / 2;
             addUpgrade(column, 42, 152, state.level());
@@ -231,11 +243,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(menu.recoveryPage)return;
         if(menu.settingsPage)addLocator((imageWidth-152)/2,172,152,state);
         if(state==null)return;
-        if(!state.employed()){
-            if(!menu.settingsPage)addRenderableWidget(new KraftButton(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
-                    b->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
-            return;
-        }
+        if(!state.employed()) return;
         if(!menu.settingsPage){
             if(menu.hasBakeryOverflow()){
                 addRenderableWidget(new KraftButton(leftPos+241,topPos+WorkMenu.BAKER_STOCK_Y-1,60,18,
@@ -295,8 +303,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                     areaButtonWidth(),17,Component.literal(dimensions),b->option(size,0)));
                 button.active=!trainer&&state!=null&&size<=IndustrialRules.maximumSize(menu.profession,state.level());
             }
-            if(state!=null&&!state.employed())addRenderableWidget(new KraftButton(leftPos+222,topPos+142,75,16,
-                Component.literal("Contratar"),b->hireAction(-2)));
             return;
         }
         int column=(imageWidth-152)/2;
@@ -311,9 +317,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addUpgrade(column,42,152,state.level());
             addAppearance(column,68,152);
             addDismiss(column,146,152,state);
-        }else{
-            addRenderableWidget(new KraftButton(leftPos+column,topPos+146,152,18,
-                Component.literal("Contratar"),b->hireAction(-2)));
         }
         if(menu.profession==Profession.COLLECTOR)
             addCollectorChest(column,172,"Baú de Coleta",state.collectorSourceLinked(),7,8);
@@ -365,9 +368,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addUpgrade(22, 76, 128, state.level());
             addAppearance(156, 76, 128);
             addDismiss(22, 102, 128, state);
-        } else {
-            addRenderableWidget(new KraftButton(leftPos + 22, topPos + 102, 128, 18,
-                    Component.literal("Contratar"), button -> hireAction(-2)));
         }
         if (state.paymentBalance()) {
             addRenderableWidget(new KraftButton(leftPos + centered, topPos + 126, 152, 18,

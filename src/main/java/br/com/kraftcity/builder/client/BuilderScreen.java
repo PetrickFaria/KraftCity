@@ -191,7 +191,9 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         button(350,184,72,"Materiais",()->{materialRequested=true;command(9,"plan");})
             .active=menu.snapshot.getBooleanOr("planValid", false);
 
-        button(31,238,146,"Contratar residente",()->command(8,"")).active=menu.snapshot.getBooleanOr("vacancy", false);
+        if (menu.snapshot.getBooleanOr("vacancy", false))
+            addRenderableWidget(new br.com.kraftcity.employment.client.HireResidentButton(leftPos,topPos,()->command(8,"")))
+                    .active = menu.getCarried().isEmpty();
     }
 
     private void jobControls(){

@@ -54,9 +54,21 @@ public final class Military {
     public static Shift shift(EmploymentData.Station s){return Shift.read(s.military.getStringOr("shift", ""));}
     public static int level(long milliXp){return 1+(int)Math.min(4,milliXp/75000);}
     public static int level(ServerLevel l,UUID id){
-        var data=WorkforceData.get(l);
-        return Math.max(levelForKills(data.soldierKills(id)),Math.min(5,data.progress(id,Profession.SOLDIER.id()).level()));
+        var data = WorkforceData.get(l);
+        var post = EmploymentData.get(l).assigned(id);
+        if (military(post)) {
+            var progress = progress(l, post, id);
+            return Math.max(levelForKills(progress.kills()), Math.min(5, progress.level()));
+        }
+        return Math.max(levelForKills(data.soldierKills(id)), Math.min(5, data.progress(id, Profession.SOLDIER.id()).level()));
     }
+    public static WorkforceData.Progress progress(ServerLevel level, EmploymentData.Station post, UUID id) {
+        var data = WorkforceData.get(level);
+        var role = MilitaryRole.of(post);
+        data.migrateMilitary(id, role);
+        return data.progress(id, role.historyKey());
+    }
+
     public static int levelForKills(long kills){return kills>=125?5:kills>=100?4:kills>=75?3:kills>=50?2:1;}
     public static int progressWidth(int level,long kills,int width){
         if(level>=5)return width;
@@ -166,7 +178,7 @@ public final class Military {
     public static double health(int level){return 14+4*(Math.min(5,Math.max(1,level))-1);}
     public static void trained(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player){
         if(!s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent())s.military.store("player", net.minecraft.core.UUIDUtil.CODEC,player.getUUID());
-        s.military.store("identity", net.minecraft.core.UUIDUtil.CODEC,v.getUUID());s.military.remove("target");s.military.remove("zombie");v.getPersistentData().putBoolean("KCSoldier",true);
+        s.military.store("identity", net.minecraft.core.UUIDUtil.CODEC,v.getUUID());s.military.putBoolean("specialty_history",true);s.military.remove("target");s.military.remove("zombie");v.getPersistentData().putBoolean("KCSoldier",true);
         if(!v.getPersistentData().contains("KraftCityOriginalHealth"))v.getPersistentData().putDouble("KraftCityOriginalHealth",v.getAttribute(Attributes.MAX_HEALTH).getBaseValue());
         stats(l,v);bind(s,v);s.setChanged();
     }
@@ -404,9 +416,9 @@ public final class Military {
 
     public static boolean authorized(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity target){
         if (military(s) && (ResidentialDefense.authorizes(l, s, v, target)
-                || MilitaryTravelDefense.authorizes(l, s, v, target))) return Employment.valid(l, v.getUUID());
+                || MilitaryTravelDefense.authorizes(l, s, v, target))) return Employment.valid(l, v);
         var area=new MilitaryArea(s);
-        return area.contains(v.position())&&onDuty(l,s)&&!v.isSleeping()&&Employment.valid(l,v.getUUID())
+        return area.contains(v.position())&&onDuty(l,s)&&!v.isSleeping()&&Employment.valid(l, v)
             &&priority(l,s,v,target,area)!=Integer.MAX_VALUE;
     }
 
@@ -656,7 +668,7 @@ public final class Military {
 
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(v))return;
-        if(!Employment.valid(l,v.getUUID()))return;
+        if(!Employment.valid(l, v))return;
         bind(s,v);
         stats(l,v);
         var area=new MilitaryArea(s);
@@ -1267,32 +1279,56 @@ public final class Military {
         return threats.stream().mapToDouble(mob->mob.distanceToSqr(point)).min().orElse(Double.POSITIVE_INFINITY);
     }
 
-    public static void contribute(ServerLevel l,LivingEntity target,UUID soldier){var c=target.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");c.putLong(soldier.toString(),l.getGameTime());target.getPersistentData().put("KCMilitaryContributors",c);target.getPersistentData().store("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC,soldier);}
+    public static void contribute(ServerLevel level, LivingEntity target, UUID soldier) {
+        var state = target.getPersistentData();
+        var contributors = state.getCompoundOrEmpty("KCMilitaryContributors");
+        String key = soldier.toString();
+        contributors.putLong(key, level.getGameTime());
+        state.put("KCMilitaryContributors", contributors);
+        state.store("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC, soldier);
+        var post = EmploymentData.get(level).assigned(soldier);
+        if (military(post)) {
+            var careers = state.getCompoundOrEmpty("KCMilitaryContributorCareers");
+            careers.putString(key, MilitaryRole.of(post).historyKey().toString());
+            state.put("KCMilitaryContributorCareers", careers);
+        }
+    }
     public static void award(ServerLevel l,LivingEntity dead,Entity killer){
         var c=dead.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");
         if(c.isEmpty())return;
         dead.getPersistentData().remove("KCMilitaryContributors");
+        var careers = dead.getPersistentData().getCompoundOrEmpty("KCMilitaryContributorCareers");
+        dead.getPersistentData().remove("KCMilitaryContributorCareers");
         long now=l.getGameTime();int reward=l.getGameRules().get(GameRules.MOB_DROPS)?dead.getExperienceReward(l,killer):0;
         UUID finalSoldier=killer instanceof LivingEntity v&&isSoldier(v)?v.getUUID():null;
         UUID last=dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).isPresent()?dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
         for(String key:c.keySet())try{UUID id=UUID.fromString(key);if(now-c.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get()||now<c.getLongOr(key, 0L))continue;
             int permille=id.equals(finalSoldier)?1000:killer instanceof Player&&id.equals(last)?500:finalSoldier!=null||killer instanceof Player?100:0;
             if(permille==0)continue;var data=WorkforceData.get(l);
-            if(id.equals(finalSoldier)&&!dead.getPersistentData().getBooleanOr("KCMilitaryKillRecorded", false)){
-                data.recordSoldierKill(id);
-                dead.getPersistentData().putBoolean("KCMilitaryKillRecorded",true);
-            }
+            boolean kill = id.equals(finalSoldier) && !dead.getPersistentData().getBooleanOr("KCMilitaryKillRecorded", false);
+            if (kill) dead.getPersistentData().putBoolean("KCMilitaryKillRecorded", true);
             long earned = (long) reward * permille;
-            if (l.getEntity(id) instanceof Mob active && isSoldier(active)) {
-                var post = station(active);
-                bind(post, active);
-                long remaining = MilitaryMending.repair(l, active, earned);
+            var mob = l.getEntity(id) instanceof Mob active ? active : null;
+            var post = mob == null ? null : station(mob);
+            var role = military(post) ? MilitaryRole.of(post) : null;
+            var career = net.minecraft.resources.Identifier.tryParse(careers.getStringOr(key, ""));
+            if (career == null || !MilitaryRole.isHistoryKey(career)) career = role == null ? null : role.historyKey();
+            boolean currentRole = role != null && role.historyKey().equals(career);
+            if (currentRole) {
+                data.migrateMilitary(id, role);
+                bind(post, mob);
+                long remaining = MilitaryMending.repair(l, mob, earned);
                 if (remaining != earned) post.setChanged();
                 earned = remaining;
-                stats(l, active);
             }
-            long xp = data.progress(id,Profession.SOLDIER.id()).xp() + earned;
-            data.setProgress(id,Profession.SOLDIER.id(),level(l,id),xp);
+            if (career != null) data.recordMilitaryWork(id, career, earned, kill);
+            else {
+                // Contributions saved before specialties were recorded retain their known shared total.
+                if (kill) data.recordSoldierKill(id);
+                long original = data.progress(id, Profession.SOLDIER.id()).xp();
+                data.setProgress(id, Profession.SOLDIER.id(), level(l,id), original + Math.min(earned, Long.MAX_VALUE - original));
+            }
+            if (currentRole) stats(l, mob);
         }catch(IllegalArgumentException ignored){}
         dead.getPersistentData().remove("KCMilitaryContributors");
     }

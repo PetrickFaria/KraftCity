@@ -26,6 +26,7 @@ public final class EmploymentData extends SavedData {
     public long revision(){return revision;}
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
     private List<Station> stationSnapshot;
+    private Map<ResourceKey<Level>, Map<Long, List<Station>>> stationChunks;
     // Transient. The station records remain the source of truth for saves and lookups.
     private final Map<UUID, Station> assignmentCache = new HashMap<>();
     public static EmploymentData get(ServerLevel level) {
@@ -53,11 +54,37 @@ public final class EmploymentData extends SavedData {
         if(stationSnapshot==null)stationSnapshot=List.copyOf(stations.values());
         return stationSnapshot;
     }
+    public List<Station> nearbyStations(ServerLevel level, net.minecraft.world.phys.AABB bounds, int radius) {
+        if (stationChunks == null) {
+            stationChunks = new HashMap<>();
+            for (var station : stations()) {
+                station.indexedPos = station.pos;
+                station.indexedDimension = station.dimension;
+                stationChunks.computeIfAbsent(station.dimension, ignored -> new HashMap<>())
+                        .computeIfAbsent(net.minecraft.world.level.ChunkPos.asLong(station.pos), ignored -> new ArrayList<>())
+                        .add(station);
+            }
+        }
+        var index = stationChunks.get(level.dimension());
+        if (index == null) return List.of();
+        int minX = (net.minecraft.util.Mth.floor(bounds.minX) - radius) >> 4;
+        int minZ = (net.minecraft.util.Mth.floor(bounds.minZ) - radius) >> 4;
+        int maxX = (net.minecraft.util.Mth.floor(bounds.maxX) + radius) >> 4;
+        int maxZ = (net.minecraft.util.Mth.floor(bounds.maxZ) + radius) >> 4;
+        var result = new ArrayList<Station>();
+        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
+            var nearby = index.get(net.minecraft.world.level.ChunkPos.asLong(x,z));
+            if (nearby != null) result.addAll(nearby);
+        }
+        return result;
+    }
+
     void remove(UUID id) {
         var removed = stations.remove(id);
         if (removed == null) return;
         removed.invalidateAssignments();
         stationSnapshot = null;
+        stationChunks = null;
         revision++;
         setDirty();
     }
@@ -75,7 +102,7 @@ public final class EmploymentData extends SavedData {
         return null;
     }
     public Station create(Profession.Sector sector,ServerLevel level,BlockPos pos){
-        Station s=new Station(this,UUID.randomUUID(),sector);s.active=true;s.dimension=level.dimension();s.pos=pos.immutable();stations.put(s.id,s);stationSnapshot=null;setDirty();return s;
+        Station s=new Station(this,UUID.randomUUID(),sector);s.active=true;s.dimension=level.dimension();s.pos=pos.immutable();stations.put(s.id,s);stationSnapshot=null;stationChunks=null;setDirty();return s;
     }
     public static final class Station extends SimpleContainer {
         private final EmploymentData owner;
@@ -93,9 +120,19 @@ public final class EmploymentData extends SavedData {
         public CompoundTag commerce=new CompoundTag();
         public CompoundTag military=new CompoundTag();
         private final ProfessionalInventoryOrder stockOrder=new ProfessionalInventoryOrder();
+        private BlockPos indexedPos;
+        private ResourceKey<Level> indexedDimension;
         public final SimpleContainer equipment=new SimpleContainer(6){@Override public void setChanged(){super.setChanged();Station.this.setChanged();}};
         private Station(EmploymentData owner,UUID id,Profession.Sector sector){super(sector==Profession.Sector.COMMERCIAL?COMMERCIAL_SLOTS:SLOTS);this.owner=owner;this.id=id;this.sector=sector;}
-        @Override public void setChanged(){super.setChanged();stockOrder.changed();if(owner!=null){owner.revision++;owner.setDirty();}}
+        @Override public void setChanged() {
+            super.setChanged();
+            stockOrder.changed();
+            if (owner != null) {
+                if (owner.stationChunks != null && (indexedPos != pos || indexedDimension != dimension)) owner.stationChunks = null;
+                owner.revision++;
+                owner.setDirty();
+            }
+        }
         public void organizeStorage(){
             if(!active||profession==null)return;
             int size=switch(sector){

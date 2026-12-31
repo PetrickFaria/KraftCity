@@ -316,7 +316,7 @@ public final class DiscardChests {
         var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),interactionSide(pos,worker),pos,false);
         boolean canInteract = BlockInteraction.canUseBlock(actor,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
         if(!canInteract
-            ||!DiscardLids.accessible(level,worker,pos)||!station.hasWorker(worker.getUUID())||!Employment.valid(level,worker.getUUID())
+            ||!DiscardLids.accessible(level,worker,pos)||!station.hasWorker(worker.getUUID())||!Employment.valid(level, worker)
             || !DiscardBinding.permitsDestination(level,station,pos))return;
         var container=at(level,pos);
         var be=container==null?capability(level,pos):null;
