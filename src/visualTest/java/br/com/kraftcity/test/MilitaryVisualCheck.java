@@ -432,8 +432,10 @@ public final class MilitaryVisualCheck {
                 station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
                 check(station.addItem(savedAmmo).isEmpty(),"Could not restore the original military ammunition");
                 Military.clearTask((Villager)level.getEntity(worker),station);
-                long kills=WorkforceData.get(level).soldierKills(worker);
-                check(kills==1,"The credited melee kill was missing or counted more than once");
+                var warrior=WorkforceData.get(level).progress(worker,br.com.kraftcity.military.MilitaryRole.WARRIOR.historyKey());
+                long kills=warrior.kills();
+                check(kills==1 && warrior.xp()==station.military.getLongOr("visual_xp", 0L),
+                    "The Warrior ledger lost its melee kill or absorbed the Archer's experience");
                 station.military.putLong("visual_kills",kills);
                 station.military.putInt("visual_level",Military.level(level,worker));
                 station.setChanged();
@@ -541,12 +543,12 @@ public final class MilitaryVisualCheck {
             });
     }
 
-    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBooleanOr("visual_passed", false),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getIntOr("visual_wear", 0)&&s.equipment.getItem(1).is(Items.SHIELD)&&s.countItem(Items.ARROW)==16,"Military gear or retained daytime stock did not survive restart");check(WorkforceData.get(l).progress(s.worker,Profession.SOLDIER.id()).xp()==s.military.getLongOr("visual_xp", 0L)&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,net.minecraft.world.entity.EntityType.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
+    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBooleanOr("visual_passed", false),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getIntOr("visual_wear", 0)&&s.equipment.getItem(1).is(Items.SHIELD)&&s.countItem(Items.ARROW)==16,"Military gear or retained daytime stock did not survive restart");check(WorkforceData.get(l).progress(s.worker,br.com.kraftcity.military.MilitaryRole.WARRIOR.historyKey()).xp()==s.military.getLongOr("visual_xp", 0L)&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,net.minecraft.world.entity.EntityType.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
         check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
             &&l.getBlockEntity(chestPos) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel
             &&barrel.isEmpty(),"Unbound barrel received stock before or after reopening");
         check(s.military.getLongOr("visual_kills", 0L)>0
-            &&WorkforceData.get(l).soldierKills(s.worker)==s.military.getLongOr("visual_kills", 0L)
+            &&WorkforceData.get(l).progress(s.worker,br.com.kraftcity.military.MilitaryRole.WARRIOR.historyKey()).kills()==s.military.getLongOr("visual_kills", 0L)
             &&Military.level(l,s.worker)==s.military.getIntOr("visual_level", 0),"Soldier kill ledger or level lost on restart");
         check(s.military.getLongOr("visual_bow_ready", 0L)>0
             &&s.military.getLongOr("bowReadyAt", 0L)==s.military.getLongOr("visual_bow_ready", 0L),"Bow cooldown lost on restart");
