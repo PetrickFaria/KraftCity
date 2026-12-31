@@ -404,7 +404,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public void sync(ServerPlayer p){WorkNetwork.send(p,this,status);}
     public void openHiring(ServerPlayer p){if(stillValid(p)&&station().canHire()){var s=station();p.closeContainer();WorkBlock.open(p,s,null,true);}}
     @Override public void broadcastChanges(){
-        if(player instanceof ServerPlayer p){var s=station();if(!stillValid(p)||s==null||(hiring&&!s.canHire())||(!hiring&&s.profession==null)){p.closeContainer();return;}
+        if(player instanceof ServerPlayer p){var s=station();if(!stillValid(p)){p.closeContainer();return;}
             long now=p.level().getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
         super.broadcastChanges();
     }

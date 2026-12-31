@@ -132,8 +132,9 @@ public final class BuilderGameTests {
         check(Employment.dismissWorker(f.p,f.s,Employment.epoch(f.s),null,dismissed)&&f.s.workers().size()==3
             &&employment.assigned(dismissed)==null,"Dismissed more than one worker");
         hireCrew(f,workers.get(1));
-        check(f.s.getItem(31).getCount()==5&&WorkforceData.get(f.l).progress(dismissed,Profession.BUILDER.id()).level()==2,
-            "Rehire did not charge five or erased XP/level");
+        var rehire = WorkforceData.get(f.l).progress(dismissed,Profession.BUILDER.id());
+        check(f.s.getItem(31).getCount()==10 && rehire.level()==2 && rehire.xp()==250,
+            "Rehire charged emeralds or erased individual XP/level");
         var reopened=EmploymentData.load(employment.save(new CompoundTag()));
         var stock=BuilderData.load(f.d.save(new CompoundTag()));
         for(int i=0;i<workers.size();i++){
