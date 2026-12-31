@@ -1908,7 +1908,7 @@ public class VillagerResidenceEvents {
             FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
             return;
         }
-        var nextHomeTarget = destinations.iterator().next();
+        var nextHomeTarget=destinations.iterator().next();
         boolean localVerticalTrip = workerRest && !storm && origin.distSqr(home.pos) <= 32 * 32
                 && destinations.stream().allMatch(cell -> cell.getY() >= origin.getY() + 3);
         boolean triedLadder = false;
